@@ -12,6 +12,7 @@ from pathlib import Path
 from . import __version__
 from . import compliance as comp
 from . import config as cfgmod
+from . import ai as ai_mod
 from . import draft as draftmod
 from . import evidence as evmod
 from . import exchange, report as repmod
@@ -75,6 +76,15 @@ def cmd_doctor(a):
         problems.append("no signals defined: nothing can produce evidence")
     if not cfg["sources"] and not any(sg.get("sources") for sg in cfg.get("segments") or []):
         problems.append("no sources defined (globally or in any segment)")
+    from . import ai as aimod
+    ai_s = aimod.settings(cfg)
+    if ai_s["provider"] == "none":
+        notes.append("AI is off (ai.provider: none). Find, gate, export and drafts from the template work without it.")
+    else:
+        ai_probs = aimod.check(cfg)
+        notes += [f"AI provider {ai_s['provider']} ({ai_s['model'] or 'no model'}): only `draft generate --ai` uses it" ] + [f"AI: {x}" for x in ai_probs]
+        if not ai_probs and ai_s["provider"] != "ollama" and not aimod.api_key(cfg, ai_s["provider"]):
+            notes.append(f"AI: {aimod.KEY_ENV[ai_s['provider']]} is not set; `--ai` will refuse until it is")
     env = cfgmod.load_env(cfg.root / ".env")
     for k, why in (("GOOGLE_CLIENT_ID", "google backup"), ("TELEGRAM_BOT_TOKEN", "telegram")):
         used = (k.startswith("GOOGLE") and cfg["google"]["backup"]) or (k.startswith("TELEGRAM") and cfg["telegram"]["enabled"])
@@ -166,7 +176,10 @@ def cmd_draft(a):
     if warning and a.action in ("generate", "add"):
         print(f"WARNING: {warning}", file=sys.stderr)
     if a.action == "generate":
-        s = draftmod.generate_all(st, cfg, a.limit)
+        try:
+            s = draftmod.generate_all(st, cfg, a.limit, use_ai=a.ai)
+        except ai_mod.AIConfigError as e:
+            print(f"AI not available: {e}", file=sys.stderr); return 1
         _out(a, s, json.dumps(s))
     elif a.action == "add":
         lead = st.get_lead(a.lead)
@@ -387,6 +400,7 @@ def build_parser():
     s = add("draft", cmd_draft, help="generate, add or list drafts (never sends)")
     s.add_argument("action", choices=["generate", "add", "list"]); s.add_argument("--lead"); s.add_argument("--subject", default="")
     s.add_argument("--body-file"); s.add_argument("--limit", type=int, default=50)
+    s.add_argument("--ai", action="store_true", help="let the configured AI provider write the personalised paragraph (the gate still applies)")
     s = add("export", cmd_export, help="export leads, evidence and the opt-out ledger"); s.add_argument("--format", choices=["xlsx", "csv"], default="xlsx"); s.add_argument("--out")
     s = add("import", cmd_import, help="preview, then merge an export (newer wins per field)")
     s.add_argument("file"); s.add_argument("--apply", action="store_true"); s.add_argument("--errors-out")

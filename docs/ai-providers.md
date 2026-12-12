@@ -1,0 +1,55 @@
+# AI providers (optional and swappable)
+
+LeadProof works with no AI at all. Choose one provider, or none, in `leadproof.config.yaml`:
+
+```yaml
+ai:
+  provider: anthropic      # none | anthropic | gemini | openai | ollama
+  model: ""                # blank = default for anthropic and gemini. REQUIRED for openai and ollama.
+  base_url: ""             # blank = the vendor's address
+  gemini_paid_tier_confirmed: false
+budget:
+  max_ai_calls_per_run: 50
+```
+
+Keys live in `.env` only: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`. Ollama needs none.
+
+## What needs AI and what does not
+
+| Command | AI? |
+|---|---|
+| `run` (find, extract, verify evidence, score, gate), `leads`, `report`, `status`, `verify`, `doctor` | never |
+| `export`, `import`, `backup`, `optout`, `erase`, `purge`, `ui`, `telegram` | never |
+| `draft generate` | no. It fills your template. |
+| `draft generate --ai` | **yes**: the model writes one short personalised paragraph per lead (at most 60 words), capped by `budget.max_ai_calls_per_run` |
+| `draft add` | no (you or an agent supply the text) |
+| Agent skills (`/leadproof-*`) | they run inside whichever agent you use (Claude Code, Gemini CLI, Copilot, Codex...). That agent's own model does the work, not this setting. |
+
+**Evidence is never AI.** A quote must be found word for word on the fetched page, and `verify` re-checks it. A model cannot invent or alter evidence. Its paragraph is also checked: it is discarded if it contains a link or an address or is too long, and the finished draft still goes through the gate (quote, source URL, opt-out line, postal address, sender identity). If the model fails, the lead gets the template draft instead.
+
+**What the model sees:** the company name, the public quote, your offer line, tone and language. Not the person's name or email address. It is still business data sent to a third party, so choose a provider you are willing to send that to.
+
+## Choosing
+
+- **Anthropic / OpenAI:** paid API keys, billed per token. A chat subscription (Claude Pro, ChatGPT Plus) is not an API key.
+- **Gemini:** an API key from Google AI Studio. **A Gemini Pro / Google AI Pro consumer subscription is, as far as I could verify, separate from API access.** I could not confirm what, if anything, the subscription gives for API use, so check Google's pricing page before assuming it is covered.
+- **Ollama:** a model running on your own machine or server. Nothing leaves it. Quality depends on the model you pick. Best for privacy.
+
+### Gemini free tier warning
+
+Google's Gemini API terms (read December 2026) say that for **unpaid services**, which include Google AI Studio and the unpaid quota of the Gemini API, Google uses what you submit and the responses to improve its products and machine-learning technologies, and **human reviewers may read, annotate and process** the input and output. They also say that once you activate a Cloud Billing account on the project, use of the Gemini API is treated as a Paid Service for data use, even for free quota. Terms change: read https://ai.google.dev/gemini-api/terms yourself.
+
+Lead data is personal data, so LeadProof **refuses to use Gemini** until you set `ai.gemini_paid_tier_confirmed: true`, which you should only do after enabling billing on the key's project. The alternative is Ollama or another provider.
+
+### Models change
+
+Default models were checked in December 2026 (`claude-haiku-5-5`, `gemini-3.6-flash`). Vendors retire models (Google redirected `gemini-2.5-flash` and `gemini-2.5-pro` on 1 December 2026). If a call fails with "not found", set `ai.model` to a current one from the vendor's list.
+
+## Other modes
+
+- **Apps Script (3A) and the GitHub Actions runner (3B):** they find, verify and gate. They do not call a model, so this setting has no effect there. Drafts there come from your template, or you run `draft generate --ai` yourself on your computer.
+- **Telegram** never carries AI text; it carries counts and ids only.
+
+## Check it
+
+`leadproof doctor` shows the provider, whether the key is set and any Gemini warning. A key you put in `.env` is never printed. Error messages from providers are trimmed to a short line.

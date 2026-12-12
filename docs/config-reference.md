@@ -65,7 +65,8 @@ List of entries with a `type`:
 | `max_new_leads_per_run` | 100 | Cap on created leads. |
 | `request_delay_seconds` | 2 | Minimum gap per host. |
 | `refetch_after_days` | 7 | Pages already fetched are fetched again after this many days. `leadproof run --refetch` forces it now (use it after changing signals). |
-| `max_model_spend_usd` | 0 | The CLI makes no model calls. Skills that write drafts should respect this. |
+| `max_model_spend_usd` | 0 | A reminder for agent skills. The CLI cannot see prices. |
+| `max_ai_calls_per_run` | 50 | Hard cap on model calls per `draft generate --ai`. |
 
 ## `compliance`
 | Key | Default | Meaning |
@@ -98,4 +99,4 @@ List of entries with a `type`:
 | `LEADPROOF_SHEET_ID` | CI only. The backup Sheet id. |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot. |
 | `LEADPROOF_PANEL_PIN` | Required for `leadproof ui --lan`, at least 6 characters. |
-| `ANTHROPIC_API_KEY` | Not read by the CLI. Listed for agents that write drafts. |
+| `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Read only by `draft generate --ai`, for the provider you chose in `ai.provider`. Ollama needs none. |

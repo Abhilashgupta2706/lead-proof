@@ -18,7 +18,7 @@ It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (
 | Does it send for me? | No. It exports gated leads and writes drafts that quote the evidence and carry your opt-out line and postal address. You send them yourself. |
 | Where does my data live? | On your machine, in `leadproof-data/`. Optional mirror to your own Google Sheet, with your own OAuth client. Nothing is hosted by the project. |
 | Can I aim it at several audiences? | Yes. Describe who you sell to (industries, size, region, buyer role, tone, language) and add `segments`, each with its own sources, signals, offer line and score bonus. A global exclusion list keeps anyone out of every segment. The report shows yield per segment. Nothing about a niche is built into the code; `examples/` holds templates for clinics, agencies, SaaS and a three-segment setup. |
-| What does it cost? | The CLI makes no model calls and costs nothing. Fetching is free. If you use the skills to write drafts, your agent's model usage applies. |
+| What does it cost? | Nothing, unless you opt in to AI. Finding, the gate and export never call a model. `draft generate --ai` can use your own key for Anthropic, Gemini, OpenAI or a local Ollama model ([AI providers](docs/ai-providers.md)), billed per token by that vendor. Fetching is free. |
 
 ## Install
 
@@ -80,6 +80,7 @@ LeadProof is smaller on purpose. If you want a full find-write-send-reply loop, 
 - [Getting started](docs/getting-started.md)
 - [How it works](docs/how-it-works.md)
 - [Config reference](docs/config-reference.md)
+- [AI providers: Anthropic, Gemini, OpenAI, Ollama, or none](docs/ai-providers.md)
 - [Sources](docs/sources.md)
 - [Compliance and legal notes](docs/compliance.md)
 - [Export and import](docs/export-import.md)

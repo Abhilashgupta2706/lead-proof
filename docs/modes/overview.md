@@ -25,7 +25,7 @@ LeadProof is local first. Every mode keeps the data under your control and nothi
 ## Things that apply to every online mode
 
 - **Google OAuth apps in Testing mode lose refresh tokens after 7 days.** An unattended runner then fails quietly. Publish your own OAuth app to **Production** (the `drive.file` scope is non-sensitive, you will still see an "unverified app" screen for your own app and can continue), and watch the "last successful run" banner. LeadProof shows a red banner after 48 hours without a successful run.
-- **An Anthropic API key is not a Claude subscription.** It bills per token. The LeadProof CLI never uses one. Only agents writing drafts do. Set a spending cap in the Anthropic console before putting a key anywhere.
+- **An Anthropic API key is not a Claude subscription.** It bills per token. The LeadProof CLI uses one only for `draft generate --ai` (see [AI providers](../ai-providers.md)); agents writing drafts use their own. Set a spending cap in the Anthropic console before putting a key anywhere.
 - **Secrets never go in git.** Client secrets, tokens and service-account keys belong in `.env` locally or in repository secrets. A public OAuth client id is fine to publish. A client secret is not.
 - **Public forks are public.** A fork of a public repo cannot be made private. Use a new private repo that installs LeadProof from the public one.
 - **Personal data in a Sheet is personal data.** Keep the Sheet private, do not share it, and apply the same retention rules.

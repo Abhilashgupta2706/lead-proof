@@ -21,6 +21,9 @@ This skill writes text. It never sends anything and has no way to.
 3. Save it: `leadproof --json draft add --lead <id> --subject "<subject>" --body-file <path>`. Exit code 2 means the gate refused. Read `reasons`, fix exactly those points, and try again. Stop after three tries and tell the user which rule keeps failing.
 4. List the result with `leadproof draft list` and show the user the ready drafts. Say clearly they are drafts to send themselves from their own mail account.
 
+## Alternative: let the CLI call the configured model
+`leadproof draft generate --ai` has the provider in `ai.provider` (anthropic, gemini, openai or ollama) write the personalised paragraph, then runs the same gate. It refuses if AI is off, the key is missing, or Gemini is not confirmed paid. Without `--ai`, `draft generate` fills the template and uses no model. See `docs/ai-providers.md`.
+
 ## Rules
 - The quote must come from the lead's own evidence. Never compose or "improve" a quote.
 - Never promise results, invent facts about the recipient, or imply you know them.

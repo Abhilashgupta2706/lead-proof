@@ -22,13 +22,13 @@ I found this on {source_url}: "{quote}"
 DEFAULT_SUBJECT = "A question about {company}"
 
 
-def render(cfg, lead, evidence) -> tuple[str, str]:
+def render(cfg, lead, evidence, offer_override: str | None = None) -> tuple[str, str]:
     offer, d = cfg["offer"], cfg["draft"]
     tpl = d.get("template") or DEFAULT_TEMPLATE
     first = (lead["name"] or "").split(" ")[0] if lead["name"] else "there"
     vals = {
         "first_name": first, "company": lead["company"] or lead["domain"], "source_url": evidence["source_url"],
-        "quote": norm_ws(evidence["quote"]), "offer_line": segment_settings(cfg, lead["segment"]) ["offer_line"] or offer.get("description") or offer.get("name") or "",
+        "quote": norm_ws(evidence["quote"]), "offer_line": offer_override or segment_settings(cfg, lead["segment"])["offer_line"] or offer.get("description") or offer.get("name") or "",
         "sender_name": offer.get("sender_name", ""), "sender_company": offer.get("sender_company", ""),
         "postal_address": offer.get("postal_address", ""), "opt_out_line": d.get("opt_out_line", ""),
     }
@@ -45,9 +45,15 @@ def save_draft(store, gate: Gate, lead, subject: str, body: str) -> dict:
     return {"id": did, "passed": res.passed, "reasons": res.reasons}
 
 
-def generate_all(store, cfg, limit: int = 50) -> dict:
+def generate_all(store, cfg, limit: int = 50, use_ai: bool = False, transport=None) -> dict:
+    """use_ai: the model writes the personalised paragraph; everything else, and the gate, stay rule-based."""
+    from . import ai
+    if use_ai:
+        ai.preflight(cfg)
     gate = Gate(store, cfg)
-    stats = {"ready": 0, "blocked": 0, "skipped": 0}
+    stats = {"ready": 0, "blocked": 0, "skipped": 0, "ai_used": 0, "ai_failed": 0}
+    calls = 0
+    max_calls = int(cfg["budget"].get("max_ai_calls_per_run", 50))
     have = {r[0] for r in store.db.execute("SELECT DISTINCT lead_id FROM drafts")}
     for lead in store.all_leads("gated"):
         if lead["id"] in have:
@@ -59,7 +65,20 @@ def generate_all(store, cfg, limit: int = 50) -> dict:
         if not ev:
             stats["skipped"] += 1
             continue
-        subj, body = render(cfg, lead, ev[0])
+        override = None
+        if use_ai and calls < max_calls:
+            seg = segment_settings(cfg, lead["segment"])
+            base = seg["offer_line"] or cfg["offer"].get("description") or cfg["offer"].get("name") or ""
+            calls += 1
+            try:
+                override = ai.paragraph(cfg, lead, ev[0], base, seg["tone"], cfg["draft"].get("language", "en"), transport)
+                stats["ai_used"] += 1
+            except ai.AIConfigError:
+                raise
+            except ai.AIError as e:
+                stats["ai_failed"] += 1
+                stats["last_ai_error"] = str(e)
+        subj, body = render(cfg, lead, ev[0], override)
         r = save_draft(store, gate, lead, subj, body)
         stats["ready" if r["passed"] else "blocked"] += 1
     return stats
