@@ -21,28 +21,33 @@ LeadProof drafts. Sending exists for people who want it, and it stays off until 
    ```
    - **Gmail:** turn on 2-step verification, then create an **app password**. Your normal password will be refused. Google Workspace admins can disable app passwords.
    - **Outlook / Microsoft 365:** same idea with an app password (2-step verification on). Microsoft has been restricting password-based SMTP for many accounts and I have not verified the current state; if login fails, use `preset: custom` with a provider that offers SMTP credentials (for example a transactional mail service) or check Microsoft's current SMTP AUTH rules.
-4. `leadproof send test` checks login and sends nothing. `leadproof doctor` lists what is missing.
+4. `leadproof send test` checks the login and sends nothing. `leadproof doctor` lists what is missing.
 
 ## Flow
 
 ```
 leadproof draft generate          # drafts, as always
-leadproof send plan               # builds a batch from ready drafts that pass the gate; prints a hash
-leadproof send show 1             # READ EVERY MESSAGE
-leadproof send approve 1 --hash <hash>
-leadproof send run 1 --dry-run    # preview: what would go, nothing sent
-leadproof send run 1
+leadproof send plan               # prepares a batch from ready drafts that pass the gate
+leadproof send show 1             # prints it; READ EVERY MESSAGE
+leadproof ui                      # open the panel, Send tab
 ```
 
-- **Approval is bound to the exact text.** The hash covers every recipient, subject and body. Edit any draft after approving and `run` refuses until you re-approve.
-- **Checked again just before each message:** the compliance gate, the opt-out ledger (your stop list lives there), your opt-out line and postal address in the body (required for sending whatever rule packs say), and that the lead has not been contacted.
-- **Pacing:** a send window, a daily cap (default 25) with a warm-up ramp (starts at 5 and adds 2 a day, up to the cap), and a random wait of 45 to 180 seconds between messages.
-- **Kill switch:** `leadproof send stop`. It also trips by itself after 3 failures in a row, or when 2 or more of your last 20 messages bounced and that is 10% or more. `leadproof send resume` clears it after you fix the cause.
-- **Bounces:** LeadProof does not read your inbox. When you see a bounce or a "stop" reply, run `leadproof send bounce --email them@example.com`. That adds the address to the permanent opt-out ledger and counts toward the kill switch.
-- **Log:** every attempt (sent, failed, refused, bounce) goes to the `sent_log` table in your local database. The password is never stored or printed; error messages are scrubbed.
-- Sent leads become `contacted`, and a lead is never sent a second cold message.
+In the panel: **Review** the batch, **Approve this exact batch**, optionally **Preview** (sends nothing), then type `SEND <count>` and click **Send now**.
 
-Approval is by CLI. A panel approval screen is not built.
+**Only a person clicking in the panel can send. This is a hard rule.** There is no command-line `send run` or `approve`, no skill and no agent route that sends. An assistant, even one you ask nicely, will refuse to send for you. The rule is enforced three ways:
+- code: `send.run` refuses to start without a one-time ticket that only the panel's send handler creates (bound to one batch and its approved hash, valid two minutes, usable once), and `tests/test_send_ui_only.py` scans the source so no other module can send or issue a ticket;
+- panel: every send request needs this browser session's CSRF token, a batch you approved, a fresh confirmation step, and the typed phrase; it is refused on the `--lan` panel unless you set `sending.allow_lan`;
+- instructions: every skill and `AGENTS.md` say never send.
+
+Honest limit: a program running as you on your own computer that can read the panel's session URL could imitate a click. No code can tell a human from a script on the same machine. The friction and the rules are there to stop mistakes and well-behaved agents, not malware you run yourself.
+
+- **Approval is bound to the exact text.** The hash covers every recipient, subject and body. Edit any draft after approving and sending is refused until you approve again.
+- **Checked again just before each message:** the compliance gate, the opt-out ledger (your stop list lives there), your opt-out line and postal address in the body (required whatever rule packs say), and that the lead has not been contacted.
+- **Pacing:** a send window, a daily cap (default 25) with a warm-up ramp (starts at 5, adds 2 a day, up to the cap), and a random wait of 45 to 180 seconds between messages.
+- **Kill switch:** `leadproof send stop` or the panel's Stop. It also trips by itself after 3 failures in a row, or when 2 or more of your last 20 messages bounced and that is 10% or more. `send resume` clears it after you fix the cause.
+- **Bounces:** LeadProof does not read your inbox. When you see a bounce or a "stop" reply, run `leadproof send bounce --email them@example.com`. That adds the address to the permanent opt-out ledger and counts toward the kill switch.
+- **Log:** every attempt (sent, failed, refused, bounce) goes to the `sent_log` table in your local database. The password is never stored or printed.
+- Sent leads become `contacted`, and a lead is never sent a second cold message.
 
 ## Risks, plainly
 

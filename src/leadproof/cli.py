@@ -318,25 +318,19 @@ def cmd_send(a):
             r = sendmod.plan(st, cfg, a.limit)
             _out(a, {k: v for k, v in r.items() if k != "entries"}, json.dumps({k: v for k, v in r.items() if k != "entries"}, indent=2))
             if r["batch"]:
-                print(f"Next: `leadproof send show {r['batch']}` and read every message.", file=sys.stderr)
-        elif a.action in ("show", "approve", "run"):
+                print(f"Next: `leadproof send show {r['batch']}`, then open the panel (`leadproof ui`) to approve and send.", file=sys.stderr)
+        elif a.action == "show":
             b = st.db.execute("SELECT * FROM send_batches WHERE id=?", (a.batch,)).fetchone()
             if b is None:
                 print("no such batch", file=sys.stderr); return 1
-            if a.action == "show":
-                ents = sendmod.current_entries(st, b)
-                if getattr(a, "json", False):
-                    _out(a, {"batch": b["id"], "hash": sendmod.batch_hash(ents), "state": b["state"], "messages": ents}, None)
-                else:
-                    for e in ents:
-                        print(f"--- to {e['to']}\nSubject: {e['subject']}\n\n{e['body']}\n")
-                    print(f"{len(ents)} messages. Batch {b['id']} hash: {sendmod.batch_hash(ents)}\nApprove with: leadproof send approve {b['id']} --hash {sendmod.batch_hash(ents)}")
-            elif a.action == "approve":
-                sendmod.approve(st, a.batch, a.hash or "")
-                print(f"batch {a.batch} approved. Editing any draft in it cancels this approval.")
+            ents = sendmod.current_entries(st, b)
+            if getattr(a, "json", False):
+                _out(a, {"batch": b["id"], "hash": sendmod.batch_hash(ents), "state": b["state"], "messages": ents}, None)
             else:
-                r = sendmod.run(st, cfg, a.batch, dry_run=a.dry_run)
-                _out(a, r, json.dumps(r, indent=2))
+                for e in ents:
+                    print(f"--- to {e['to']}\nSubject: {e['subject']}\n\n{e['body']}\n")
+                print(f"{len(ents)} messages. Batch {b['id']} hash: {sendmod.batch_hash(ents)}\n"
+                      "This command only shows and prepares. To approve and send, open the panel (`leadproof ui`), Send tab, and click. Nothing else can send.")
         elif a.action == "stop":
             sendmod.kill(st, a.reason or "stopped by you"); print("kill switch ON. Nothing will send until `send resume`.")
         elif a.action == "resume":
@@ -563,9 +557,9 @@ def build_parser():
     s = add("ai", cmd_ai, help="AI jobs and plan: status | jobs | submit | run | plan")
     s.add_argument("action", choices=["status", "jobs", "submit", "run", "plan"]); s.add_argument("--job", type=int); s.add_argument("--file")
     s.add_argument("--limit", type=int, default=50); s.add_argument("--site"); s.add_argument("--accept", action="store_true")
-    s = add("send", cmd_send, help="OPTIONAL sending via your own SMTP: status | plan | show | approve | run | stop | resume | bounce | test")
-    s.add_argument("action", choices=["status", "plan", "show", "approve", "run", "stop", "resume", "bounce", "test"])
-    s.add_argument("batch", nargs="?", type=int); s.add_argument("--hash"); s.add_argument("--dry-run", action="store_true")
+    s = add("send", cmd_send, help="sending SETUP only: status | plan | show | stop | resume | bounce | test. Approving and sending happen only by a click in the panel")
+    s.add_argument("action", choices=["status", "plan", "show", "stop", "resume", "bounce", "test"])
+    s.add_argument("batch", nargs="?", type=int)
     s.add_argument("--limit", type=int, default=100); s.add_argument("--reason"); s.add_argument("--email")
     s = add("export", cmd_export, help="export leads, evidence and the opt-out ledger"); s.add_argument("--format", choices=["xlsx", "csv"], default="xlsx"); s.add_argument("--out")
     s = add("import", cmd_import, help="preview, then merge an export (newer wins per field)")

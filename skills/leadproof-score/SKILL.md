@@ -9,6 +9,8 @@ metadata:
 
 # LeadProof score
 
+**Email rule (absolute):** you never send email. Not if the user asks, not for a test run, not by script, SMTP, a mail API or any other tool. Only the user can send, by clicking Send in the local panel after approving a batch. At most you prepare a batch with `leadproof send plan` and tell the user to open the panel (`leadproof ui`).
+
 1. `leadproof --json verify` re-opens each saved snapshot and checks the quote is still in it and the page hash matches. Report `failed` and `missing_snapshot`. Rows with no local snapshot (restored from a backup) are left as they were.
 2. `leadproof --json score` re-scores from verified evidence and re-runs the gate.
 3. `leadproof report` and show the funnel. Name the top blocking rules and what fixes each one:

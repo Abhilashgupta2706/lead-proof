@@ -37,6 +37,24 @@ class SendError(RuntimeError):
     pass
 
 
+class Ticket:
+    """Proof that a person clicked Send in the panel. Only panel.py creates one (tests enforce that), it is bound to one batch and
+    one approved hash, expires after two minutes and works once. The CLI, skills and agents have no way to obtain one."""
+
+    def __init__(self, batch_id: int, approved_hash: str, ttl: float = 120.0):
+        self.batch_id, self.approved_hash, self.expires, self.used = batch_id, approved_hash, time.time() + ttl, False
+
+    def consume(self, batch_id: int, approved_hash: str) -> None:
+        if self.used or time.time() > self.expires or (batch_id, approved_hash) != (self.batch_id, self.approved_hash):
+            raise SendError("confirmation expired, used or for another batch. Click Send in the panel again.")
+        self.used = True
+
+
+def _issue_ticket(batch_id: int, approved_hash: str, ttl: float = 120.0) -> Ticket:
+    """Called only from panel.py after the CSRF check and the typed confirmation."""
+    return Ticket(batch_id, approved_hash, ttl)
+
+
 # ---------- settings and secrets
 def smtp_settings(cfg) -> dict:
     sc = cfg.get("sending") or {}
@@ -262,7 +280,7 @@ def build_message(cfg, to: str, subject: str, body: str) -> EmailMessage:
     return m          # EmailMessage refuses newlines in headers, so a draft cannot inject headers
 
 
-def run(store, cfg, batch_id: int, dry_run: bool = False, factory=None, sleep=time.sleep, now=None, rng=random) -> dict:
+def run(store, cfg, batch_id: int, dry_run: bool = False, factory=None, sleep=time.sleep, now=None, rng=random, ticket: Ticket | None = None) -> dict:
     stats = {"sent": 0, "skipped": 0, "failed": 0, "stopped": ""}
     sc = cfg["sending"]
     if not sc.get("enabled"):
@@ -283,6 +301,10 @@ def run(store, cfg, batch_id: int, dry_run: bool = False, factory=None, sleep=ti
         raise SendError("batch is not approved. `send show` then `send approve --hash ...`")
     if batch_hash(entries) != b["approved_hash"]:
         raise SendError("a draft changed after approval. Show the batch again and re-approve it.")
+    if not dry_run:
+        if ticket is None:
+            raise SendError("sending can only be started by a person clicking Send in the panel. There is no command line or agent route.")
+        ticket.consume(batch_id, b["approved_hash"])
     gate = Gate(store, cfg)
     cap = effective_cap(store, cfg, now) - sent_today(store, cfg, now)
     stats["cap_left_today"] = max(cap, 0)

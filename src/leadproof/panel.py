@@ -16,7 +16,10 @@ from http import cookies
 from importlib import resources
 from urllib.parse import parse_qs, urlparse
 
+import threading
+
 from . import report
+from . import send as sendmod
 from .compliance import Gate, effective_rules
 from .db import Store, optout_key
 
@@ -25,7 +28,9 @@ class PanelState:
     def __init__(self, cfg, pin: str | None = None, lan: bool = False):
         self.cfg, self.lan, self.pin = cfg, lan, pin
         self.token = secrets.token_urlsafe(24)
-        self.sessions: set = set()
+        self.sessions: dict = {}          # session id -> CSRF token for that session
+        self.confirms: dict = {}          # one-time confirm token -> (session id, batch id, approved hash, expires)
+        self.send_job: dict = {"running": False, "result": None}
         self.fails: list = []
 
     def rate_limited(self) -> bool:
@@ -84,8 +89,23 @@ def make_handler(state: PanelState):
 
         def _start_session(self, location="/"):
             sid = secrets.token_urlsafe(24)
-            state.sessions.add(sid)
+            state.sessions[sid] = secrets.token_urlsafe(24)
             self._send(302, b"", "text/plain", {"Location": location, "Set-Cookie": f"lp_session={sid}; HttpOnly; SameSite=Strict; Path=/"})
+
+        def _sid(self):
+            c = cookies.SimpleCookie(self.headers.get("Cookie", ""))
+            s = c.get("lp_session")
+            return s.value if s and s.value in state.sessions else ""
+
+        def _send_ok(self, post: bool):
+            """Sending is a local, human action: loopback only unless sending.allow_lan, and every POST needs this session's CSRF token."""
+            if state.lan and not (state.cfg.get("sending") or {}).get("allow_lan"):
+                self._send(403, {"error": "sending is only available on the local panel, not --lan (sending.allow_lan: true overrides)"})
+                return False
+            if post and not hmac.compare_digest(self.headers.get("X-LP-CSRF", ""), state.sessions.get(self._sid(), "x")):
+                self._send(403, {"error": "missing or wrong CSRF token. Reload the panel."})
+                return False
+            return True
 
         def do_GET(self):
             if not self._host_ok():
@@ -111,6 +131,29 @@ def make_handler(state: PanelState):
                                     "gate": {"passed": bool(g["passed"]), "channel": g["channel"], "reasons": json.loads(g["reasons"])} if g else None,
                                     "evidence": [{"quote": e["quote"], "source_url": e["source_url"], "verified": e["verified"]} for e in st.evidence_for(l["id"])]})
                     return self._send(200, out)
+                if u.path == "/api/send":
+                    if not self._send_ok(False):
+                        return
+                    cfg = state.cfg
+                    rows = st.db.execute("SELECT id, hash, state, approved_hash, draft_ids, created_at FROM send_batches ORDER BY id DESC LIMIT 10").fetchall()
+                    return self._send(200, {
+                        "enabled": bool(cfg["sending"]["enabled"]), "kill_switch": sendmod.killed(st) or None,
+                        "problems": sendmod.problems(cfg), "sent_today": sendmod.sent_today(st, cfg), "cap_today": sendmod.effective_cap(st, cfg),
+                        "window": sendmod.in_window(cfg)[1] or "open now", "job": state.send_job,
+                        "csrf": state.sessions[self._sid()],
+                        "batches": [{"id": r["id"], "state": r["state"], "count": len(json.loads(r["draft_ids"])), "approved": bool(r["approved_hash"]),
+                                     "created_at": r["created_at"]} for r in rows]})
+                m = re.fullmatch(r"/api/send/batch/(\d+)", u.path)
+                if m:
+                    if not self._send_ok(False):
+                        return
+                    b = st.db.execute("SELECT * FROM send_batches WHERE id=?", (int(m.group(1)),)).fetchone()
+                    if b is None:
+                        return self._send(404, {"error": "no such batch"})
+                    ents = sendmod.current_entries(st, b)
+                    return self._send(200, {"id": b["id"], "hash": sendmod.batch_hash(ents), "state": b["state"], "approved": bool(b["approved_hash"]),
+                                            "changed_since_approval": bool(b["approved_hash"]) and sendmod.batch_hash(ents) != b["approved_hash"],
+                                            "messages": [{"to": e["to"], "subject": e["subject"], "body": e["body"]} for e in ents]})
                 if u.path == "/api/report":
                     return self._send(200, report.build(st))
                 if u.path == "/api/optouts":
@@ -120,6 +163,61 @@ def make_handler(state: PanelState):
                 return self._send(404, {"error": "not found"})
             finally:
                 st.close()
+
+        def _post_send(self, st, body):
+            if not self._send_ok(True):
+                return
+            cfg, act, sid = state.cfg, self.path[len("/api/send/"):], self._sid()
+            try:
+                if act == "plan":
+                    r = sendmod.plan(st, cfg)
+                    return self._send(200, {k: v for k, v in r.items() if k != "entries"})
+                if act in ("stop", "resume"):
+                    sendmod.kill(st, "stopped in the panel") if act == "stop" else sendmod.resume(st)
+                    return self._send(200, {"ok": True})
+                bid = int(body.get("batch", 0))
+                b = st.db.execute("SELECT * FROM send_batches WHERE id=?", (bid,)).fetchone()
+                if b is None:
+                    return self._send(404, {"error": "no such batch"})
+                ents = sendmod.current_entries(st, b)
+                now_h = sendmod.batch_hash(ents)
+                if act == "approve":
+                    sendmod.approve(st, bid, str(body.get("hash", "")))
+                    return self._send(200, {"ok": True, "hash": now_h})
+                if act == "dryrun":
+                    return self._send(200, sendmod.run(st, cfg, bid, dry_run=True))
+                if act == "confirm":
+                    if not b["approved_hash"] or b["approved_hash"] != now_h:
+                        return self._send(409, {"error": "approve the batch first (it is not approved, or a draft changed after approval)"})
+                    tok = secrets.token_urlsafe(24)
+                    state.confirms[tok] = (sid, bid, b["approved_hash"], time.time() + 120)
+                    return self._send(200, {"token": tok, "count": len(ents), "phrase": f"SEND {len(ents)}"})
+                if act == "run":
+                    tok = str(body.get("token", ""))
+                    held = state.confirms.pop(tok, None)            # single use
+                    if held is None or held[0] != sid or held[1] != bid or time.time() > held[3]:
+                        return self._send(409, {"error": "confirmation expired or invalid. Click Send again."})
+                    if str(body.get("phrase", "")).strip() != f"SEND {len(ents)}":
+                        return self._send(409, {"error": f"type exactly: SEND {len(ents)}"})
+                    if state.send_job["running"]:
+                        return self._send(409, {"error": "a send is already running"})
+                    ticket = sendmod._issue_ticket(bid, held[2])
+
+                    def work():
+                        s2 = Store(cfg.db_path)
+                        try:
+                            state.send_job["result"] = sendmod.run(s2, cfg, bid, ticket=ticket)
+                        except sendmod.SendError as e:
+                            state.send_job["result"] = {"error": str(e)}
+                        finally:
+                            state.send_job["running"] = False
+                            s2.close()
+                    state.send_job.update(running=True, result=None, batch=bid)
+                    threading.Thread(target=work, daemon=True).start()
+                    return self._send(200, {"started": True})
+                return self._send(404, {"error": "not found"})
+            except sendmod.SendError as e:
+                return self._send(409, {"error": str(e)})
 
         def do_POST(self):
             if not self._host_ok() or not self._origin_ok():
@@ -158,6 +256,8 @@ def make_handler(state: PanelState):
                         st.set_status(lead["id"], "approved", "panel")
                         return self._send(200, {"ok": True})
                     return self._send(409, {"error": "reviewed, but the gate still blocks it: " + ", ".join(r["rule"] for r in res.reasons)})
+                if self.path.startswith("/api/send/"):
+                    return self._post_send(st, body)
                 if self.path == "/api/optout":
                     kind, val = body.get("kind"), (body.get("value") or "").strip()
                     if kind not in ("email", "domain") or not val:

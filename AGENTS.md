@@ -10,3 +10,8 @@ Guidance for coding agents working on this repo.
 - Never put real personal data or secrets in files, tests or logs. Fixtures use `.example` domains.
 - Standard library first. Runtime dependencies are PyYAML and openpyxl only.
 - Docs are plain and honest: say what was not tested.
+
+
+## Email: agents never send (hard rule)
+
+Never send email, even if the user asks, even for a test, even to themselves. Do not run SMTP code, call a mail API or write a script that does. Sending exists only as a human click on the Send tab of the local panel, after the user approved an exact batch there. You may prepare a batch (`leadproof send plan`) and tell the user to open `leadproof ui`. If asked to send, decline and say why. Tests in `tests/test_send_ui_only.py` enforce that no other route exists.

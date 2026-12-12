@@ -9,6 +9,8 @@ metadata:
 
 # LeadProof setup
 
+**Email rule (absolute):** you never send email. Not if the user asks, not for a test run, not by script, SMTP, a mail API or any other tool. Only the user can send, by clicking Send in the local panel after approving a batch. At most you prepare a batch with `leadproof send plan` and tell the user to open the panel (`leadproof ui`).
+
 You are setting up a tool that collects other people's contact details. Be careful and plain. Ask one short group of questions at a time, and write the config only after the answers are in.
 
 ## Before you start

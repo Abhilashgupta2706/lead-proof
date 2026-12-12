@@ -210,9 +210,51 @@ async function viewReport(){
   $('div',{class:'card'},$('h3',{},'Why leads were blocked'),bars.length?$('div',{class:'bars'},bars):$('p',{class:'sub'},'Nothing blocked.')),
   $('div',{class:'card',style:'margin-top:12px'},$('dl',{},$('dt',{},'Last successful run'),$('dd',{},r.last_success||'never'),$('dt',{},'Hours since'),$('dd',{},r.hours_since_success==null?'n/a':String(r.hours_since_success)))))}
 
+/*SEND-BEGIN*/
+/* Send tab. Appears only when the local panel server offers /api/send (not in the Apps Script or static builds).
+   Sending needs a human click here: a per-session CSRF token, an approval of the exact batch, and a typed confirmation. */
+let SEND=null,batchOpen=null;
+const sapi=(p,body)=>fetch(p,{method:body===undefined?'GET':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-LP-CSRF':SEND?SEND.csrf:''},body:body===undefined?undefined:JSON.stringify(body)}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Request failed ('+r.status+')'));return j});
+async function viewSend(){
+ SEND=await api('/api/send');
+ const S=SEND,go=(fn,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await fn();if(msg)toast(msg);render()}catch(e){toast(e.message);b.disabled=false}};
+ const head=$('div',{class:'card'},$('h3',{},'Sending'),
+  $('p',{class:'sub'},'Nothing is ever sent unless you approve a batch here and click Send. No command, script or assistant can send for you.'),
+  $('dl',{},$('dt',{},'Sending is'),$('dd',{},S.enabled?'enabled':'OFF (sending.enabled is false)'),$('dt',{},'Sent today'),$('dd',{},S.sent_today+' of '+S.cap_today),
+   $('dt',{},'Send window'),$('dd',{},S.window),$('dt',{},'Kill switch'),$('dd',{},S.kill_switch||'off')));
+ if(S.problems.length)head.append($('p',{class:'why'},S.problems.join(' | ')));
+ head.append($('div',{class:'actions'},
+  $('button',{class:'btn',type:'button',onclick:go(async()=>{const r=await sapi('/api/send/plan',{});toast(r.batch?('Batch '+r.batch+': '+r.count+' messages'):'No ready drafts to send');if(r.batch)batchOpen=r.batch},null)},'Prepare a batch from ready drafts'),
+  S.kill_switch?$('button',{class:'btn',type:'button',onclick:go(()=>sapi('/api/send/resume',{}),'Kill switch cleared')},'Resume'):$('button',{class:'btn danger',type:'button',onclick:go(()=>sapi('/api/send/stop',{}),'Stopped')},'Stop everything')));
+ const kids=[$('h2',{},'Send'),head];
+ if(S.job&&S.job.running)kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Sending now...'),$('p',{class:'sub'},'Messages go out with random gaps. Keep this panel running. Stop everything above halts it.')));
+ if(S.job&&S.job.result)kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Last send'),$('p',{class:'meta'},JSON.stringify(S.job.result))));
+ const list=$('div',{class:'grid',style:'margin-top:12px'});
+ for(const b of S.batches)list.append($('article',{class:'card'},$('h3',{},'Batch '+b.id),$('p',{class:'meta'},b.count+' messages · '+b.state+(b.approved?' · approved':'')),
+  $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',onclick:()=>{batchOpen=b.id;render()}},'Review'))));
+ kids.push(list);
+ if(batchOpen){const B=await sapi('/api/send/batch/'+batchOpen);
+  const box=$('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Batch '+B.id+' · '+B.messages.length+' messages'),
+   $('p',{class:'sub'},'Read every message. Approval is tied to this exact text (hash '+B.hash+'). Edit a draft later and you must approve again.'));
+  if(B.changed_since_approval)box.append($('p',{class:'why'},'A draft changed after approval. Approve again.'));
+  for(const m of B.messages)box.append($('blockquote',{},$('b',{},'To: '+m.to+' · '+m.subject),$('pre',{style:'white-space:pre-wrap;margin:6px 0 0;font:inherit'},m.body)));
+  const phrase=$('input',{placeholder:'type SEND '+B.messages.length,autocomplete:'off','aria-label':'Type the confirmation phrase'});
+  box.append($('div',{class:'actions'},
+   $('button',{class:'btn',type:'button',onclick:go(async()=>{const r=await sapi('/api/send/dryrun',{batch:B.id});toast('Preview: '+r.sent+' would send, '+r.skipped+' skipped. Nothing sent.')},null)},'Preview (sends nothing)'),
+   $('button',{class:'btn primary',type:'button',onclick:go(()=>sapi('/api/send/approve',{batch:B.id,hash:B.hash}),'Approved this exact batch')},'Approve this exact batch')));
+  if(B.approved&&!B.changed_since_approval){
+   box.append($('div',{class:'form',style:'margin-top:12px'},$('label',{},'To send, type SEND '+B.messages.length,phrase),
+    $('button',{class:'btn danger',type:'button',onclick:async ev=>{const b=ev.currentTarget;b.disabled=true;try{const c=await sapi('/api/send/confirm',{batch:B.id});await sapi('/api/send/run',{batch:B.id,token:c.token,phrase:phrase.value});toast('Sending started');render()}catch(e){toast(e.message);b.disabled=false}}},'Send now')))}
+  kids.push(box)}
+ main.replaceChildren(...kids);
+ if(S.job&&S.job.running)setTimeout(()=>{if(tab==='send')render()},4000)}
+
+/*SEND-END*/
+
 async function render(){
  try{await banner();main.replaceChildren($('div',{class:'skeleton'}));
-  await({leads:viewLeads,compliance:viewCompliance,report:viewReport}[tab])()}
+  if(!TABS.some(t=>t[0]==='send')&&!render.probed){render.probed=true;try{await api('/api/send');TABS.push(['send','Send','<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>']);drawTabs()}catch(e){}}
+  await({leads:viewLeads,compliance:viewCompliance,report:viewReport,send:(typeof viewSend==='function'?viewSend:viewLeads)}[tab])()}
  catch(e){main.replaceChildren($('div',{class:'card why'},'Could not load: '+e.message+'. If this says "open the URL", start the panel again with leadproof ui.'))}}
 drawTabs();render();
 </script>

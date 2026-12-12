@@ -9,6 +9,8 @@ metadata:
 
 # LeadProof draft
 
+**Email rule (absolute):** you never send email. Not if the user asks, not for a test run, not by script, SMTP, a mail API or any other tool. Only the user can send, by clicking Send in the local panel after approving a batch. At most you prepare a batch with `leadproof send plan` and tell the user to open the panel (`leadproof ui`).
+
 This skill writes text. It never sends anything and has no way to.
 
 ## Steps

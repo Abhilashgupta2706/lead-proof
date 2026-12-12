@@ -78,6 +78,14 @@ def ready(cfg, store, fetcher):
     return cfg, store
 
 
+def run_t(store, cfg, batch_id, **kw):
+    """What the panel does after a person's click: issue a one-time ticket for the approved hash, then run."""
+    row = store.db.execute("SELECT approved_hash FROM send_batches WHERE id=?", (batch_id,)).fetchone()
+    if not kw.get("dry_run"):
+        kw["ticket"] = send._issue_ticket(batch_id, row["approved_hash"] if row else "")
+    return send.run(store, cfg, batch_id, **kw)
+
+
 def approved(cfg, store):
     p = send.plan(store, cfg)
     send.approve(store, p["batch"], p["hash"])
@@ -88,7 +96,7 @@ def test_sending_is_off_by_default_and_never_automatic(cfg, store, fetcher, smtp
     assert cfg["sending"]["enabled"] is False
     run_find(cfg, store, fetcher)
     with pytest.raises(send.SendError, match="off"):
-        send.run(store, cfg, 1, now=MON_NOON)
+        run_t(store, cfg, 1, now=MON_NOON)
     assert smtp.messages == []
 
 
@@ -97,9 +105,9 @@ def test_full_flow_sends_only_after_approval_and_logs(ready, smtp):
     p = send.plan(store, cfg)
     assert p["count"] == 2
     with pytest.raises(send.SendError, match="not approved"):
-        send.run(store, cfg, p["batch"], now=MON_NOON, sleep=lambda s: None)
+        run_t(store, cfg, p["batch"], now=MON_NOON, sleep=lambda s: None)
     send.approve(store, p["batch"], p["hash"])
-    r = send.run(store, cfg, p["batch"], now=MON_NOON, sleep=lambda s: None)
+    r = run_t(store, cfg, p["batch"], now=MON_NOON, sleep=lambda s: None)
     assert r["sent"] == 2 and len(smtp.messages) == 2
     raw = smtp.messages[0][1]
     assert cfg["draft"]["opt_out_line"] in raw.replace("\r\n", "\n").replace("\n", " ") or "stop" in raw
@@ -108,7 +116,7 @@ def test_full_flow_sends_only_after_approval_and_logs(ready, smtp):
     assert [x["result"] for x in log] == ["sent", "sent"]
     assert {l["status"] for l in store.all_leads() if l["domain"].endswith(".example")} >= {"contacted"}
     # second run sends nothing more
-    assert send.run(store, cfg, p["batch"], now=MON_NOON, sleep=lambda s: None)["sent"] == 0 and len(smtp.messages) == 2
+    assert run_t(store, cfg, p["batch"], now=MON_NOON, sleep=lambda s: None)["sent"] == 0 and len(smtp.messages) == 2
 
 
 def test_editing_a_draft_after_approval_cancels_it(ready, smtp):
@@ -117,7 +125,7 @@ def test_editing_a_draft_after_approval_cancels_it(ready, smtp):
     store.db.execute("UPDATE drafts SET body = body || ' Also, buy now!' WHERE status='ready'")
     store.db.commit()
     with pytest.raises(send.SendError, match="changed after approval"):
-        send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
+        run_t(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
     assert smtp.messages == []
     with pytest.raises(send.SendError, match="hash does not match"):
         send.approve(store, b, "deadbeefdeadbeef")
@@ -127,7 +135,7 @@ def test_opt_out_after_approval_is_honoured_right_before_sending(ready, smtp):
     cfg, store = ready
     b = approved(cfg, store)
     store.add_optout("domain", "clinic-two.example", source="stoplist")
-    r = send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
+    r = run_t(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
     assert r["sent"] == 1 and r["skipped"] == 1
     assert all("clinic-two.example" not in rc for rcpts, _ in smtp.messages for rc in rcpts)
 
@@ -147,9 +155,9 @@ def test_window_cap_and_warmup(ready, smtp):
     cfg, store = ready
     b = approved(cfg, store)
     with pytest.raises(send.SendError, match="send window"):
-        send.run(store, cfg, b, now=SAT_NOON, sleep=lambda s: None)
+        run_t(store, cfg, b, now=SAT_NOON, sleep=lambda s: None)
     cfg["sending"]["warmup_start"] = 1
-    r = send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
+    r = run_t(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
     assert r["sent"] == 1 and r["stopped"] == "daily cap reached"
     real = dt.datetime.now(dt.timezone.utc)                                          # sent_at is stamped with the real clock
     assert send.effective_cap(store, cfg, real) == 1
@@ -162,13 +170,13 @@ def test_random_gaps_between_messages(ready, smtp):
     cfg, store = ready
     cfg["sending"].update(min_gap_seconds=30, max_gap_seconds=90)
     waits = []
-    send.run(store, cfg, approved(cfg, store), now=MON_NOON, sleep=waits.append)
+    run_t(store, cfg, approved(cfg, store), now=MON_NOON, sleep=waits.append)
     assert len(waits) == 1 and 30 <= waits[0] <= 90                                  # between two messages, none after the last
 
 
 def test_dry_run_sends_nothing(ready, smtp):
     cfg, store = ready
-    r = send.run(store, cfg, approved(cfg, store), dry_run=True, now=MON_NOON, sleep=lambda s: None)
+    r = run_t(store, cfg, approved(cfg, store), dry_run=True, now=MON_NOON, sleep=lambda s: None)
     assert r["sent"] == 2 and r["dry_run"] and smtp.messages == []
     assert store.db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0] == 0
     assert {l["status"] for l in store.all_leads()} != {"contacted"}
@@ -179,7 +187,7 @@ def test_kill_switch_and_automatic_bounce_trip(ready, smtp):
     b = approved(cfg, store)
     send.kill(store, "test")
     with pytest.raises(send.SendError, match="kill switch"):
-        send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
+        run_t(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
     send.resume(store)
     for e in ("a.bounce@x.example", "b.bounce@y.example"):
         r = send.record_bounce(store, cfg, e, "550")
@@ -192,7 +200,7 @@ def test_repeated_smtp_failures_trip_the_kill_switch(ready, smtp):
     smtp.fail_all = True
     cfg["sending"]["max_failures"] = 1
     b = approved(cfg, store)
-    r = send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
+    r = run_t(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
     assert r["sent"] == 0 and (send.killed(store) or r["failed"] >= 1)
 
 
@@ -200,7 +208,7 @@ def test_credentials_are_never_logged_or_stored(ready, smtp, monkeypatch, capsys
     cfg, store = ready
     monkeypatch.setenv("SMTP_PASSWORD", "s3cr3t-app-password")
     assert "s3cr3t" not in str(send.problems(cfg)) and "s3cr3t" not in send._scrub("login failed for s3cr3t-app-password", send.smtp_settings(cfg))
-    send.run(store, cfg, approved(cfg, store), now=MON_NOON, sleep=lambda s: None)
+    run_t(store, cfg, approved(cfg, store), now=MON_NOON, sleep=lambda s: None)
     dump = " ".join(str(tuple(r)) for t in ("sent_log", "provenance", "meta", "send_batches") for r in store.db.execute(f"SELECT * FROM {t}"))
     assert "s3cr3t" not in dump
 
@@ -223,21 +231,24 @@ def test_presets_and_header_injection(cfg, monkeypatch):
         send.build_message(cfg, "a@b.example", "Hi\r\nBcc: spy@evil.example", "body")
 
 
-def test_cli_flow_with_hash_approval(ready, smtp, capsys, monkeypatch):
+def test_sending_needs_a_ticket_so_no_cli_or_agent_route_exists(ready, smtp):
     cfg, store = ready
-    store.close()
-    c = ["-c", str(cfg.root)]
-    cfg_path = cfg.root / "leadproof.config.yaml"
-    import yaml
-    d = yaml.safe_load(cfg_path.read_text()); d["sending"] = {"enabled": True, "min_gap_seconds": 0, "max_gap_seconds": 0, "warmup_start": 25,
-                                                          "window": {"timezone": "UTC", "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "start": "00:00", "end": "23:59"}}
-    cfg_path.write_text(yaml.safe_dump(d))
-    assert main(c + ["send", "plan"]) == 0
-    assert main(c + ["send", "run", "1"]) == 3                      # not approved
-    assert main(c + ["send", "approve", "1", "--hash", "wrong"]) == 3
-    capsys.readouterr()
-    main(c + ["--json", "send", "show", "1"])
-    import json
-    h = json.loads(capsys.readouterr().out)["hash"]
-    assert main(c + ["send", "approve", "1", "--hash", h]) == 0
-    assert main(c + ["send", "run", "1"]) == 0 and len(smtp.messages) == 2
+    b = approved(cfg, store)
+    with pytest.raises(send.SendError, match="clicking Send in the panel"):
+        send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None)            # no ticket: refused
+    t = send._issue_ticket(b, "wrong-hash")
+    with pytest.raises(send.SendError, match="expired, used or for another batch"):
+        send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None, ticket=t)
+    expired = send._issue_ticket(b, store.db.execute("SELECT approved_hash FROM send_batches").fetchone()[0], ttl=-1)
+    with pytest.raises(send.SendError):
+        send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None, ticket=expired)
+    assert smtp.messages == []
+
+
+def test_a_ticket_works_once(ready, smtp):
+    cfg, store = ready
+    b = approved(cfg, store)
+    t = send._issue_ticket(b, store.db.execute("SELECT approved_hash FROM send_batches").fetchone()[0])
+    assert send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None, ticket=t)["sent"] == 2
+    with pytest.raises(send.SendError):
+        send.run(store, cfg, b, now=MON_NOON, sleep=lambda s: None, ticket=t)

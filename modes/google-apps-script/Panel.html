@@ -210,9 +210,11 @@ async function viewReport(){
   $('div',{class:'card'},$('h3',{},'Why leads were blocked'),bars.length?$('div',{class:'bars'},bars):$('p',{class:'sub'},'Nothing blocked.')),
   $('div',{class:'card',style:'margin-top:12px'},$('dl',{},$('dt',{},'Last successful run'),$('dd',{},r.last_success||'never'),$('dt',{},'Hours since'),$('dd',{},r.hours_since_success==null?'n/a':String(r.hours_since_success)))))}
 
+
 async function render(){
  try{await banner();main.replaceChildren($('div',{class:'skeleton'}));
-  await({leads:viewLeads,compliance:viewCompliance,report:viewReport}[tab])()}
+  if(!TABS.some(t=>t[0]==='send')&&!render.probed){render.probed=true;try{await api('/api/send');TABS.push(['send','Send','<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>']);drawTabs()}catch(e){}}
+  await({leads:viewLeads,compliance:viewCompliance,report:viewReport,send:(typeof viewSend==='function'?viewSend:viewLeads)}[tab])()}
  catch(e){main.replaceChildren($('div',{class:'card why'},'Could not load: '+e.message+'. If this says "open the URL", start the panel again with leadproof ui.'))}}
 drawTabs();render();
 </script>

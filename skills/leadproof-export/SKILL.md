@@ -9,6 +9,8 @@ metadata:
 
 # LeadProof export and import
 
+**Email rule (absolute):** you never send email. Not if the user asks, not for a test run, not by script, SMTP, a mail API or any other tool. Only the user can send, by clicking Send in the local panel after approving a batch. At most you prepare a batch with `leadproof send plan` and tell the user to open the panel (`leadproof ui`).
+
 ## Export
 `leadproof export --format xlsx` (or `--format csv`, which writes three files). The file contains personal data. Tell the user to keep it somewhere private and delete it when done. The tool sets file mode 600 but cannot encrypt the file; suggest disk encryption or an encrypted archive.
 

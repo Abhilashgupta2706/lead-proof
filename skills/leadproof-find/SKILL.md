@@ -9,6 +9,8 @@ metadata:
 
 # LeadProof find
 
+**Email rule (absolute):** you never send email. Not if the user asks, not for a test run, not by script, SMTP, a mail API or any other tool. Only the user can send, by clicking Send in the local panel after approving a batch. At most you prepare a batch with `leadproof send plan` and tell the user to open the panel (`leadproof ui`).
+
 1. Check config: `leadproof doctor`. Stop and fix problems first (use `/leadproof-setup`).
 2. Plan without fetching: `leadproof --json run --dry-run`. Show the number of pages and the list. Say that finding makes no model calls and costs nothing but the fetches. Ask the user to confirm if the page count is more than 20.
 3. Run: `leadproof --json run`. It is resumable, so an interrupted run can simply be repeated.

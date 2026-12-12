@@ -15,6 +15,7 @@ root = here.parents[1]
 dist = here / "dist"
 dist.mkdir(exist_ok=True)
 html = (root / "src/leadproof/panel/index.html").read_text(encoding="utf-8")
+html = re.sub(r"/\*SEND-BEGIN\*/.*?/\*SEND-END\*/\n", "", html, flags=re.S)   # sending exists only in the local panel server
 pat = re.compile(r"const api=\(p,o=\{\}\)=>fetch\(.*?\n", re.S)
 adapter = "const api=(p,o={})=>window.LPRoute(p,o.method||'GET',o.body?JSON.parse(o.body):{});\n"
 html, n = pat.subn(lambda m: adapter, html, count=1)
