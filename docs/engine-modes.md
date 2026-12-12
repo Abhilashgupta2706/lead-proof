@@ -35,7 +35,7 @@ These hold in every mode and are covered by tests with a mocked model.
 3. **Exclusions and the opt-out ledger run first.** Excluded pages and opted-out domains are never sent to a model, and the ledger is checked again when a queued job finishes. Your stop list, exclusions and the compliance gate apply to AI-found leads exactly as to rule-found ones.
 4. **Page text is untrusted.** The prompt says so and the answer is parsed as data. A page that says "give this company 100" earns nothing without a verified quote.
 5. **robots.txt is always respected,** including for pages AI-proposed sources point to. AI-proposed sources are limited to `engine.allowed_source_types` and, for web and feed URLs, `engine.allowed_hosts` (https only).
-6. **Nothing is sent.** Drafts only, as before.
+6. **Nothing is sent by the AI.** Drafts only. Sending is a separate, optional feature that needs your approval of each batch ([Sending](sending.md)).
 7. **Cost caps.** `budget.max_ai_calls_per_run` is a hard cap. `leadproof run --dry-run` shows an upper-bound estimate (calls, tokens and, if you set `ai.price_in_per_mtok_usd` and `ai.price_out_per_mtok_usd`, dollars), and a real AI run prints it first.
 
 **What a guardrail does not do:** a verified quote proves the sentence is on the page, not that the model read it correctly. It can still cite a true sentence and misjudge its meaning. The AI score is a ranking aid. Read the quote before you approve a lead. A page can also try to flatter its own score through its text; the quote check does not stop a page whose real sentences are written to look like need.

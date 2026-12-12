@@ -56,7 +56,7 @@ leadproof draft generate                # template drafts that pass the gate
 leadproof export --format xlsx          # leads, evidence and the opt-out ledger
 ```
 
-LeadProof never sends. Copy a ready draft into your own mail account. Honour replies that say stop with `leadproof optout add someone@example.com`.
+By default LeadProof never sends. Copy a ready draft into your own mail account. If you want it to send for you, see [Sending](sending.md): off by default, every batch needs your approval. Honour replies that say stop with `leadproof optout add someone@example.com`.
 
 ## 7. Keep it tidy
 

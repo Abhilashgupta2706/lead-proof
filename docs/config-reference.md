@@ -117,3 +117,17 @@ List of entries with a `type`:
 ## How exclusion keywords match
 
 Case-insensitive, at the start of a word, with any punctuation or spaces between words. `rfid` also catches `rfids`. Company names are matched on their core: trailing legal suffixes (Pvt, Private, Ltd, Limited, LLP, Inc, Corp, Co, GmbH, LLC, Pte, PLC, and "India" or "(I)" after one of those) are dropped, so `Acme Pvt Ltd`, `Acme Private Limited` and `Acme (I) Ltd` all exclude each other's pages. A short ALL-CAPS acronym such as `ACMX` matches as a whole word only. Domains work too: `example-corp.in` also catches `hr@example-corp.in`. Matching errs toward excluding: a generic core such as `Global Pvt Ltd` excludes every page that says "Global". Use the full distinctive name.
+
+## sending
+
+Optional and off. See [Sending](sending.md). Credentials are never in the config: `SMTP_USER`, `SMTP_PASSWORD` (and `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM` for custom setups) go in `.env`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | false | Master switch. |
+| `preset` | `gmail` | `gmail`, `outlook` or `custom`. |
+| `daily_cap` | 25 | Hard ceiling per day (1 to 200). |
+| `warmup_start`, `warmup_step` | 5, 2 | The effective cap starts at `warmup_start` and rises by `warmup_step` a day after the first send, up to `daily_cap`. |
+| `min_gap_seconds`, `max_gap_seconds` | 45, 180 | Random wait between messages. |
+| `max_failures` | 3 | Failures in a row before the kill switch trips. |
+| `window` | Mon to Fri 09:00 to 17:00 UTC | Sends only inside it. Set `timezone`. |

@@ -14,6 +14,7 @@ from . import compliance as comp
 from . import config as cfgmod
 from . import ai as ai_mod
 from . import engine_ai
+from . import send as sendmod
 from . import draft as draftmod
 from . import evidence as evmod
 from . import exchange, report as repmod
@@ -87,6 +88,10 @@ def cmd_doctor(a):
         notes += [f"AI provider {ai_s['provider']} ({ai_s['model'] or 'no model'}): only `draft generate --ai` uses it" ] + [f"AI: {x}" for x in ai_probs]
         if not ai_probs and ai_s["provider"] != "ollama" and not aimod.api_key(cfg, ai_s["provider"]):
             notes.append(f"AI: {aimod.KEY_ENV[ai_s['provider']]} is not set; `--ai` will refuse until it is")
+    if cfg["sending"]["enabled"]:
+        notes += [f"send: {x}" for x in sendmod.problems(cfg) if not x.startswith("sending.enabled")] or ["send: ready (every batch still needs your approval)"]
+    else:
+        notes.append("send: off (LeadProof drafts only)")
     env = cfgmod.load_env(cfg.root / ".env")
     for k, why in (("GOOGLE_CLIENT_ID", "google backup"), ("TELEGRAM_BOT_TOKEN", "telegram")):
         used = (k.startswith("GOOGLE") and cfg["google"]["backup"]) or (k.startswith("TELEGRAM") and cfg["telegram"]["enabled"])
@@ -294,6 +299,57 @@ def cmd_ai(a):
             print(f"Proposed plan written to {f}. Read it. Then `leadproof ai plan --accept`.")
     except ai_mod.AIError as e:
         print(f"AI error: {e}", file=sys.stderr); return 1
+    finally:
+        st.close()
+    return 0
+
+
+def cmd_send(a):
+    cfg, st = _open(a)
+    try:
+        if a.action == "status":
+            sset = sendmod.smtp_settings(cfg)
+            out = {"enabled": cfg["sending"]["enabled"], "kill_switch": sendmod.killed(st) or None, "problems": sendmod.problems(cfg),
+                   "sent_today": sendmod.sent_today(st, cfg), "cap_today": sendmod.effective_cap(st, cfg), "window": sendmod.in_window(cfg)[1] or "open now",
+                   "smtp": {"host": sset["host"], "port": sset["port"], "security": sset["security"], "user_set": bool(sset["user"]), "password_set": bool(sset["password"])},
+                   "bounces": sendmod.check_bounce_rate(st)}
+            _out(a, out, json.dumps(out, indent=2))
+        elif a.action == "plan":
+            r = sendmod.plan(st, cfg, a.limit)
+            _out(a, {k: v for k, v in r.items() if k != "entries"}, json.dumps({k: v for k, v in r.items() if k != "entries"}, indent=2))
+            if r["batch"]:
+                print(f"Next: `leadproof send show {r['batch']}` and read every message.", file=sys.stderr)
+        elif a.action in ("show", "approve", "run"):
+            b = st.db.execute("SELECT * FROM send_batches WHERE id=?", (a.batch,)).fetchone()
+            if b is None:
+                print("no such batch", file=sys.stderr); return 1
+            if a.action == "show":
+                ents = sendmod.current_entries(st, b)
+                if getattr(a, "json", False):
+                    _out(a, {"batch": b["id"], "hash": sendmod.batch_hash(ents), "state": b["state"], "messages": ents}, None)
+                else:
+                    for e in ents:
+                        print(f"--- to {e['to']}\nSubject: {e['subject']}\n\n{e['body']}\n")
+                    print(f"{len(ents)} messages. Batch {b['id']} hash: {sendmod.batch_hash(ents)}\nApprove with: leadproof send approve {b['id']} --hash {sendmod.batch_hash(ents)}")
+            elif a.action == "approve":
+                sendmod.approve(st, a.batch, a.hash or "")
+                print(f"batch {a.batch} approved. Editing any draft in it cancels this approval.")
+            else:
+                r = sendmod.run(st, cfg, a.batch, dry_run=a.dry_run)
+                _out(a, r, json.dumps(r, indent=2))
+        elif a.action == "stop":
+            sendmod.kill(st, a.reason or "stopped by you"); print("kill switch ON. Nothing will send until `send resume`.")
+        elif a.action == "resume":
+            sendmod.resume(st); print("kill switch cleared.")
+        elif a.action == "bounce":
+            r = sendmod.record_bounce(st, cfg, a.email or "", "reported by you")
+            print(f"recorded; address added to the opt-out ledger. {json.dumps(r)}")
+        elif a.action == "test":
+            c = sendmod.connect(cfg)
+            c.quit()
+            print("SMTP login works. No message was sent.")
+    except sendmod.SendError as e:
+        print(f"send refused: {e}", file=sys.stderr); return 3
     finally:
         st.close()
     return 0
@@ -507,6 +563,10 @@ def build_parser():
     s = add("ai", cmd_ai, help="AI jobs and plan: status | jobs | submit | run | plan")
     s.add_argument("action", choices=["status", "jobs", "submit", "run", "plan"]); s.add_argument("--job", type=int); s.add_argument("--file")
     s.add_argument("--limit", type=int, default=50); s.add_argument("--site"); s.add_argument("--accept", action="store_true")
+    s = add("send", cmd_send, help="OPTIONAL sending via your own SMTP: status | plan | show | approve | run | stop | resume | bounce | test")
+    s.add_argument("action", choices=["status", "plan", "show", "approve", "run", "stop", "resume", "bounce", "test"])
+    s.add_argument("batch", nargs="?", type=int); s.add_argument("--hash"); s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--limit", type=int, default=100); s.add_argument("--reason"); s.add_argument("--email")
     s = add("export", cmd_export, help="export leads, evidence and the opt-out ledger"); s.add_argument("--format", choices=["xlsx", "csv"], default="xlsx"); s.add_argument("--out")
     s = add("import", cmd_import, help="preview, then merge an export (newer wins per field)")
     s.add_argument("file"); s.add_argument("--apply", action="store_true"); s.add_argument("--errors-out")

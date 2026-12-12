@@ -17,7 +17,7 @@ Six skills in [Agent Skills](https://agentskills.io) format, in `skills/`. They 
 - Addresses are never guessed.
 - Opt-outs are never lifted, except through `leadproof optout reconsent` with the user's written reason.
 - Personal data is not pasted into the chat unless the user asks for specific rows.
-- Nothing is sent.
+- Skills never send. Only you, with `leadproof send` and a batch you approved, can.
 
 ## Install
 

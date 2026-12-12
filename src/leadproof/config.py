@@ -30,6 +30,9 @@ DEFAULTS = {
            "price_in_per_mtok_usd": 0, "price_out_per_mtok_usd": 0},
     "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["hn", "feed", "web"],
                "allowed_hosts": [], "use_plan": False},
+    "sending": {"enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
+             "warmup_start": 5, "warmup_step": 2, "max_failures": 3,
+             "window": {"timezone": "UTC", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:00", "end": "17:00"}},
     "google": {"backup": False, "spreadsheet_id": ""},
     "telegram": {"enabled": False, "chat_id": ""},
     "panel": {"host": "127.0.0.1", "port": 4545},
@@ -152,6 +155,13 @@ def validate(cfg: dict) -> list[str]:
         errs.append("engine.mode needs AI but ai.provider is 'none'. Use engine.mode: rules, or choose a provider (agent needs no key).")
     if not isinstance(e.get("min_fit", 40), (int, float)) or not 0 <= e.get("min_fit", 40) <= 100:
         errs.append("engine.min_fit must be 0 to 100")
+    sd = cfg.get("sending") or {}
+    if not isinstance(sd.get("daily_cap"), int) or not 1 <= sd["daily_cap"] <= 200:
+        errs.append("sending.daily_cap must be 1 to 200")
+    if sd.get("min_gap_seconds", 0) > sd.get("max_gap_seconds", 0):
+        errs.append("sending.min_gap_seconds must not exceed send.max_gap_seconds")
+    if sd.get("preset") not in ("gmail", "outlook", "custom"):
+        errs.append("sending.preset must be gmail, outlook or custom")
     b = cfg.get("budget", {})
     for k in ("max_pages_per_run", "max_new_leads_per_run"):
         if not isinstance(b.get(k), int) or b[k] < 0:

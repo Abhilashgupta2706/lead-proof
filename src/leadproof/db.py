@@ -62,6 +62,14 @@ CREATE TABLE IF NOT EXISTS ai_results (
   lead_id TEXT PRIMARY KEY, mode TEXT, fit REAL, reason TEXT, profile TEXT DEFAULT '{}',
   provider TEXT DEFAULT '', model TEXT DEFAULT '', created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS send_batches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL, draft_ids TEXT NOT NULL, state TEXT DEFAULT 'planned',
+  created_at TEXT, approved_hash TEXT DEFAULT '', approved_at TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS sent_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id INTEGER, draft_id TEXT, lead_id TEXT, to_email TEXT,
+  sent_at TEXT, message_id TEXT DEFAULT '', result TEXT, detail TEXT DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, started_at TEXT, finished_at TEXT,
   ok INTEGER DEFAULT 0, stats TEXT DEFAULT '{}'
