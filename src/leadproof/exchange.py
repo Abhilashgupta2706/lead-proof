@@ -19,7 +19,7 @@ from .db import MERGEABLE, STATUSES, Store
 from .util import (domain_of, http_url, neutralize, new_id, normalize_email, now_iso, un_neutralize, valid_email)
 
 LEAD_COLS = ["id", "email", "email_origin", "domain", "company", "name", "role_title", "url", "country", "phone", "notes",
-             "source", "status", "score", "reviewed", "created_at", "updated_at", "fields_updated"]
+             "source", "segment", "status", "score", "reviewed", "created_at", "updated_at", "fields_updated"]
 EVID_COLS = ["id", "lead_id", "signal", "quote", "source_url", "fetched_at", "snapshot_hash", "verified", "terms_status"]
 OPT_COLS = ["key_hash", "kind", "added_at", "source", "note"]
 SHEETS = {"leads": LEAD_COLS, "evidence": EVID_COLS, "optouts": OPT_COLS}
@@ -299,7 +299,7 @@ def apply_plan(store: Store, plan: Plan, snapshot_dir: Path | None = None) -> di
         if it["action"] == "new":
             lid = store.add_lead(
                 {k: row.get(k, "") for k in MERGEABLE}, lead_id=it["lead_id"] if len(it["lead_id"]) == 32 else None,
-                source=row.get("source", "import"), email_origin=row["email_origin"],
+                source=row.get("source", "import"), segment=row.get("segment", "") or "", email_origin=row["email_origin"],
                 ts=row.get("created_at") or now_iso(), field_ts=row["_fu"], status=row.get("status") or "new")
             store.db.execute("UPDATE leads SET score=?, reviewed=?, updated_at=? WHERE id=?",
                              (row["score"], row["reviewed"], row.get("updated_at") or now_iso(), lid))
@@ -313,6 +313,8 @@ def apply_plan(store: Store, plan: Plan, snapshot_dir: Path | None = None) -> di
                     store.db.execute("UPDATE leads SET email_origin=? WHERE id=?", (row["email_origin"], lid))
                 out["merged"] += 1
             cur = store.get_lead(lid)
+            if row.get("segment") and not cur["segment"]:
+                store.db.execute("UPDATE leads SET segment=? WHERE id=?", (row["segment"], lid))
             if row.get("status") and (row.get("updated_at") or "") > (cur["updated_at"] or "") and row["status"] in STATUSES:
                 store.db.execute("UPDATE leads SET status=?, reviewed=? WHERE id=?", (row["status"], row["reviewed"], lid))
             if row.get("id") and row["id"] != lid and len(str(row["id"])) == 32:

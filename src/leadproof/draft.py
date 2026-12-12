@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 
 from .compliance import Gate
+from .config import segment_settings
 from .util import new_id, norm_ws, now_iso
 
 DEFAULT_TEMPLATE = """Hi {first_name},
@@ -27,7 +28,7 @@ def render(cfg, lead, evidence) -> tuple[str, str]:
     first = (lead["name"] or "").split(" ")[0] if lead["name"] else "there"
     vals = {
         "first_name": first, "company": lead["company"] or lead["domain"], "source_url": evidence["source_url"],
-        "quote": norm_ws(evidence["quote"]), "offer_line": offer.get("description") or offer.get("name") or "",
+        "quote": norm_ws(evidence["quote"]), "offer_line": segment_settings(cfg, lead["segment"]) ["offer_line"] or offer.get("description") or offer.get("name") or "",
         "sender_name": offer.get("sender_name", ""), "sender_company": offer.get("sender_company", ""),
         "postal_address": offer.get("postal_address", ""), "opt_out_line": d.get("opt_out_line", ""),
     }

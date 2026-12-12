@@ -38,15 +38,19 @@ If the same domain shows up again, the new evidence is added to the existing lea
 
 Applied in this order, each counted in the run report:
 
-1. `icp.exclude_keywords`: a match drops the page and writes a line to the provenance log. This is how you keep out industries you must not contact.
-2. `icp.keywords`: if set, a page must match at least one.
+1. `icp.exclude_keywords` (global, plus the segment's own): a match drops the page and writes a line to the provenance log. This is how you keep out industries you must not contact.
+2. The segment's `keywords` (or `icp.keywords` with no segments): if set, a page must match at least one.
 3. No signal sentence found: dropped (`dropped_no_evidence`).
 4. Domain or address already on the opt-out ledger: skipped.
 5. `budget.max_new_leads_per_run`.
 
+## Segments
+
+A config can hold several audiences (`segments`). Each has its own sources, signals, keywords, offer line, tone and score bonus. A lead remembers the segment that found it. See the config reference.
+
 ## Score
 
-0 to 100. Each distinct signal with verified evidence adds its weight. ICP keyword in the evidence adds 10. A published or provided address adds 10. Every point is listed in `score_detail` with the evidence row it came from. There is no hidden model score.
+0 to 100. Each distinct signal with verified evidence adds its weight. ICP keyword in the evidence adds 10. A published or provided address adds 10. The segment's `score_bonus` is added when the lead has verified evidence. Every point is listed in `score_detail` with the evidence row it came from. There is no hidden model score.
 
 ## Gate
 

@@ -166,7 +166,7 @@ function leadCard(l,reload){
   $('div',{class:'head'},$('div',{},$('h3',{},name),$('div',{class:'meta'},[l.email,l.name,l.country].filter(Boolean).join(' · ')||l.id.slice(0,8))),
    $('div',{class:'score'},Math.round(l.score),$('small',{},'score'))),
   $('div',{class:'tags'},
-   $('span',{class:'tag '+(l.status==='suppressed'?'bad':l.status==='approved'?'ok':'')},l.status),
+   l.segment?$('span',{class:'tag warn'},l.segment):null,$('span',{class:'tag '+(l.status==='suppressed'?'bad':l.status==='approved'?'ok':'')},l.status),
    l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet')));
  for(const e of l.evidence)c.append($('blockquote',{},'“'+e.quote+'”',$('span',{class:'src'},e.source_url+' · '+(e.verified?'quote verified':'NOT verified'))));
  if(!l.evidence.length)c.append($('p',{class:'why'},'No evidence. This lead cannot pass.'));

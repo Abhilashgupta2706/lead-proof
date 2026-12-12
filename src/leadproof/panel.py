@@ -107,7 +107,7 @@ def make_handler(state: PanelState):
                     out = []
                     for l in st.all_leads():
                         g = gate.get(l["id"])
-                        out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "status", "score")},
+                        out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score")},
                                     "gate": {"passed": bool(g["passed"]), "channel": g["channel"], "reasons": json.loads(g["reasons"])} if g else None,
                                     "evidence": [{"quote": e["quote"], "source_url": e["source_url"], "verified": e["verified"]} for e in st.evidence_for(l["id"])]})
                     return self._send(200, out)

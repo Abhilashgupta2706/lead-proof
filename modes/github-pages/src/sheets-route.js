@@ -3,7 +3,7 @@
  * Uses LP from lib.js (a copy of Lib.gs) so the gate here matches the runner. */
 (function () {
   var API = 'https://sheets.googleapis.com/v4/spreadsheets/';
-  var LEAD_COLS = ['id','email','email_origin','domain','company','name','role_title','url','country','phone','notes','source','status','score','reviewed','created_at','updated_at','fields_updated'];
+  var LEAD_COLS = ['id','email','email_origin','domain','company','name','role_title','url','country','phone','notes','source','segment','status','score','reviewed','created_at','updated_at','fields_updated'];
   var EVID_COLS = ['id','lead_id','signal','quote','source_url','fetched_at','snapshot_hash','verified','terms_status'];
   var OPT_COLS = ['key_hash','kind','added_at','source','note'];
   var state = { token: null, sheet: null, comp: { packs: 'strict', personal_email: 'review', retention_days: 90, default_country: '', allow_terms_violating_sources: 'false' } };
@@ -37,7 +37,7 @@
       var evFor = function (l) { return evid.filter(function (e) { return e.lead_id === l.id; }); };
       if (path === '/api/leads') return leads.sort(function (a, b) { return (+b.score) - (+a.score); }).map(function (l) {
         var ev = evFor(l), g = LP.gate(l, ev, isOut, state.comp);
-        return { id: l.id, email: l.email, domain: l.domain, company: l.company, name: l.name, country: l.country, status: l.status, score: +l.score,
+        return { id: l.id, email: l.email, domain: l.domain, company: l.company, name: l.name, country: l.country, segment: l.segment || '', status: l.status, score: +l.score,
           gate: { passed: g.passed, channel: g.channel, reasons: g.reasons }, evidence: ev.map(function (e) { return { quote: e.quote, source_url: e.source_url, verified: +e.verified }; }) };
       });
       if (path === '/api/report') {

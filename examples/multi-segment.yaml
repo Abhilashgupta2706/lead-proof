@@ -1,0 +1,40 @@
+# Example: one freelancer, three audiences, each with its own signals, sources and offer line. Invented data.
+version: 1
+offer:
+  name: Web and cloud development
+  description: I build and fix web applications on a fixed scope.
+  sender_name: Sam Example
+  sender_company: Example Studio
+  postal_address: 1 Example Street, Sampletown, 000000, Exampleland
+icp:
+  industries: [software, healthcare, education]
+  company_sizes: ["2-50 people"]
+  buyer_roles: [founder, owner, head of engineering]
+  exclude_keywords: [casino, gambling]        # applies to every segment
+draft: {tone: plain and direct, language: en}
+segments:
+  - name: startups
+    score_bonus: 20                           # your priority audience
+    keywords: [startup, seed, saas]
+    offer_line: I act as a fractional CTO or cloud architect for early teams.
+    buyer_roles: [founder, ceo]
+    signals:
+      - {name: needs-cto, keywords: ["need a fractional cto", "looking for a technical cofounder"], weight: 40}
+    sources:
+      - {type: hn, queries: ["need a fractional cto"], max_results: 20}
+  - name: clinics
+    keywords: [clinic, diagnostics]
+    offer_line: I fix slow clinic websites and online booking.
+    buyer_roles: [owner, practice manager]
+    tone: warm and brief
+    signals:
+      - {name: slow-site, keywords: ["our website is slow", "booking system is slow"], weight: 30}
+    sources:
+      - {type: web, urls: ["https://clinic-one.example/about"]}
+  - name: edtech
+    keywords: [edtech, learning platform, courses]
+    signals:
+      - {name: rebuild, keywords: ["rebuilding our platform", "looking for a web developer"], weight: 30}
+    sources:
+      - {type: feed, urls: ["https://edtech-blog.example/feed.xml"]}
+compliance: {packs: [strict], retention_days: 60, personal_email: review}

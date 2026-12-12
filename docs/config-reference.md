@@ -19,11 +19,34 @@ File: `leadproof.config.yaml`. Secrets never go in it; they go in `.env`. Unknow
 | Key | Meaning |
 |---|---|
 | `keywords` | A page must contain one to be kept. Empty means no filter. |
-| `exclude_keywords` | A page containing any is dropped and logged. Use it for anything you must never contact. |
+| `exclude_keywords` | A page containing any is dropped and logged. Use it for anything you must never contact. Matches the start of a word, so `rfid` also catches `rfids`, and it errs toward excluding. Applies to every segment. |
 | `countries` | Informational for now. Lead country comes from the source or `compliance.default_country`. |
+| `industries`, `company_sizes`, `buyer_roles`, `regions` | Who you are aiming at, in your words. Not filters by themselves (a page does not reliably say its size). They are written into the setup record, shown to agents that draft messages, and `buyer_roles` and `regions` can be overridden per segment. Use `keywords` to filter. |
 
 ## `signals`
 List of `{name, keywords: [..], weight}`. `weight` 1 to 100. A keyword matches whole words, case-insensitive, with flexible spaces. The matching sentence is the quote (at most 400 characters, at most 2 per signal per page).
+
+## `segments` (several audiences in one config)
+
+Each segment is its own audience with its own targeting. Leads are tagged with the segment that found them, and `leadproof report` breaks the funnel down by segment so you can see which audience actually yields.
+
+```yaml
+segments:
+  - name: startups                 # required, unique
+    keywords: [startup, seed]      # page must mention one (falls back to icp.keywords if omitted)
+    exclude_keywords: []           # added to the global icp.exclude_keywords, never replaces them
+    signals:                       # falls back to the global signals if omitted
+      - {name: needs-cto, keywords: ["need a fractional cto"], weight: 40}
+    sources:                       # same format as global sources, fetched for this segment only
+      - {type: hn, queries: ["need a fractional cto"]}
+    offer_line: "I act as a fractional CTO for early teams."   # replaces offer.description in drafts
+    score_bonus: 20                # added to the score of leads with verified evidence (use it for priority)
+    buyer_roles: [founder, ceo]    # who to address; used by agents when drafting
+    regions: [US, GB]              # informational
+    tone: warm and brief           # overrides draft.tone
+```
+
+Global `sources` and `signals` still work and have no segment. Global `icp.exclude_keywords` always apply to every segment, which is how you keep an industry out of everything. If two segments list the same page it is fetched once per segment, because what counts as evidence differs. Google-only mode (Apps Script) ignores segments; run one Sheet per audience there.
 
 ## `sources`
 List of entries with a `type`:
@@ -58,6 +81,8 @@ List of entries with a `type`:
 ## `draft`
 | Key | Meaning |
 |---|---|
+| `tone` | Free text such as `plain and direct`. Used by agents writing drafts; the built-in template ignores it. |
+| `language` | Language code for drafts written by an agent (`en`, `de`, ...). The built-in template and opt-out line are in whatever language you write them. Make sure the opt-out line is in the recipient's language. |
 | `opt_out_line` | Must appear word for word in every draft when a pack requires it. |
 | `template` | Optional Python format string. Fields: `first_name company source_url quote offer_line sender_name sender_company postal_address opt_out_line`. |
 

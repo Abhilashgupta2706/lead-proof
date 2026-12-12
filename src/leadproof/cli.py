@@ -71,10 +71,10 @@ def cmd_doctor(a):
         needs_addr = comp.effective_rules(cfg["compliance"]["packs"], cfg["compliance"])["require_postal_address"]
     if needs_addr and not off.get("postal_address"):
         problems.append("offer.postal_address is empty but your rule packs require one in drafts")
-    if not cfg["signals"]:
+    if not cfg["signals"] and not (cfg.get("segments") and all(sg.get("signals") for sg in cfg["segments"])):
         problems.append("no signals defined: nothing can produce evidence")
-    if not cfg["sources"]:
-        problems.append("no sources defined")
+    if not cfg["sources"] and not any(sg.get("sources") for sg in cfg.get("segments") or []):
+        problems.append("no sources defined (globally or in any segment)")
     env = cfgmod.load_env(cfg.root / ".env")
     for k, why in (("GOOGLE_CLIENT_ID", "google backup"), ("TELEGRAM_BOT_TOKEN", "telegram")):
         used = (k.startswith("GOOGLE") and cfg["google"]["backup"]) or (k.startswith("TELEGRAM") and cfg["telegram"]["enabled"])
@@ -149,7 +149,7 @@ def cmd_leads(a):
     gates = {r["lead_id"]: r for r in st.db.execute("SELECT * FROM gate_results")}
     for l in st.all_leads(a.status):
         g = gates.get(l["id"])
-        rows.append({"id": l["id"], "company": l["company"], "domain": l["domain"], "email": l["email"], "name": l["name"], "status": l["status"],
+        rows.append({"id": l["id"], "segment": l["segment"], "company": l["company"], "domain": l["domain"], "email": l["email"], "name": l["name"], "status": l["status"],
                      "score": l["score"], "gate_passed": bool(g["passed"]) if g else None,
                      "gate_reasons": json.loads(g["reasons"]) if g else [],
                      "evidence": [{"signal": e["signal"], "quote": e["quote"], "source_url": e["source_url"], "verified": bool(e["verified"])} for e in st.evidence_for(l["id"])]})

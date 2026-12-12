@@ -13,5 +13,6 @@ First version.
 - Google backup to the user's own Sheet (`drive.file`, own OAuth client).
 - Telegram bot carrying counts and ids only.
 - Mode 3A (Apps Script) and mode 3B (GitHub Actions runner, static panel for Pages or Netlify).
+- Configurable targeting: industries, company sizes, buyer roles, regions, exclusions, tone, language, and multiple audiences (`segments`) with their own sources, signals, offer line and score bonus. Funnel report by segment.
 - Five Agent Skills and a Claude Code plugin manifest.
 - Not tested live: Google, Telegram, Apps Script, GitHub Actions, Netlify, plugin installs.

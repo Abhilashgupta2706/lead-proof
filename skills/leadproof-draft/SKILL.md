@@ -13,7 +13,7 @@ This skill writes text. It never sends anything and has no way to.
 
 ## Steps
 1. `leadproof --json leads --status gated --limit 10` (or `--status approved`). Work only on leads where `gate_passed` is true and the channel is email. A lead with no published address gets no email draft.
-2. For each lead, read its evidence. Write a draft of at most 90 words:
+2. For each lead, read its evidence and its `segment`. Look up that segment in the config: use its `offer_line`, `buyer_roles` and `tone`, falling back to `offer.description` and `draft.tone`. Write in `draft.language`. Write a draft of at most 90 words:
    - Open with where you saw it and quote the stored sentence **exactly**, in quotation marks, with its source URL.
    - One sentence on what the user offers (from `offer.description` in the config).
    - Sign with `offer.sender_name`, `offer.sender_company` and the postal address, then the configured opt-out line, word for word.

@@ -5,7 +5,8 @@ import json
 
 from . import evidence as ev
 from .compliance import Gate
-from .extract import find_signals, keyword_hit
+from .config import segment_settings
+from .extract import exclude_hit, find_signals, keyword_hit
 from .fetch import Blocked, Fetcher
 from .score import score_all
 from .sources import REGISTRY, Candidate
@@ -13,32 +14,39 @@ from .util import domain_of, normalize_email
 
 
 def plan_tasks(cfg) -> list:
+    """Global sources have no segment. Each segment's own sources are tagged with its name."""
     tasks = []
-    for spec in cfg["sources"]:
-        src = REGISTRY[spec["type"]]
-        for t in src.plan(spec):
-            tasks.append((spec["type"], t))
+    groups = [("", cfg["sources"])] + [(sg["name"], sg.get("sources") or []) for sg in cfg.get("segments") or []]
+    for seg, specs in groups:
+        for spec in specs:
+            src = REGISTRY[spec["type"]]
+            for t in src.plan(spec):
+                tasks.append((spec["type"], {**t, "segment": seg}))
     return tasks
 
 
-def _task_key(t: dict) -> str:
+def _target(t: dict) -> str:
     return t.get("url") or t.get("query") or f"{t.get('file', '')}#{t.get('n', '')}"
+
+
+def _task_key(t: dict) -> str:
+    return f"{t.get('segment', '')}|{_target(t)}"
 
 
 def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
     text = cand.text or ""
     domain = cand.domain or domain_of(cand.url or cand.email)
-    comp = cfg["icp"]
+    seg = segment_settings(cfg, cand.segment)
     hay = " ".join([text, cand.title, cand.company, domain])
-    ex = keyword_hit(hay, comp.get("exclude_keywords") or [])
+    ex = exclude_hit(hay, seg["exclude"])
     if ex:
         stats["excluded"] += 1
         store.log("", "excluded", f"matched exclude keyword {ex!r} at {cand.url}")
         return
-    if comp.get("keywords") and not keyword_hit(hay, comp["keywords"]):
+    if seg["keywords"] and not keyword_hit(hay, seg["keywords"]):
         stats["off_icp"] += 1
         return
-    found = find_signals(text, cfg["signals"]) if text else []
+    found = find_signals(text, seg["signals"]) if text else []
     if not found:
         stats["dropped_no_evidence"] += 1
         return
@@ -59,7 +67,7 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         lid = store.add_lead(
             {"email": email, "domain": domain, "company": cand.company, "name": cand.name, "url": cand.url,
              "country": cand.country or cfg["compliance"].get("default_country", ""), "phone": cand.phone},
-            source=cand.source, email_origin=cand.email_origin if email else "none")
+            source=cand.source, segment=cand.segment, email_origin=cand.email_origin if email else "none")
         stats["new_leads"] += 1
     else:
         lid = lead["id"]
@@ -80,7 +88,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     planned = plan_tasks(cfg)
     if dry_run:
         return {"dry_run": True, "planned_fetches": len(planned),
-                "tasks": [{"source": s, "target": _task_key(t)} for s, t in planned][:200],
+                "tasks": [{"source": s, "segment": t.get("segment", ""), "target": _target(t)} for s, t in planned][:200],
                 "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0}
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
     run_id = store.start_run("find")
@@ -117,8 +125,10 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                     store.db.commit()
                     continue
                 for nt in res.new_tasks:
+                    nt = {**nt, "segment": task.get("segment", "")}
                     store.enqueue(row["source"], _task_key(nt), nt)
                 for cand in res.candidates:
+                    cand.segment = task.get("segment", "")
                     ingest(store, cfg, cand, stats)
                 store.finish_task(row["id"], "done")
         ev.reverify(store, cfg.snapshot_dir)

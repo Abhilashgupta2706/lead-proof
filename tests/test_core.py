@@ -97,3 +97,12 @@ def test_reverify_leaves_rows_without_snapshot_alone(store, cfg):
     s = ev.reverify(store, cfg.snapshot_dir)
     assert s["missing_snapshot"] == 1
     assert store.db.execute("SELECT verified FROM evidence").fetchone()[0] == 1
+
+
+def test_exclusions_match_word_starts_and_err_toward_excluding():
+    from leadproof.extract import exclude_hit
+    assert exclude_hit("We sell RFIDs and tags", ["rfid"]) == "rfid"
+    assert exclude_hit("Smart warehouses", ["warehouse"]) == "warehouse"
+    assert exclude_hit("dentalclinic.example", ["dental"]) == "dental"
+    assert exclude_hit("a sabotage story", ["tag"]) is None          # not at a word start
+    assert exclude_hit("supply   chain news", ["supply chain"]) == "supply chain"

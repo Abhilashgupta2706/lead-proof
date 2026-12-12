@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS leads (
   domain TEXT DEFAULT '', company TEXT DEFAULT '', name TEXT DEFAULT '',
   role_title TEXT DEFAULT '', url TEXT DEFAULT '', country TEXT DEFAULT '',
   phone TEXT DEFAULT '', notes TEXT DEFAULT '',
-  source TEXT DEFAULT '', status TEXT DEFAULT 'new',
+  source TEXT DEFAULT '', segment TEXT DEFAULT '', status TEXT DEFAULT 'new',
   score REAL DEFAULT 0, score_detail TEXT DEFAULT '[]',
   reviewed INTEGER DEFAULT 0,
   created_at TEXT, updated_at TEXT,
@@ -75,6 +75,9 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(DDL)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
+        lcols = {r[1] for r in self.db.execute("PRAGMA table_info(leads)")}
+        if "segment" not in lcols:
+            self.db.execute("ALTER TABLE leads ADD COLUMN segment TEXT DEFAULT ''")
         if "done_at" not in cols:  # additive migration for databases made before this column existed
             self.db.execute("ALTER TABLE tasks ADD COLUMN done_at TEXT DEFAULT ''")
         cur = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
@@ -135,7 +138,7 @@ class Store:
         return None
 
     def add_lead(self, fields: dict, *, lead_id: str | None = None, source: str = "", email_origin: str = "none",
-                 ts: str | None = None, field_ts: dict | None = None, status: str = "new") -> str:
+                 ts: str | None = None, field_ts: dict | None = None, status: str = "new", segment: str = "") -> str:
         ts = ts or now_iso()
         lid = lead_id or new_id()
         f = {k: (fields.get(k) or "") for k in MERGEABLE}
@@ -143,10 +146,10 @@ class Store:
         f["domain"] = domain_of(f["domain"] or f["email"] or f["url"])
         meta = {k: (field_ts or {}).get(k, ts) for k in MERGEABLE if f[k]}
         self.db.execute(
-            "INSERT INTO leads (id,email,email_origin,domain,company,name,role_title,url,country,phone,notes,source,status,created_at,updated_at,fields_meta)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO leads (id,email,email_origin,domain,company,name,role_title,url,country,phone,notes,source,segment,status,created_at,updated_at,fields_meta)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (lid, f["email"], email_origin, f["domain"], f["company"], f["name"], f["role_title"], f["url"],
-             f["country"], f["phone"], f["notes"], source, status, ts, ts, json.dumps(meta)))
+             f["country"], f["phone"], f["notes"], source, segment, status, ts, ts, json.dumps(meta)))
         self.log(lid, "lead_created", f"source={source}")
         self.db.commit()
         return lid

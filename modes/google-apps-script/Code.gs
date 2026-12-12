@@ -8,7 +8,7 @@
  */
 var SCHEMA_VERSION = 1;
 var UA = 'LeadProof-AppsScript/0.1 (+https://github.com/Abhilashgupta2706/leadproof)';
-var LEAD_COLS = ['id','email','email_origin','domain','company','name','role_title','url','country','phone','notes','source','status','score','reviewed','created_at','updated_at','fields_updated'];
+var LEAD_COLS = ['id','email','email_origin','domain','company','name','role_title','url','country','phone','notes','source','segment','status','score','reviewed','created_at','updated_at','fields_updated'];
 var EVID_COLS = ['id','lead_id','signal','quote','source_url','fetched_at','snapshot_hash','verified','terms_status'];
 var OPT_COLS = ['key_hash','kind','added_at','source','note'];
 var TASK_COLS = ['url','type','state','attempts','error'];
@@ -205,7 +205,7 @@ function route(path, method, body) {
     var evid = read_('evidence');
     return read_('leads').sort(function (a, b) { return (+b.score) - (+a.score); }).map(function (l) {
       var ev = evid.filter(function (e) { return e.lead_id === l.id; }), g = LP.gate(l, ev, isOut, cfg.comp);
-      return { id: l.id, email: l.email, domain: l.domain, company: l.company, name: l.name, country: l.country, status: l.status, score: +l.score,
+      return { id: l.id, email: l.email, domain: l.domain, company: l.company, name: l.name, country: l.country, segment: l.segment || '', status: l.status, score: +l.score,
                gate: { passed: g.passed, channel: g.channel, reasons: g.reasons }, evidence: ev.map(function (e) { return { quote: e.quote, source_url: e.source_url, verified: +e.verified }; }) };
     });
   }

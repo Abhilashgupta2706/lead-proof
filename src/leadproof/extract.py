@@ -40,3 +40,11 @@ def keyword_hit(haystack: str, keywords: list[str]) -> str | None:
         if k and _kw_re(k).search(haystack or ""):
             return k
     return None
+
+
+def exclude_hit(haystack: str, keywords: list[str]) -> str | None:
+    """Exclusions err on the side of excluding: a keyword matches at the start of a word, so `rfid` also catches `rfids`."""
+    for k in keywords or []:
+        if k and re.search(r"(?<!\w)" + re.escape(k.strip()).replace(r"\ ", r"\s+"), haystack or "", re.I):
+            return k
+    return None

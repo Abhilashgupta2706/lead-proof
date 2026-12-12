@@ -32,6 +32,7 @@ class Candidate:
     domain: str = ""
     terms_status: str = "public-pages"
     emails_seen: list = field(default_factory=list)
+    segment: str = ""
 
 
 @dataclass

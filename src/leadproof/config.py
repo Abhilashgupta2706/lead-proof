@@ -15,15 +15,16 @@ DEFAULTS = {
     "data_dir": "leadproof-data",
     "offer": {"name": "", "description": "", "sender_name": "", "sender_company": "",
               "postal_address": "", "reply_to": ""},
-    "icp": {"keywords": [], "exclude_keywords": [], "countries": []},
+    "icp": {"keywords": [], "exclude_keywords": [], "countries": [], "industries": [], "company_sizes": [], "buyer_roles": [], "regions": []},
     "signals": [],
     "sources": [],
+    "segments": [],
     "budget": {"max_pages_per_run": 50, "max_new_leads_per_run": 100,
                "request_delay_seconds": 2.0, "max_model_spend_usd": 0, "refetch_after_days": 7},
     "compliance": {"packs": ["strict"], "retention_days": 90, "personal_email": "review",
                    "role_prefixes": [], "allow_terms_violating_sources": False, "region_auto": True,
                    "default_country": ""},
-    "draft": {"opt_out_line": "If you would rather not hear from me, reply \"stop\" and I will not contact you again.",
+    "draft": {"tone": "plain and direct", "language": "en", "opt_out_line": "If you would rather not hear from me, reply \"stop\" and I will not contact you again.",
               "template": ""},
     "google": {"backup": False, "spreadsheet_id": ""},
     "telegram": {"enabled": False, "chat_id": ""},
@@ -31,6 +32,41 @@ DEFAULTS = {
 }
 
 SOURCE_TYPES = ("web", "csv", "hn", "feed")
+
+
+def _check_sources(sources, prefix):
+    errs = []
+    for i, s in enumerate(sources):
+        t = (s or {}).get("type")
+        if t not in SOURCE_TYPES:
+            errs.append(f"{prefix}[{i}].type must be one of {SOURCE_TYPES}, got {t!r}")
+        elif t == "web" and not (s.get("urls") or s.get("sitemap")):
+            errs.append(f"{prefix}[{i}] (web) needs urls or sitemap")
+        elif t == "csv" and not s.get("path"):
+            errs.append(f"{prefix}[{i}] (csv) needs path")
+        elif t == "hn" and not s.get("queries"):
+            errs.append(f"{prefix}[{i}] (hn) needs queries")
+        elif t == "feed" and not s.get("urls"):
+            errs.append(f"{prefix}[{i}] (feed) needs urls")
+    return errs
+
+
+def segment_settings(cfg, name: str = "") -> dict:
+    """Effective targeting for one segment. Global exclusions always apply on top of the segment's own."""
+    glob = cfg.get("icp", {})
+    seg = next((s for s in cfg.get("segments") or [] if s.get("name") == name), None) if name else None
+    seg = seg or {}
+    return {
+        "name": seg.get("name", ""),
+        "keywords": list(seg.get("keywords") if seg.get("keywords") is not None else glob.get("keywords") or []),
+        "exclude": list(dict.fromkeys((glob.get("exclude_keywords") or []) + (seg.get("exclude_keywords") or []))),
+        "signals": seg.get("signals") or cfg.get("signals") or [],
+        "offer_line": seg.get("offer_line") or "",
+        "score_bonus": float(seg.get("score_bonus") or 0),
+        "buyer_roles": seg.get("buyer_roles") or glob.get("buyer_roles") or [],
+        "tone": seg.get("tone") or cfg.get("draft", {}).get("tone", ""),
+        "regions": seg.get("regions") or glob.get("regions") or [],
+    }
 
 
 class ConfigError(ValueError):
@@ -77,18 +113,23 @@ def validate(cfg: dict) -> list[str]:
     for i, s in enumerate(cfg.get("signals") or []):
         if not isinstance(s, dict) or not s.get("name") or not s.get("keywords"):
             errs.append(f"signals[{i}] needs a name and a non-empty keywords list")
-    for i, s in enumerate(cfg.get("sources") or []):
-        t = (s or {}).get("type")
-        if t not in SOURCE_TYPES:
-            errs.append(f"sources[{i}].type must be one of {SOURCE_TYPES}, got {t!r}")
-        elif t == "web" and not (s.get("urls") or s.get("sitemap")):
-            errs.append(f"sources[{i}] (web) needs urls or sitemap")
-        elif t == "csv" and not s.get("path"):
-            errs.append(f"sources[{i}] (csv) needs path")
-        elif t == "hn" and not s.get("queries"):
-            errs.append(f"sources[{i}] (hn) needs queries")
-        elif t == "feed" and not s.get("urls"):
-            errs.append(f"sources[{i}] (feed) needs urls")
+    errs += _check_sources(cfg.get("sources") or [], "sources")
+    seen = set()
+    for i, sg in enumerate(cfg.get("segments") or []):
+        nm = (sg or {}).get("name")
+        if not nm:
+            errs.append(f"segments[{i}] needs a name")
+            continue
+        if nm in seen:
+            errs.append(f"segments[{i}] duplicate name {nm!r}")
+        seen.add(nm)
+        sigs = sg.get("signals") or cfg.get("signals") or []
+        if not sigs:
+            errs.append(f"segment {nm!r} has no signals and there are no global signals")
+        for j, s in enumerate(sg.get("signals") or []):
+            if not isinstance(s, dict) or not s.get("name") or not s.get("keywords"):
+                errs.append(f"segments[{i}].signals[{j}] needs a name and a non-empty keywords list")
+        errs += _check_sources(sg.get("sources") or [], f"segments[{i}].sources")
     c = cfg.get("compliance", {})
     if c.get("personal_email") not in ("block", "review", "allow"):
         errs.append("compliance.personal_email must be block, review or allow")

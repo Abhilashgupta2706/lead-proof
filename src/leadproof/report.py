@@ -23,6 +23,15 @@ def build(store) -> dict:
     for r in store.db.execute("SELECT reasons FROM gate_results WHERE passed=0"):
         for x in json.loads(r[0]):
             blocked[x["rule"]] = blocked.get(x["rule"], 0) + 1
+    seg = {}
+    for r in store.db.execute("SELECT COALESCE(NULLIF(segment,''),'(none)') AS s, COUNT(*) AS n FROM leads GROUP BY s"):
+        seg[r["s"]] = {"leads": r["n"]}
+    for r in store.db.execute("SELECT COALESCE(NULLIF(l.segment,''),'(none)') AS s, COUNT(DISTINCT l.id) AS n FROM leads l JOIN evidence e ON e.lead_id=l.id AND e.verified=1 GROUP BY s"):
+        seg[r["s"]]["evidenced"] = r["n"]
+    for r in store.db.execute("SELECT COALESCE(NULLIF(l.segment,''),'(none)') AS s, COUNT(*) AS n FROM leads l JOIN gate_results g ON g.lead_id=l.id AND g.passed=1 GROUP BY s"):
+        seg[r["s"]]["passed_gate"] = r["n"]
+    for v in seg.values():
+        v.setdefault("evidenced", 0); v.setdefault("passed_gate", 0)
     h = stale_hours(store)
     return {
         "leads_total": total, "with_verified_evidence": evidenced,
@@ -31,7 +40,7 @@ def build(store) -> dict:
         "approved": q("SELECT COUNT(*) FROM leads WHERE status='approved'"),
         "drafts_ready": q("SELECT COUNT(*) FROM drafts WHERE status='ready'"),
         "drafts_blocked": q("SELECT COUNT(*) FROM drafts WHERE status='blocked'"),
-        "optouts": q("SELECT COUNT(*) FROM optouts"),
+        "optouts": q("SELECT COUNT(*) FROM optouts"), "by_segment": seg,
         "last_success": store.get_meta("last_success"), "hours_since_success": None if h is None else round(h, 1),
         "stale": h is None or h > 48,
     }
@@ -46,6 +55,10 @@ def render(rep: dict) -> str:
              f"approved by you           {rep['approved']}",
              f"drafts ready / blocked    {rep['drafts_ready']} / {rep['drafts_blocked']}",
              f"opt-outs on ledger        {rep['optouts']}"]
+    if len(rep.get("by_segment", {})) > 1 or "(none)" not in rep.get("by_segment", {}):
+        lines.append("by segment (leads / evidenced / passed gate):")
+        for k, v in sorted(rep["by_segment"].items()):
+            lines.append(f"  {k:<28}{v['leads']} / {v['evidenced']} / {v['passed_gate']}")
     if rep["blocked_by_rule"]:
         lines.append("blocked by: " + ", ".join(f"{k}={v}" for k, v in sorted(rep["blocked_by_rule"].items())))
     ls = rep["last_success"] or "never"
