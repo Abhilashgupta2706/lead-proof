@@ -1,0 +1,74 @@
+# Config reference
+
+File: `leadproof.config.yaml`. Secrets never go in it; they go in `.env`. Unknown keys are ignored. Run `leadproof doctor` to validate.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `version` | `1` | Config schema version. Must be 1. |
+| `data_dir` | `leadproof-data` | Where the SQLite file, `snapshots/` and `exports/` live. Relative to the config file. Keep it out of git. |
+
+## `offer`
+| Key | Meaning |
+|---|---|
+| `name`, `description` | What you sell. `description` is used as the offer line in template drafts. |
+| `sender_name`, `sender_company` | Named in every draft. The gate blocks a draft that does not contain `sender_name`. |
+| `postal_address` | Required in drafts by the `strict`, `can-spam` and `casl` packs. |
+| `reply_to` | Informational. |
+
+## `icp`
+| Key | Meaning |
+|---|---|
+| `keywords` | A page must contain one to be kept. Empty means no filter. |
+| `exclude_keywords` | A page containing any is dropped and logged. Use it for anything you must never contact. |
+| `countries` | Informational for now. Lead country comes from the source or `compliance.default_country`. |
+
+## `signals`
+List of `{name, keywords: [..], weight}`. `weight` 1 to 100. A keyword matches whole words, case-insensitive, with flexible spaces. The matching sentence is the quote (at most 400 characters, at most 2 per signal per page).
+
+## `sources`
+List of entries with a `type`:
+
+| type | keys | Notes |
+|---|---|---|
+| `web` | `urls: [..]` or `sitemap: example.com`, `max_pages` | robots.txt respected. Sitemap entries are limited to the same host. |
+| `feed` | `urls: [..]` | RSS or Atom. |
+| `hn` | `queries: [..]`, `max_results` | Hacker News through the official Algolia API. Comments only. |
+| `csv` | `path` | Columns: `company`, `url` or `website`, `email`, `name`, `country`, `phone`, `domain`. Rows without a `url` have no evidence and are dropped. |
+
+## `budget`
+| Key | Default | Meaning |
+|---|---|---|
+| `max_pages_per_run` | 50 | Hard cap on tasks processed per run. Leftovers resume next run. |
+| `max_new_leads_per_run` | 100 | Cap on created leads. |
+| `request_delay_seconds` | 2 | Minimum gap per host. |
+| `max_model_spend_usd` | 0 | The CLI makes no model calls. Skills that write drafts should respect this. |
+
+## `compliance`
+| Key | Default | Meaning |
+|---|---|---|
+| `packs` | `[strict]` | Any of `strict`, `gdpr`, `can-spam`, `casl`, `dpdp`. The strictest setting of each rule wins. |
+| `region_auto` | `true` | Also apply the pack for a lead's country (EU/UK/EEA to `gdpr`, US `can-spam`, CA `casl`, IN `dpdp`). |
+| `default_country` | `""` | Used when a lead has no country. |
+| `retention_days` | 90 | Maximum age. Packs may shorten it. The gate blocks older leads; `purge` deletes them. |
+| `personal_email` | `review` | `block`, `review` or `allow` for named personal addresses. Config can only tighten what packs require. |
+| `role_prefixes` | built-in list | Local parts treated as role addresses (`info`, `sales`, ...). Replace to customise. |
+| `allow_terms_violating_sources` | `false` | Lets evidence from a source marked as breaching its terms pass. Leave it off. |
+
+## `draft`
+| Key | Meaning |
+|---|---|
+| `opt_out_line` | Must appear word for word in every draft when a pack requires it. |
+| `template` | Optional Python format string. Fields: `first_name company source_url quote offer_line sender_name sender_company postal_address opt_out_line`. |
+
+## `google`, `telegram`, `panel`
+`google.backup` (bool) pushes a copy to your Sheet after each run. `google.spreadsheet_id` pins the Sheet (required on CI). `telegram.enabled`, `telegram.chat_id`. `panel.host` (localhost only unless `--lan`), `panel.port` (4545).
+
+## `.env`
+| Key | Used by |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google backup. Your own OAuth client. |
+| `GOOGLE_REFRESH_TOKEN` | CI only. Print with `leadproof backup token`. |
+| `LEADPROOF_SHEET_ID` | CI only. The backup Sheet id. |
+| `TELEGRAM_BOT_TOKEN` | Telegram bot. |
+| `LEADPROOF_PANEL_PIN` | Required for `leadproof ui --lan`, at least 6 characters. |
+| `ANTHROPIC_API_KEY` | Not read by the CLI. Listed for agents that write drafts. |

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>LeadProof</title>
+<script>
+/* Set the theme before first paint so there is no flash. Saved choice wins, else the system setting. */
+(function(){var t=null;try{t=localStorage.getItem('lp-theme')}catch(e){}
+if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.dataset.theme=t;})();
+</script>
+<style>
+/* Design tokens. Palette from the ui-ux-pro-max "dashboard / data" recommendation (blue data, amber accent),
+   with dark values chosen to keep body text at 4.5:1 or better. */
+:root,[data-theme="light"]{
+  --bg:#F8FAFC;--surface:#FFFFFF;--surface-2:#EEF2F8;--text:#0F172A;--text-2:#475569;--line:#D5DEEB;
+  --primary:#1E40AF;--on-primary:#FFFFFF;--primary-soft:#E3EBFB;--accent:#B45309;--accent-soft:#FEF3C7;
+  --ok:#0F766E;--ok-soft:#DDF4EF;--bad:#B91C1C;--bad-soft:#FDE8E8;--ring:#1E40AF;--shadow:0 1px 2px rgba(15,23,42,.06),0 4px 14px rgba(15,23,42,.05);
+  color-scheme:light}
+[data-theme="dark"]{
+  --bg:#0B1220;--surface:#111A2E;--surface-2:#16213A;--text:#E6EDF7;--text-2:#A3B1C6;--line:#26334F;
+  --primary:#7BA7FF;--on-primary:#0B1220;--primary-soft:#1B2B52;--accent:#F5B54A;--accent-soft:#3A2A0C;
+  --ok:#5EDDC4;--ok-soft:#0F332D;--bad:#FF9A8A;--bad-soft:#3F1A17;--ring:#7BA7FF;--shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  padding-bottom:calc(72px + env(safe-area-inset-bottom));transition:background-color .2s,color .2s}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:var(--primary)}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+button,input,select{font:inherit;color:inherit}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* top bar */
+header{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line);padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+.bar{max-width:1180px;margin:0 auto;min-height:56px;display:flex;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em}
+.brand svg{color:var(--primary);width:24px;height:24px}
+.grow{flex:1}
+.pii{font-size:.8rem;color:var(--text-2);display:none}
+@media(min-width:720px){.pii{display:block}}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--surface);border-radius:10px;cursor:pointer;transition:background-color .15s,border-color .15s}
+.icon-btn:hover{background:var(--surface-2)}
+.icon-btn .sun{display:none}[data-theme="dark"] .icon-btn .sun{display:block}[data-theme="dark"] .icon-btn .moon{display:none}
+
+/* nav: top tabs on wide screens, bottom bar on phones */
+nav.tabs{display:none;gap:4px}
+nav.tabs button,nav.bottom button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border:0;background:none;color:var(--text-2);cursor:pointer;border-radius:10px;font-weight:600;transition:background-color .15s,color .15s}
+nav button:hover{background:var(--surface-2)}
+nav button[aria-selected="true"]{color:var(--primary);background:var(--primary-soft)}
+nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+nav.bottom button{flex:1;flex-direction:column;gap:2px;font-size:.75rem;padding:4px}
+@media(min-width:720px){nav.tabs{display:flex}nav.bottom{display:none}body{padding-bottom:24px}}
+
+main{max-width:1180px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
+h2{font-size:1.15rem;margin:0 0 4px}
+.sub{color:var(--text-2);font-size:.9rem;margin:0 0 12px}
+#banner{display:none;background:var(--bad-soft);color:var(--bad);border-bottom:1px solid var(--bad);padding:10px 16px;font-weight:600}
+#banner.show{display:block}
+
+/* toolbar */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 14px;align-items:center}
+.search{flex:1 1 220px;min-height:44px;padding:0 12px;border:1px solid var(--line);background:var(--surface);border-radius:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--surface);border-radius:99px;cursor:pointer;color:var(--text-2);font-weight:600}
+.chip[aria-pressed="true"]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+
+/* lead cards: 1 column, 2 from 900px */
+.grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+.card h3{margin:0;font-size:1.02rem;overflow-wrap:anywhere}
+.meta{color:var(--text-2);font-size:.85rem;overflow-wrap:anywhere}
+.head{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
+.score{font:700 1.3rem/1 ui-monospace,Menlo,Consolas,monospace;color:var(--primary);text-align:right}
+.score small{display:block;font:500 .65rem/1.2 system-ui,sans-serif;color:var(--text-2)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:.78rem;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--surface-2);color:var(--text-2)}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}.tag.bad{background:var(--bad-soft);color:var(--bad)}.tag.warn{background:var(--accent-soft);color:var(--accent)}
+.tag svg{width:14px;height:14px}
+blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--primary);background:var(--primary-soft);border-radius:0 8px 8px 0;overflow-wrap:anywhere}
+.src{display:block;font-size:.78rem;color:var(--text-2);margin-top:4px;word-break:break-all}
+.why{font-size:.85rem;color:var(--bad);margin:6px 0}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:600;transition:background-color .15s,border-color .15s}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--bad)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+@media(max-width:480px){.actions .btn{flex:1 1 calc(50% - 8px);justify-content:center}}
+
+/* stats */
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:16px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.tile b{display:block;font:700 1.8rem/1.1 ui-monospace,Menlo,Consolas,monospace}
+.tile span{color:var(--text-2);font-size:.85rem}
+.bars{display:grid;gap:8px}
+.bar-row{display:grid;grid-template-columns:minmax(90px,170px) 1fr auto;gap:10px;align-items:center;font-size:.9rem}
+.bar-track{height:10px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.bar-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .3s}
+dl{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:6px 14px;margin:0}
+dt{color:var(--text-2)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.form label{display:grid;gap:4px;font-size:.85rem;color:var(--text-2);flex:1 1 220px}
+.form input{min-height:44px;padding:0 12px;border:1px solid var(--line);background:var(--bg);border-radius:10px}
+.empty{padding:32px 16px;text-align:center;color:var(--text-2)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:40;max-width:min(92vw,520px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+@media(min-width:720px){#toast{bottom:24px}}
+.skeleton{height:96px;border-radius:14px;background:linear-gradient(90deg,var(--surface-2),var(--surface),var(--surface-2));background-size:200% 100%;animation:sk 1.2s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="banner" role="alert"></div>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5L15.5 10"/></svg>
+      LeadProof
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections" id="tabs"></nav>
+    <div class="grow"></div>
+    <span class="pii">Contains personal data. Stays on your machine.</span>
+    <button class="icon-btn" id="theme" type="button" aria-label="Switch colour theme">
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+</header>
+<main id="main" tabindex="-1" aria-live="polite"></main>
+<nav class="bottom" role="tablist" aria-label="Sections" id="bottom"></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x==='class')e.className=y;else if(x.startsWith('on'))e.addEventListener(x.slice(2),y);else if(y===true)e.setAttribute(x,'');else if(y!==false&&y!=null)e.setAttribute(x,y)}for(const c of k.flat())if(c!=null&&c!==false)e.append(c instanceof Node?c:document.createTextNode(String(c)));return e};
+const svg=(d,c)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');if(c)s.setAttribute('class',c);s.innerHTML=d;return s};
+const ICON={leads:'<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8"/>',
+ shield:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/>',chart:'<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',
+ check:'<path d="M20 6L9 17l-5-5"/>',x:'<path d="M18 6L6 18M6 6l12 12"/>',ban:'<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>'};
+const api=(p,o={})=>new Promise((res,rej)=>{let b={};try{b=o.body?JSON.parse(o.body):{}}catch(e){}google.script.run.withSuccessHandler(res).withFailureHandler(e=>rej(new Error((e&&e.message)||String(e)))).route(p,o.method||'GET',b)});
+let tab='leads',filter='all',query='';
+const main=document.getElementById('main'),toastEl=document.getElementById('toast');
+function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>toastEl.classList.remove('show'),3500)}
+
+/* theme toggle */
+const root=document.documentElement;
+document.getElementById('theme').addEventListener('click',()=>{const n=root.dataset.theme==='dark'?'light':'dark';root.dataset.theme=n;try{localStorage.setItem('lp-theme',n)}catch(e){}toast('Theme: '+n)});
+
+/* tabs, rendered twice (top for wide screens, bottom bar for phones) */
+const TABS=[['leads','Leads',ICON.leads],['compliance','Compliance',ICON.shield],['report','Report',ICON.chart]];
+function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{role:'tab','aria-selected':String(tab===k),type:'button',onclick:()=>{tab=k;drawTabs();render()}},svg(i),l)))}}
+
+async function banner(){const r=await api('/api/report');const b=document.getElementById('banner');
+ if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}return r}
+
+function leadCard(l,reload){
+ const ok=l.gate&&l.gate.passed,name=l.company||l.domain||l.email||l.id.slice(0,8);
+ const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(msg);reload()}catch(e){toast(e.message);b.disabled=false}};
+ const c=$('article',{class:'card'},
+  $('div',{class:'head'},$('div',{},$('h3',{},name),$('div',{class:'meta'},[l.email,l.name,l.country].filter(Boolean).join(' · ')||l.id.slice(0,8))),
+   $('div',{class:'score'},Math.round(l.score),$('small',{},'score'))),
+  $('div',{class:'tags'},
+   $('span',{class:'tag '+(l.status==='suppressed'?'bad':l.status==='approved'?'ok':'')},l.status),
+   l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet')));
+ for(const e of l.evidence)c.append($('blockquote',{},'“'+e.quote+'”',$('span',{class:'src'},e.source_url+' · '+(e.verified?'quote verified':'NOT verified'))));
+ if(!l.evidence.length)c.append($('p',{class:'why'},'No evidence. This lead cannot pass.'));
+ if(l.gate&&!l.gate.passed)c.append($('p',{class:'why'},l.gate.reasons.map(r=>r.rule+': '+r.detail).join(' | ')));
+ c.append($('div',{class:'actions'},
+  $('button',{class:'btn primary',type:'button',onclick:act('/api/lead/'+l.id+'/approve',null,'Reviewed and approved')},svg(ICON.check),'Approve'),
+  $('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/reject',null,'Rejected')},svg(ICON.x),'Reject'),
+  $('button',{class:'btn danger',type:'button',onclick:act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger')},svg(ICON.ban),'Opt out')));
+ return c}
+
+async function viewLeads(){
+ const ls=await api('/api/leads');
+ const match=l=>(filter==='all'||(filter==='pass'&&l.gate&&l.gate.passed)||(filter==='blocked'&&l.gate&&!l.gate.passed)||(filter==='approved'&&l.status==='approved'))
+  &&(!query||[l.company,l.domain,l.email,l.name].join(' ').toLowerCase().includes(query));
+ const search=$('input',{class:'search',type:'search',id:'q',placeholder:'Search company, domain or email','aria-label':'Search leads',value:query,oninput:e=>{query=e.target.value.toLowerCase();list()}});
+ const chips=$('div',{class:'chips',role:'group','aria-label':'Filter'});
+ const drawChips=()=>chips.replaceChildren(...[['all','All'],['pass','Gate pass'],['blocked','Blocked'],['approved','Approved']].map(([k,t])=>$('button',{class:'chip',type:'button','aria-pressed':String(filter===k),onclick:()=>{filter=k;drawChips();list()}},t)));
+ drawChips();
+ const grid=$('div',{class:'grid'});
+ const list=()=>{const v=ls.filter(match);grid.replaceChildren(...(v.length?v.map(l=>leadCard(l,render)):[$('div',{class:'empty'},ls.length?'No leads match this filter.':'No leads yet. Run: leadproof run')]))};
+ list();
+ main.replaceChildren($('h2',{},'Leads'),$('p',{class:'sub'},ls.length+' total. Each one needs a verified quote and passes the compliance gate before it can be approved.'),$('div',{class:'toolbar'},search,chips),grid)}
+
+async function viewCompliance(){
+ const [o,r]=await Promise.all([api('/api/optouts'),api('/api/rules')]);
+ const inp=$('input',{id:'ov',placeholder:'name@company.com or company.com',autocomplete:'off'});
+ const add=async()=>{const v=inp.value.trim();if(!v)return toast('Enter an email or a domain');try{await api('/api/optout',{method:'POST',body:JSON.stringify({value:v,kind:v.includes('@')?'email':'domain'})});toast('Added. Matching leads are suppressed.');render()}catch(e){toast(e.message)}};
+ const rows=Object.entries(r).map(([k,v])=>[$('dt',{},k.replace(/_/g,' ')),$('dd',{},Array.isArray(v)?v.join(', ')||'none':String(v))]);
+ main.replaceChildren($('h2',{},'Compliance'),
+  $('div',{class:'card'},$('h3',{},'Opt-out ledger: '+o.count+' entries'),$('p',{class:'sub'},'Append-only and stored as hashes. Applied last on every import, so an old file cannot bring someone back.'),
+   $('div',{class:'form'},$('label',{},'Add an email or domain',inp),$('button',{class:'btn primary',type:'button',onclick:add},svg(ICON.ban),'Add to ledger'))),
+  $('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Active rules'),$('p',{class:'sub'},'The strictest setting across your packs wins. Rule packs are an engineering summary, not legal advice.'),$('dl',{},rows)))}
+
+async function viewReport(){
+ const r=await api('/api/report');
+ const t=(n,l)=>$('div',{class:'tile'},$('b',{},n),$('span',{},l));
+ const max=Math.max(1,...Object.values(r.blocked_by_rule));
+ const bars=Object.entries(r.blocked_by_rule).sort((a,b)=>b[1]-a[1]).map(([k,v])=>$('div',{class:'bar-row'},$('span',{},k),$('div',{class:'bar-track'},$('div',{class:'bar-fill',style:'width:'+Math.round(100*v/max)+'%'})),$('b',{class:'mono'},v)));
+ main.replaceChildren($('h2',{},'Report'),$('p',{class:'sub'},'Measured from your own database. Nothing here is estimated.'),
+  $('div',{class:'tiles'},t(r.leads_total,'leads found'),t(r.with_verified_evidence+' ('+r.evidenced_pct+'%)','with verified evidence'),t(r.contactable_email,'published or provided email'),t(r.passed_gate,'passed the gate'),t(r.approved,'approved by you'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.optouts,'opt-outs')),
+  $('div',{class:'card'},$('h3',{},'Why leads were blocked'),bars.length?$('div',{class:'bars'},bars):$('p',{class:'sub'},'Nothing blocked.')),
+  $('div',{class:'card',style:'margin-top:12px'},$('dl',{},$('dt',{},'Last successful run'),$('dd',{},r.last_success||'never'),$('dt',{},'Hours since'),$('dd',{},r.hours_since_success==null?'n/a':String(r.hours_since_success)))))}
+
+async function render(){
+ try{await banner();main.replaceChildren($('div',{class:'skeleton'}));
+  await({leads:viewLeads,compliance:viewCompliance,report:viewReport}[tab])()}
+ catch(e){main.replaceChildren($('div',{class:'card why'},'Could not load: '+e.message+'. If this says "open the URL", start the panel again with leadproof ui.'))}}
+drawTabs();render();
+</script>
+</body>
+</html>

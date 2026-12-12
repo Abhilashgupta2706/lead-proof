@@ -1,0 +1,24 @@
+name: Results report
+description: Share measured numbers from your own run (no lead data)
+labels: [results]
+body:
+  - type: markdown
+    attributes:
+      value: "Yield is unmeasured today. Your numbers help. Paste `leadproof report`, never names, emails, domains or quotes."
+  - type: input
+    id: niche
+    attributes:
+      label: Niche and sources in general terms (for example "small clinics, 40 web pages")
+    validations:
+      required: true
+  - type: textarea
+    id: funnel
+    attributes:
+      label: Output of `leadproof report`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What worked, what did not, signals that gave good or bad evidence (generic wording)

@@ -1,0 +1,4 @@
+# Netlify build for your own fork. The published page holds NO data and NO secrets: only code and your public client id.
+[build]
+  command = "python modes/github-pages/build.py"
+  publish = "modes/github-pages/dist"

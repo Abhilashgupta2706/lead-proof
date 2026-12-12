@@ -1,0 +1,46 @@
+# LeadProof scheduled runner for YOUR fork or your private repo (mode 3B). Copy to .github/workflows/leadproof-run.yml.
+# The runner is ephemeral: it pulls from your Google Sheet, runs, and pushes back. Nothing personal is committed.
+# Setup: docs/modes/github-pages-actions.md
+name: leadproof-run
+on:
+  schedule:
+    - cron: "17 */6 * * *"       # every 6 hours; GitHub may delay or skip scheduled runs
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: leadproof
+  cancel-in-progress: false      # two runs at once would overwrite each other's sheet writes
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+      LEADPROOF_SHEET_ID: ${{ secrets.LEADPROOF_SHEET_ID }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install a pinned LeadProof
+        run: pip install "leadproof @ git+https://github.com/${{ vars.LEADPROOF_REPO || 'Abhilashgupta2706/leadproof' }}@${{ vars.LEADPROOF_REF || 'v0.1.0' }}"
+      - name: Write config from secret
+        env:
+          LEADPROOF_CONFIG_B64: ${{ secrets.LEADPROOF_CONFIG_B64 }}
+        run: |
+          test -n "$LEADPROOF_CONFIG_B64" || { echo "Secret LEADPROOF_CONFIG_B64 is empty"; exit 1; }
+          printf '%s' "$LEADPROOF_CONFIG_B64" | base64 -d > leadproof.config.yaml
+      - name: Pull latest from your sheet
+        run: leadproof backup pull --apply
+      - name: Run (finds, verifies, gates, then pushes to the sheet)
+        run: leadproof run
+      - name: Tell Telegram if the run failed (static text, no lead data)
+        if: failure() && env.TELEGRAM_BOT_TOKEN != ''
+        env:
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=LeadProof scheduled run failed. Open the Actions tab." > /dev/null

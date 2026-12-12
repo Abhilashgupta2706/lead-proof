@@ -1,0 +1,32 @@
+# Publishes the static panel to GitHub Pages from your fork. The page holds only code and your PUBLIC OAuth client id.
+# Pages sites are public to anyone with the URL: that is fine because the page holds no data. Data stays in your sheet,
+# behind your Google sign-in. Copy to .github/workflows/pages.yml and enable Pages with source "GitHub Actions".
+name: pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["modes/github-pages/**", "modes/google-apps-script/Lib.gs", "src/leadproof/panel/**"]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python modes/github-pages/build.py
+        env:
+          LEADPROOF_CLIENT_ID: ${{ vars.LEADPROOF_CLIENT_ID }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: modes/github-pages/dist
+      - id: dep
+        uses: actions/deploy-pages@v4

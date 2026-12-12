@@ -1,0 +1,17 @@
+# Example: a freelancer selling reporting dashboards to small marketing agencies. Invented data.
+version: 1
+offer:
+  name: Client reporting dashboard
+  description: I build a one-page live reporting dashboard so your team stops pasting screenshots into slides.
+  sender_name: Sam Example
+  sender_company: Example Studio
+  postal_address: 1 Example Street, Sampletown, 000000, Exampleland
+icp:
+  keywords: [agency, marketing]
+signals:
+  - {name: manual-reports, keywords: ["monthly reports take", "manual reporting", "building reports by hand"], weight: 40}
+  - {name: hiring-analyst, keywords: ["hiring a data analyst", "looking for a reporting analyst"], weight: 30}
+sources:
+  - {type: feed, urls: ["https://agency-blog.example/feed.xml"]}
+  - {type: hn, queries: ["our agency reporting"], max_results: 20}
+compliance: {packs: [strict, gdpr], retention_days: 60, personal_email: review}

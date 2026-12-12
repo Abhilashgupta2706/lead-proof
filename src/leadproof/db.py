@@ -1,0 +1,304 @@
+"""SQLite store. One file, no server. Opt-outs are an append-only ledger."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+from . import SCHEMA_VERSION
+from .util import domain_of, new_id, normalize_email, now_iso, sha256
+
+MERGEABLE = ("email", "domain", "company", "name", "role_title", "url", "country", "phone", "notes")
+STATUSES = ("new", "evidenced", "gated", "approved", "rejected", "exported", "contacted", "suppressed")
+
+DDL = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS leads (
+  id TEXT PRIMARY KEY,
+  email TEXT DEFAULT '', email_origin TEXT DEFAULT 'none',
+  domain TEXT DEFAULT '', company TEXT DEFAULT '', name TEXT DEFAULT '',
+  role_title TEXT DEFAULT '', url TEXT DEFAULT '', country TEXT DEFAULT '',
+  phone TEXT DEFAULT '', notes TEXT DEFAULT '',
+  source TEXT DEFAULT '', status TEXT DEFAULT 'new',
+  score REAL DEFAULT 0, score_detail TEXT DEFAULT '[]',
+  reviewed INTEGER DEFAULT 0,
+  created_at TEXT, updated_at TEXT,
+  fields_meta TEXT DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_leads_email ON leads(email);
+CREATE INDEX IF NOT EXISTS idx_leads_domain ON leads(domain);
+CREATE TABLE IF NOT EXISTS lead_aliases (alias_id TEXT PRIMARY KEY, lead_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS evidence (
+  id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, signal TEXT DEFAULT '',
+  quote TEXT NOT NULL, source_url TEXT NOT NULL, fetched_at TEXT,
+  snapshot_hash TEXT NOT NULL, verified INTEGER DEFAULT 0, terms_status TEXT DEFAULT '',
+  UNIQUE(lead_id, snapshot_hash, quote)
+);
+CREATE TABLE IF NOT EXISTS provenance (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, lead_id TEXT, action TEXT, detail TEXT
+);
+CREATE TABLE IF NOT EXISTS optouts (
+  key_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, added_at TEXT, source TEXT DEFAULT '', note TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS reconsent_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, key_hash TEXT, reason TEXT);
+CREATE TABLE IF NOT EXISTS drafts (
+  id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, subject TEXT, body TEXT,
+  status TEXT DEFAULT 'draft', created_at TEXT, gate TEXT DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS gate_results (
+  lead_id TEXT PRIMARY KEY, ts TEXT, passed INTEGER, channel TEXT DEFAULT '', reasons TEXT DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, key TEXT, payload TEXT,
+  state TEXT DEFAULT 'pending', attempts INTEGER DEFAULT 0, error TEXT DEFAULT '',
+  UNIQUE(source, key)
+);
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, started_at TEXT, finished_at TEXT,
+  ok INTEGER DEFAULT 0, stats TEXT DEFAULT '{}'
+);
+"""
+
+
+def optout_key(kind: str, value: str) -> str:
+    v = normalize_email(value) if kind == "email" else domain_of(value)
+    return sha256(f"{kind}:{v}")
+
+
+class Store:
+    def __init__(self, path: str | Path):
+        self.path = str(path)
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(self.path)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.executescript(DDL)
+        cur = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+        if cur is None:
+            self.db.execute("INSERT INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+        elif int(cur[0]) > SCHEMA_VERSION:
+            raise RuntimeError(f"Database schema {cur[0]} is newer than this LeadProof ({SCHEMA_VERSION}). Upgrade LeadProof.")
+        self.db.commit()
+
+    def close(self):
+        self.db.close()
+
+    # ---- meta
+    def get_meta(self, key, default=None):
+        r = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return r[0] if r else default
+
+    def set_meta(self, key, value):
+        self.db.execute("INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
+        self.db.commit()
+
+    # ---- provenance
+    def log(self, lead_id: str, action: str, detail: str = ""):
+        self.db.execute("INSERT INTO provenance (ts, lead_id, action, detail) VALUES (?,?,?,?)",
+                        (now_iso(), lead_id, action, detail))
+
+    # ---- leads
+    def resolve_id(self, lead_id: str) -> str:
+        r = self.db.execute("SELECT lead_id FROM lead_aliases WHERE alias_id=?", (lead_id,)).fetchone()
+        return r[0] if r else lead_id
+
+    def get_lead(self, lead_id: str):
+        lead_id = self.resolve_id(lead_id)
+        r = self.db.execute("SELECT * FROM leads WHERE id=?", (lead_id,)).fetchone()
+        if r is None and len(lead_id) >= 6:  # allow short ids from chat bots
+            rows = self.db.execute("SELECT * FROM leads WHERE id LIKE ?", (lead_id + "%",)).fetchall()
+            if len(rows) == 1:
+                r = rows[0]
+        return r
+
+    def find_match(self, *, lead_id="", email="", domain=""):
+        """Match order: stable id, alias, normalized email, then domain when neither side has an email."""
+        if lead_id:
+            r = self.get_lead(lead_id)
+            if r is not None and len(lead_id) == 32:
+                return r
+        email = normalize_email(email)
+        if email:
+            r = self.db.execute("SELECT * FROM leads WHERE email=?", (email,)).fetchone()
+            if r:
+                return r
+            return None
+        domain = domain_of(domain)
+        if domain:
+            r = self.db.execute("SELECT * FROM leads WHERE domain=? AND email=''", (domain,)).fetchone()
+            if r:
+                return r
+        return None
+
+    def add_lead(self, fields: dict, *, lead_id: str | None = None, source: str = "", email_origin: str = "none",
+                 ts: str | None = None, field_ts: dict | None = None, status: str = "new") -> str:
+        ts = ts or now_iso()
+        lid = lead_id or new_id()
+        f = {k: (fields.get(k) or "") for k in MERGEABLE}
+        f["email"] = normalize_email(f["email"])
+        f["domain"] = domain_of(f["domain"] or f["email"] or f["url"])
+        meta = {k: (field_ts or {}).get(k, ts) for k in MERGEABLE if f[k]}
+        self.db.execute(
+            "INSERT INTO leads (id,email,email_origin,domain,company,name,role_title,url,country,phone,notes,source,status,created_at,updated_at,fields_meta)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (lid, f["email"], email_origin, f["domain"], f["company"], f["name"], f["role_title"], f["url"],
+             f["country"], f["phone"], f["notes"], source, status, ts, ts, json.dumps(meta)))
+        self.log(lid, "lead_created", f"source={source}")
+        self.db.commit()
+        return lid
+
+    def update_fields(self, lead_id: str, changes: dict, ts: str | None = None, **extra):
+        ts = ts or now_iso()
+        r = self.get_lead(lead_id)
+        meta = json.loads(r["fields_meta"] or "{}")
+        sets, vals = [], []
+        for k, v in changes.items():
+            if k not in MERGEABLE:
+                continue
+            if k == "email":
+                v = normalize_email(v)
+            sets.append(f"{k}=?"); vals.append(v); meta[k] = ts
+        for k, v in extra.items():
+            sets.append(f"{k}=?"); vals.append(v)
+        sets += ["fields_meta=?", "updated_at=?"]
+        vals += [json.dumps(meta), ts, r["id"]]
+        self.db.execute(f"UPDATE leads SET {', '.join(sets)} WHERE id=?", vals)
+        self.db.commit()
+
+    def set_status(self, lead_id: str, status: str, note: str = ""):
+        if status not in STATUSES:
+            raise ValueError(f"unknown status {status}")
+        r = self.get_lead(lead_id)
+        if r is None:
+            raise KeyError(lead_id)
+        self.db.execute("UPDATE leads SET status=?, updated_at=? WHERE id=?", (status, now_iso(), r["id"]))
+        self.log(r["id"], "status", f"{r['status']}->{status} {note}".strip())
+        self.db.commit()
+
+    def all_leads(self, status: str | None = None):
+        if status:
+            return self.db.execute("SELECT * FROM leads WHERE status=? ORDER BY score DESC, created_at", (status,)).fetchall()
+        return self.db.execute("SELECT * FROM leads ORDER BY score DESC, created_at").fetchall()
+
+    def merge_alias(self, alias_id: str, lead_id: str):
+        self.db.execute("INSERT OR REPLACE INTO lead_aliases VALUES (?,?)", (alias_id, lead_id))
+        self.db.commit()
+
+    # ---- evidence
+    def add_evidence(self, lead_id, quote, source_url, snapshot_hash, signal="", fetched_at=None, verified=0, terms_status=""):
+        eid = new_id()
+        try:
+            self.db.execute(
+                "INSERT INTO evidence (id,lead_id,signal,quote,source_url,fetched_at,snapshot_hash,verified,terms_status) VALUES (?,?,?,?,?,?,?,?,?)",
+                (eid, lead_id, signal, quote, source_url, fetched_at or now_iso(), snapshot_hash, verified, terms_status))
+        except sqlite3.IntegrityError:
+            return None
+        self.log(lead_id, "evidence_added", f"{signal} {source_url}")
+        self.db.commit()
+        return eid
+
+    def evidence_for(self, lead_id):
+        return self.db.execute("SELECT * FROM evidence WHERE lead_id=? ORDER BY fetched_at", (lead_id,)).fetchall()
+
+    # ---- opt-out ledger (append-only; no delete method exists on purpose)
+    def add_optout(self, kind: str, value: str, source: str = "manual", note: str = "", added_at: str | None = None, key_hash: str | None = None):
+        if kind not in ("email", "domain"):
+            raise ValueError("kind must be email or domain")
+        key = key_hash or optout_key(kind, value)
+        cur = self.db.execute("INSERT OR IGNORE INTO optouts VALUES (?,?,?,?,?)", (key, kind, added_at or now_iso(), source, note))
+        self.db.commit()
+        return cur.rowcount == 1
+
+    def is_opted_out(self, email: str = "", domain: str = "") -> bool:
+        keys = []
+        if email:
+            keys += [optout_key("email", email), optout_key("domain", email)]
+        if domain:
+            keys.append(optout_key("domain", domain))
+        if not keys:
+            return False
+        q = ",".join("?" * len(keys))
+        return self.db.execute(f"SELECT 1 FROM optouts WHERE key_hash IN ({q})", keys).fetchone() is not None
+
+    def reconsent(self, kind: str, value: str, reason: str):
+        """The only way an opt-out is lifted: explicit, reasoned and logged. Imports and scrapes never call this."""
+        if not reason or len(reason.strip()) < 8:
+            raise ValueError("Re-consent needs a written reason of at least 8 characters.")
+        key = optout_key(kind, value)
+        self.db.execute("INSERT INTO reconsent_log (ts,key_hash,reason) VALUES (?,?,?)", (now_iso(), key, reason))
+        n = self.db.execute("DELETE FROM optouts WHERE key_hash=?", (key,)).rowcount
+        self.db.commit()
+        return n == 1
+
+    def optouts(self):
+        return self.db.execute("SELECT * FROM optouts ORDER BY added_at").fetchall()
+
+    def apply_optouts(self) -> int:
+        """Run last, after any merge or import. Suppresses every lead the ledger covers."""
+        n = 0
+        for r in self.db.execute("SELECT id, email, domain, status FROM leads WHERE status!='suppressed'").fetchall():
+            if self.is_opted_out(r["email"], r["domain"]):
+                self.db.execute("UPDATE leads SET status='suppressed', updated_at=? WHERE id=?", (now_iso(), r["id"]))
+                self.log(r["id"], "suppressed", "opt-out ledger")
+                n += 1
+        self.db.commit()
+        return n
+
+    # ---- erase and retention
+    def erase_lead(self, lead_id: str, add_optout: bool = True) -> bool:
+        r = self.get_lead(lead_id)
+        if r is None:
+            return False
+        if add_optout:
+            if r["email"]:
+                self.add_optout("email", r["email"], source="erase")
+            elif r["domain"]:
+                self.add_optout("domain", r["domain"], source="erase")
+        lid = r["id"]
+        for t in ("evidence", "drafts", "gate_results"):
+            self.db.execute(f"DELETE FROM {t} WHERE lead_id=?", (lid,))
+        self.db.execute("DELETE FROM lead_aliases WHERE lead_id=?", (lid,))
+        self.db.execute("DELETE FROM leads WHERE id=?", (lid,))
+        self.db.execute("UPDATE provenance SET detail='' WHERE lead_id=?", (lid,))
+        self.log(lid, "erased", "personal data removed; opt-out kept as hash")
+        self.db.commit()
+        return True
+
+    def purge_expired(self, retention_days: int, snapshot_dir: Path | None = None) -> int:
+        from datetime import datetime, timedelta, timezone
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        rows = self.db.execute(
+            "SELECT id FROM leads WHERE updated_at < ? AND status IN ('new','evidenced','gated','rejected','approved','suppressed')", (cutoff,)).fetchall()
+        for r in rows:
+            self.erase_lead(r["id"], add_optout=False)
+        if snapshot_dir and Path(snapshot_dir).is_dir():
+            live = {x[0] for x in self.db.execute("SELECT DISTINCT snapshot_hash FROM evidence")}
+            for f in Path(snapshot_dir).glob("*.txt"):
+                if f.stem not in live:
+                    f.unlink()
+        return len(rows)
+
+    # ---- runs and tasks
+    def start_run(self, kind: str) -> int:
+        cur = self.db.execute("INSERT INTO runs (kind, started_at) VALUES (?,?)", (kind, now_iso()))
+        self.db.commit()
+        return cur.lastrowid
+
+    def finish_run(self, run_id: int, ok: bool, stats: dict):
+        self.db.execute("UPDATE runs SET finished_at=?, ok=?, stats=? WHERE id=?", (now_iso(), int(ok), json.dumps(stats), run_id))
+        if ok:
+            self.db.execute("INSERT INTO meta VALUES ('last_success', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (now_iso(),))
+        self.db.commit()
+
+    def enqueue(self, source: str, key: str, payload: dict) -> bool:
+        cur = self.db.execute("INSERT OR IGNORE INTO tasks (source,key,payload) VALUES (?,?,?)", (source, key, json.dumps(payload)))
+        self.db.commit()
+        return cur.rowcount == 1
+
+    def pending_tasks(self, limit: int):
+        return self.db.execute("SELECT * FROM tasks WHERE state='pending' AND attempts<3 ORDER BY id LIMIT ?", (limit,)).fetchall()
+
+    def finish_task(self, task_id: int, state: str, error: str = ""):
+        self.db.execute("UPDATE tasks SET state=?, error=?, attempts=attempts+1 WHERE id=?", (state, error, task_id))
+        self.db.commit()

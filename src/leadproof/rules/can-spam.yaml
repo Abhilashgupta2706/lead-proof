@@ -1,0 +1,22 @@
+id: can-spam
+name: US CAN-SPAM Act
+reviewed: "2026-12-12"
+not_legal_advice: true
+verified_against_primary_text: false
+applies_to: "Commercial email to recipients in the United States."
+summary: >
+  No prior consent is required for B2B commercial email, but every message needs a truthful header and
+  subject, a clear opt-out that is honoured within 10 business days, and a valid physical postal address.
+  The Act also bars harvesting addresses from sites that say they must not be used for it, and guessing addresses.
+sources:
+  - title: FTC, CAN-SPAM Act compliance guide for business
+    url: https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business
+rules:
+  require_verified_evidence: true
+  personal_email: allow
+  require_opt_out_line: true
+  require_postal_address: true
+  require_source_disclosure: false
+  require_sender_identity: true
+  block_subject_prefixes: ["re:", "fwd:", "fw:"]
+  max_retention_days: 180

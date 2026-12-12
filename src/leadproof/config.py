@@ -1,0 +1,153 @@
+"""Config loading, defaults, validation and a tiny .env reader."""
+from __future__ import annotations
+
+import copy
+import os
+from pathlib import Path
+
+import yaml
+
+CONFIG_NAME = "leadproof.config.yaml"
+CONFIG_VERSION = 1
+
+DEFAULTS = {
+    "version": CONFIG_VERSION,
+    "data_dir": "leadproof-data",
+    "offer": {"name": "", "description": "", "sender_name": "", "sender_company": "",
+              "postal_address": "", "reply_to": ""},
+    "icp": {"keywords": [], "exclude_keywords": [], "countries": []},
+    "signals": [],
+    "sources": [],
+    "budget": {"max_pages_per_run": 50, "max_new_leads_per_run": 100,
+               "request_delay_seconds": 2.0, "max_model_spend_usd": 0},
+    "compliance": {"packs": ["strict"], "retention_days": 90, "personal_email": "review",
+                   "role_prefixes": [], "allow_terms_violating_sources": False, "region_auto": True,
+                   "default_country": ""},
+    "draft": {"opt_out_line": "If you would rather not hear from me, reply \"stop\" and I will not contact you again.",
+              "template": ""},
+    "google": {"backup": False, "spreadsheet_id": ""},
+    "telegram": {"enabled": False, "chat_id": ""},
+    "panel": {"host": "127.0.0.1", "port": 4545},
+}
+
+SOURCE_TYPES = ("web", "csv", "hn", "feed")
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def _merge(base: dict, extra: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in (extra or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_env(path: str | os.PathLike) -> dict:
+    """Read KEY=VALUE lines. Does not touch os.environ unless apply_env() is called."""
+    env: dict = {}
+    p = Path(path)
+    if not p.is_file():
+        return env
+    for raw in p.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        env[k.strip()] = v
+    return env
+
+
+def apply_env(path: str | os.PathLike) -> None:
+    for k, v in load_env(path).items():
+        os.environ.setdefault(k, v)
+
+
+def validate(cfg: dict) -> list[str]:
+    errs: list[str] = []
+    if cfg.get("version") != CONFIG_VERSION:
+        errs.append(f"version must be {CONFIG_VERSION}")
+    for i, s in enumerate(cfg.get("signals") or []):
+        if not isinstance(s, dict) or not s.get("name") or not s.get("keywords"):
+            errs.append(f"signals[{i}] needs a name and a non-empty keywords list")
+    for i, s in enumerate(cfg.get("sources") or []):
+        t = (s or {}).get("type")
+        if t not in SOURCE_TYPES:
+            errs.append(f"sources[{i}].type must be one of {SOURCE_TYPES}, got {t!r}")
+        elif t == "web" and not (s.get("urls") or s.get("sitemap")):
+            errs.append(f"sources[{i}] (web) needs urls or sitemap")
+        elif t == "csv" and not s.get("path"):
+            errs.append(f"sources[{i}] (csv) needs path")
+        elif t == "hn" and not s.get("queries"):
+            errs.append(f"sources[{i}] (hn) needs queries")
+        elif t == "feed" and not s.get("urls"):
+            errs.append(f"sources[{i}] (feed) needs urls")
+    c = cfg.get("compliance", {})
+    if c.get("personal_email") not in ("block", "review", "allow"):
+        errs.append("compliance.personal_email must be block, review or allow")
+    if not isinstance(c.get("retention_days"), int) or c["retention_days"] < 1:
+        errs.append("compliance.retention_days must be a positive integer")
+    if not c.get("packs"):
+        errs.append("compliance.packs must list at least one rule pack")
+    b = cfg.get("budget", {})
+    for k in ("max_pages_per_run", "max_new_leads_per_run"):
+        if not isinstance(b.get(k), int) or b[k] < 0:
+            errs.append(f"budget.{k} must be a non-negative integer")
+    return errs
+
+
+class Config(dict):
+    """A dict with a few path helpers. `root` is the folder holding the config file."""
+
+    root: Path
+
+    @property
+    def data_dir(self) -> Path:
+        d = Path(self["data_dir"])
+        return d if d.is_absolute() else self.root / d
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "leadproof.db"
+
+    @property
+    def snapshot_dir(self) -> Path:
+        return self.data_dir / "snapshots"
+
+    @property
+    def export_dir(self) -> Path:
+        return self.data_dir / "exports"
+
+
+def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Config:
+    p = Path(path) if path else Path.cwd() / CONFIG_NAME
+    if p.is_dir():
+        p = p / CONFIG_NAME
+    if not p.is_file():
+        raise ConfigError(f"No config at {p}. Run `leadproof init` or the /leadproof-setup skill.")
+    try:
+        raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        raise ConfigError(f"{p} is not valid YAML: {e}") from e
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{p} must contain a mapping at the top level")
+    cfg = Config(_merge(DEFAULTS, raw))
+    cfg.root = p.parent.resolve()
+    apply_env(cfg.root / ".env")
+    if strict:
+        errs = validate(cfg)
+        if errs:
+            raise ConfigError("Invalid config:\n  - " + "\n  - ".join(errs))
+    return cfg
+
+
+def dump_default() -> str:
+    from importlib import resources
+    return resources.files("leadproof").joinpath("templates/config.example.yaml").read_text(encoding="utf-8")

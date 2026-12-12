@@ -1,0 +1,10 @@
+{
+  "name": "leadproof",
+  "description": "Evidence-first lead finder with a local compliance gate. Every lead carries a verified quote and a source URL, or it is dropped. Skills for setup, find, score, draft and export. Unofficial, not affiliated with Anthropic.",
+  "version": "0.1.0",
+  "author": { "name": "Abhilash Gupta" },
+  "license": "MIT",
+  "keywords": ["lead-generation", "compliance", "evidence", "agent-skills", "sqlite"],
+  "homepage": "https://github.com/Abhilashgupta2706/leadproof",
+  "repository": "https://github.com/Abhilashgupta2706/leadproof"
+}

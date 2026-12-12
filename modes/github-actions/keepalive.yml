@@ -1,0 +1,26 @@
+# Optional. GitHub disables scheduled workflows in a public repo after 60 days with no repository activity.
+# This writes one tiny commit a month to a throwaway branch so the schedule stays on. This is a community
+# workaround, not a GitHub guarantee. Your real safety net is the "last successful run" banner in the panel.
+name: keepalive
+on:
+  schedule:
+    - cron: "5 3 1 * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Commit a timestamp to the keepalive branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="${{ github.repository }}"
+          base=$(gh api "repos/$repo" --jq .default_branch)
+          sha=$(gh api "repos/$repo/git/ref/heads/$base" --jq .object.sha)
+          gh api -X POST "repos/$repo/git/refs" -f ref=refs/heads/keepalive -f sha="$sha" 2>/dev/null || true
+          cur=$(gh api "repos/$repo/contents/.keepalive?ref=keepalive" --jq .sha 2>/dev/null || true)
+          content=$(date -u +%FT%TZ | base64)
+          if [ -n "$cur" ]; then gh api -X PUT "repos/$repo/contents/.keepalive" -f message="keepalive" -f content="$content" -f branch=keepalive -f sha="$cur"
+          else gh api -X PUT "repos/$repo/contents/.keepalive" -f message="keepalive" -f content="$content" -f branch=keepalive; fi

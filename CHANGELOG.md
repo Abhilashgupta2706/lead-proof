@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First version.
+
+- CLI: init, doctor, run (resumable, capped, dry run), score, gate, leads, draft, export, import, report, status, approve, optout, erase, purge, verify, backup, telegram, ui.
+- Evidence engine with snapshots, hashes and re-verification.
+- Compliance gate with `strict`, `gdpr`, `can-spam`, `casl`, `dpdp` packs (summaries, not legal advice; `dpdp` unverified).
+- Sources: web (robots.txt, sitemap), feed, Hacker News API, CSV.
+- Export and import to xlsx and CSV with schema versions, per-field newer-wins merge, preview, validation and formula neutralisation. Opt-outs as a permanent union applied last.
+- Local panel with light and dark themes, responsive.
+- Google backup to the user's own Sheet (`drive.file`, own OAuth client).
+- Telegram bot carrying counts and ids only.
+- Mode 3A (Apps Script) and mode 3B (GitHub Actions runner, static panel for Pages or Netlify).
+- Five Agent Skills and a Claude Code plugin manifest.
+- Not tested live: Google, Telegram, Apps Script, GitHub Actions, Netlify, plugin installs.

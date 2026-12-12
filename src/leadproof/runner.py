@@ -1,0 +1,132 @@
+"""The find pipeline: plan -> fetch -> extract -> evidence -> score -> gate. Resumable and capped."""
+from __future__ import annotations
+
+import json
+
+from . import evidence as ev
+from .compliance import Gate
+from .extract import find_signals, keyword_hit
+from .fetch import Blocked, Fetcher
+from .score import score_all
+from .sources import REGISTRY, Candidate
+from .util import domain_of, normalize_email
+
+
+def plan_tasks(cfg) -> list:
+    tasks = []
+    for spec in cfg["sources"]:
+        src = REGISTRY[spec["type"]]
+        for t in src.plan(spec):
+            tasks.append((spec["type"], t))
+    return tasks
+
+
+def _task_key(t: dict) -> str:
+    return t.get("url") or t.get("query") or f"{t.get('file', '')}#{t.get('n', '')}"
+
+
+def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
+    text = cand.text or ""
+    domain = cand.domain or domain_of(cand.url or cand.email)
+    comp = cfg["icp"]
+    hay = " ".join([text, cand.title, cand.company, domain])
+    ex = keyword_hit(hay, comp.get("exclude_keywords") or [])
+    if ex:
+        stats["excluded"] += 1
+        store.log("", "excluded", f"matched exclude keyword {ex!r} at {cand.url}")
+        return
+    if comp.get("keywords") and not keyword_hit(hay, comp["keywords"]):
+        stats["off_icp"] += 1
+        return
+    found = find_signals(text, cfg["signals"]) if text else []
+    if not found:
+        stats["dropped_no_evidence"] += 1
+        return
+    email = normalize_email(cand.email)
+    if store.is_opted_out(email, domain):
+        stats["opted_out_skipped"] += 1
+        return
+    lead = store.find_match(email=email, domain=domain)
+    if lead is None and email:
+        up = store.find_match(domain=domain)  # upgrade a domain-only lead that had no address yet
+        if up is not None:
+            store.update_fields(up["id"], {"email": email}, email_origin=cand.email_origin)
+            lead = store.get_lead(up["id"])
+    if lead is None:
+        if stats["new_leads"] >= cfg["budget"]["max_new_leads_per_run"]:
+            stats["capped"] += 1
+            return
+        lid = store.add_lead(
+            {"email": email, "domain": domain, "company": cand.company, "name": cand.name, "url": cand.url,
+             "country": cand.country or cfg["compliance"].get("default_country", ""), "phone": cand.phone},
+            source=cand.source, email_origin=cand.email_origin if email else "none")
+        stats["new_leads"] += 1
+    else:
+        lid = lead["id"]
+    h = ev.save_snapshot(cfg.snapshot_dir, text)
+    added = 0
+    for sig, _w, quote in found:
+        ok = int(ev.quote_in_text(quote, text))
+        if store.add_evidence(lid, quote, cand.url, h, signal=sig, verified=ok, terms_status=cand.terms_status):
+            added += 1
+    stats["evidence_added"] += added
+    store.log(lid, "provenance", json.dumps({"source": cand.source, "url": cand.url, "snapshot": h,
+                                             "terms": cand.terms_status, "robots": "allowed"}))
+    if store.get_lead(lid)["status"] == "new" and added:
+        store.set_status(lid, "evidenced")
+
+
+def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False) -> dict:
+    planned = plan_tasks(cfg)
+    if dry_run:
+        return {"dry_run": True, "planned_fetches": len(planned),
+                "tasks": [{"source": s, "target": _task_key(t)} for s, t in planned][:200],
+                "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0}
+    fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
+    run_id = store.start_run("find")
+    stats = {k: 0 for k in ("pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
+                            "excluded", "off_icp", "opted_out_skipped", "capped")}
+    ok = True
+    try:
+        for s, t in planned:
+            store.enqueue(s, _task_key(t), t)
+        cap = cfg["budget"]["max_pages_per_run"]
+        tried: set = set()
+        while stats["pages"] < cap:
+            batch = [r for r in store.pending_tasks(50) if r["id"] not in tried][: cap - stats["pages"]]
+            if not batch:
+                break
+            tried.update(r["id"] for r in batch)
+            for row in batch:
+                if stats["pages"] >= cap:
+                    break
+                task, src = json.loads(row["payload"]), REGISTRY[row["source"]]
+                stats["pages"] += 1
+                try:
+                    res = src.process(task, fetcher, cfg)
+                except Blocked as e:
+                    stats["blocked"] += 1
+                    store.log("", "fetch_blocked", f"{_task_key(task)}: {e}")
+                    store.finish_task(row["id"], "blocked", str(e))
+                    continue
+                except Exception as e:  # network or parse error: retry up to 3 times across runs
+                    stats["errors"] += 1
+                    store.log("", "fetch_error", f"{_task_key(task)}: {e}")
+                    store.db.execute("UPDATE tasks SET attempts=attempts+1, error=? WHERE id=?", (str(e)[:300], row["id"]))
+                    store.db.commit()
+                    continue
+                for nt in res.new_tasks:
+                    store.enqueue(row["source"], _task_key(nt), nt)
+                for cand in res.candidates:
+                    ingest(store, cfg, cand, stats)
+                store.finish_task(row["id"], "done")
+        ev.reverify(store, cfg.snapshot_dir)
+        score_all(store, cfg)
+        stats["gate"] = Gate(store, cfg).run_all()
+    except Exception as e:
+        ok = False
+        stats["fatal"] = str(e)
+        raise
+    finally:
+        store.finish_run(run_id, ok, stats)
+    return stats

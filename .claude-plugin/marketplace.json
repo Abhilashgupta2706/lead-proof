@@ -1,0 +1,13 @@
+{
+  "name": "leadproof",
+  "owner": { "name": "Abhilash Gupta" },
+  "description": "LeadProof: evidence-first lead finder skills.",
+  "plugins": [
+    {
+      "name": "leadproof",
+      "source": "./",
+      "description": "Setup, find, score, draft and export skills for the LeadProof CLI. Needs the leadproof Python package installed.",
+      "version": "0.1.0"
+    }
+  ]
+}

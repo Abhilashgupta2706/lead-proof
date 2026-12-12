@@ -1,0 +1,20 @@
+id: strict
+name: Strict default
+reviewed: "2026-12-12"
+not_legal_advice: true
+verified_against_primary_text: false
+applies_to: "Used when no other pack fits. The cautious baseline."
+summary: >
+  Verified evidence is mandatory. Guessed addresses never pass. Named personal addresses need a human
+  review. Drafts must carry an opt-out line, sender identity and where the contact was found.
+sources: []
+rules:
+  require_verified_evidence: true
+  require_published_email: false
+  personal_email: review
+  require_opt_out_line: true
+  require_postal_address: true
+  require_source_disclosure: true
+  require_sender_identity: true
+  block_subject_prefixes: ["re:", "fwd:", "fw:"]
+  max_retention_days: 90

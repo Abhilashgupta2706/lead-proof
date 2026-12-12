@@ -1,0 +1,39 @@
+---
+name: leadproof-setup
+description: Interview the user and write leadproof.config.yaml and .env for the LeadProof lead finder. Use when setting up LeadProof, changing its config, or choosing a mode (local, Google backup, Google-only, GitHub). Not for finding leads.
+license: MIT
+compatibility: Needs Python 3.10+ and the leadproof CLI (pip install). Works in any agent that reads Agent Skills.
+metadata:
+  repo: https://github.com/Abhilashgupta2706/leadproof
+---
+
+# LeadProof setup
+
+You are setting up a tool that collects other people's contact details. Be careful and plain. Ask one short group of questions at a time, and write the config only after the answers are in.
+
+## Before you start
+1. Run `leadproof --version`. If it is missing, tell the user to run `pip install git+https://github.com/Abhilashgupta2706/leadproof` and stop until it works.
+2. Run `leadproof init --dir <folder>` in the folder the user chooses (an empty working folder, not a code repo they share). This writes a starter `leadproof.config.yaml`, a `.env` with mode 600, and `.gitignore` entries.
+3. Never ask the user to paste an API key or token into the chat. Tell them to edit `.env` themselves.
+
+## Interview (in this order)
+1. **What do you sell, in one sentence?** Goes to `offer.description`. Also `offer.name`.
+2. **Who sends the messages?** `offer.sender_name`, `offer.sender_company`, `offer.reply_to`.
+3. **Postal address.** Required by the CAN-SPAM and CASL packs and by the default `strict` pack. Ask for a real address that can receive mail. Do not invent one. If they refuse, say drafts will be blocked by the gate until they add it.
+4. **Who buys?** `icp.keywords` (a page must mention one of these to score), and `icp.countries`.
+5. **Who must never be contacted?** `icp.exclude_keywords`. Explain: any lead whose page mentions one of these is dropped and logged. Typical reasons are an employer's industry, a conflict of interest, or an agreement not to solicit. Do not suggest values for the user; ask.
+6. **What counts as a reason to get in touch?** Build `signals`: each has a name, keywords that appear in a real sentence on a page, and a weight 1 to 100. Push for phrases a person would actually write ("looking for a web developer"), not generic words. Weak keywords produce weak evidence.
+7. **Where should it look?** Add `sources`. Offer `web` (URLs or a sitemap), `feed` (RSS or Atom), `hn` (Hacker News search through its official API), `csv` (a list they already have, with a `url` column so evidence can be fetched). Say plainly that nothing is scraped from logged-in sites and LinkedIn is not supported.
+8. **Which countries do the leads live in?** Choose `compliance.packs`: `strict` always; add `gdpr`, `can-spam`, `casl`, `dpdp` as needed. The tool also adds the pack for a lead's country automatically. Say these packs are summaries and not legal advice. For `dpdp` say it is unverified.
+9. **Mode.** Ask: on my computer (default), plus Google backup, Google-only with no computer, or my own GitHub or Netlify copy. Point to `docs/modes/overview.md`. Do not enable Google or Telegram unless they want it; if they do, tell them which `.env` keys to fill and link `docs/modes/google-backup.md` or `docs/telegram.md`.
+10. **Budget.** `budget.max_pages_per_run`, `max_new_leads_per_run`. The CLI itself never calls a model. If the user wants model-written drafts, ask for a monthly spending cap and note that an API key bills per token and is not a chat subscription.
+
+## Finish
+- Write the file. Keep comments from the starter file.
+- Run `leadproof doctor`. Fix every FAIL it prints, then run `leadproof run --dry-run` and show the user what would be fetched.
+- Tell the user the next step: `/leadproof-find`.
+
+## Rules
+- Never put real people's data in the config.
+- If the folder is a git repo, confirm `.env` and `leadproof-data/` are ignored before finishing.
+- Do not weaken the compliance gate. There is no setting that turns it off. If asked, explain why and offer to adjust the packs honestly.

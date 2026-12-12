@@ -1,0 +1,61 @@
+# How it works
+
+```
+sources -> fetch (robots.txt, polite) -> read text -> find signal sentences
+        -> evidence (quote + URL + page hash) -> verify -> score
+        -> COMPLIANCE GATE -> review (you) -> drafts / export
+```
+
+## Fetch
+
+`leadproof run` turns each `sources` entry into tasks in SQLite. A task is a URL (or a query for Hacker News). Tasks survive a crash: run again and only the unfinished ones are fetched. The fetcher:
+
+- identifies itself honestly (`LeadProof/<version> (+repo URL)`),
+- reads `robots.txt` once per host and refuses disallowed paths. A 401 or 403 on robots.txt counts as "disallow everything". A 404 means no rules,
+- waits `budget.request_delay_seconds` between requests to the same host,
+- only follows http and https, only reads text, and stops at 2 MB,
+- stops at `budget.max_pages_per_run`.
+
+Page text is untrusted data. Script, style and template content is stripped. Nothing in a page is ever executed or treated as an instruction.
+
+## Evidence
+
+A signal matches when a keyword appears (whole words) inside a sentence. That whole sentence becomes the quote. LeadProof stores:
+
+- the quote, the source URL and the fetch time,
+- the page text as a snapshot file named by its SHA-256 hash,
+- `verified = 1` only if the quote is found in that snapshot.
+
+`leadproof verify` repeats the check later against the saved file. If the snapshot was changed, deleted by retention, or never existed locally (restored from a backup), the row is counted as `missing_snapshot` and left as it was. A lead with no verified evidence cannot pass the gate.
+
+## Leads and matching
+
+One lead per company domain for web pages. A published address on the same domain becomes the lead's email with origin `published`. Feeds and Hacker News comments create leads without an address, reachable only through their public source. CSV rows keep your address with origin `provided`.
+
+If the same domain shows up again, the new evidence is added to the existing lead. A domain-only lead is upgraded when an address is found.
+
+## Filters before storing
+
+Applied in this order, each counted in the run report:
+
+1. `icp.exclude_keywords`: a match drops the page and writes a line to the provenance log. This is how you keep out industries you must not contact.
+2. `icp.keywords`: if set, a page must match at least one.
+3. No signal sentence found: dropped (`dropped_no_evidence`).
+4. Domain or address already on the opt-out ledger: skipped.
+5. `budget.max_new_leads_per_run`.
+
+## Score
+
+0 to 100. Each distinct signal with verified evidence adds its weight. ICP keyword in the evidence adds 10. A published or provided address adds 10. Every point is listed in `score_detail` with the evidence row it came from. There is no hidden model score.
+
+## Gate
+
+See [compliance.md](compliance.md). Result per lead: pass with channel `email` or `public-post`, or blocked with the exact rules.
+
+## Review and drafts
+
+Passing the gate means the lead is eligible, not that you should contact it. You approve leads. For a named personal address under a `review` policy, approving is what unlocks it, and the gate is checked again so approval can never bypass a rule. Drafts must quote the evidence, include the source URL when the pack requires disclosure, carry your opt-out line and postal address, and avoid subjects like `Re:`.
+
+## Storage
+
+All tables live in `leadproof-data/leadproof.db`: leads, evidence, provenance log, opt-outs, drafts, gate results, tasks, runs. `provenance` records every create, status change, exclusion, blocked fetch and erase. Erasing a person blanks their provenance detail and keeps a hashed opt-out.

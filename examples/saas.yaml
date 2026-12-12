@@ -1,0 +1,16 @@
+# Example: a freelancer selling API integration work to small SaaS companies. Invented data.
+version: 1
+offer:
+  name: API integration sprint
+  description: I build and document one customer-requested integration in a fixed two-week sprint.
+  sender_name: Sam Example
+  sender_company: Example Studio
+  postal_address: 1 Example Street, Sampletown, 000000, Exampleland
+icp:
+  keywords: [saas, platform, api]
+signals:
+  - {name: integration-request, keywords: ["customers keep asking for an integration", "we need a zapier integration"], weight: 40}
+  - {name: hiring-integrations, keywords: ["hiring an integrations engineer"], weight: 30}
+sources:
+  - {type: web, sitemap: saas-one.example, max_pages: 10}
+compliance: {packs: [strict, can-spam], retention_days: 90, personal_email: review}

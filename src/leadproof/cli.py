@@ -1,0 +1,415 @@
+"""leadproof command line. Every command that the skills use can print JSON with --json."""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+from . import __version__
+from . import compliance as comp
+from . import config as cfgmod
+from . import draft as draftmod
+from . import evidence as evmod
+from . import exchange, report as repmod
+from .db import Store
+from .runner import run_find
+from .score import score_all
+
+
+def _out(args, obj, text=None):
+    if getattr(args, "json", False) or text is None:
+        print(json.dumps(obj, indent=2, default=str))
+    else:
+        print(text)
+
+
+def _open(args):
+    cfg = cfgmod.load(args.config)
+    return cfg, Store(cfg.db_path)
+
+
+def cmd_init(a):
+    target = Path(a.dir or ".")
+    target.mkdir(parents=True, exist_ok=True)
+    cfgp = target / cfgmod.CONFIG_NAME
+    if cfgp.exists() and not a.force:
+        print(f"{cfgp} exists. Use --force to overwrite.", file=sys.stderr)
+        return 1
+    cfgp.write_text(cfgmod.dump_default(), encoding="utf-8")
+    from importlib import resources
+    envp = target / ".env"
+    if not envp.exists():
+        envp.write_text(resources.files("leadproof").joinpath("templates/env.example").read_text(), encoding="utf-8")
+        os.chmod(envp, 0o600)
+    gi = target / ".gitignore"
+    lines = gi.read_text().splitlines() if gi.exists() else []
+    add = [x for x in (".env", "leadproof-data/", "*.xlsx", "exports/") if x not in lines]
+    if add:
+        gi.write_text("\n".join(lines + add) + "\n")
+    print(f"Wrote {cfgp}, .env and .gitignore entries. Edit the config, then run `leadproof doctor`.")
+    return 0
+
+
+def cmd_doctor(a):
+    problems, notes = [], []
+    try:
+        cfg = cfgmod.load(a.config, strict=False)
+    except cfgmod.ConfigError as e:
+        print(f"FAIL {e}")
+        return 1
+    errs = cfgmod.validate(cfg)
+    problems += errs
+    off = cfg["offer"]
+    if not off.get("sender_name"):
+        problems.append("offer.sender_name is empty (drafts must name the sender)")
+    needs_addr = False
+    if not errs:
+        needs_addr = comp.effective_rules(cfg["compliance"]["packs"], cfg["compliance"])["require_postal_address"]
+    if needs_addr and not off.get("postal_address"):
+        problems.append("offer.postal_address is empty but your rule packs require one in drafts")
+    if not cfg["signals"]:
+        problems.append("no signals defined: nothing can produce evidence")
+    if not cfg["sources"]:
+        problems.append("no sources defined")
+    env = cfgmod.load_env(cfg.root / ".env")
+    for k, why in (("GOOGLE_CLIENT_ID", "google backup"), ("TELEGRAM_BOT_TOKEN", "telegram")):
+        used = (k.startswith("GOOGLE") and cfg["google"]["backup"]) or (k.startswith("TELEGRAM") and cfg["telegram"]["enabled"])
+        if used and not (env.get(k) or os.environ.get(k)):
+            problems.append(f"{k} missing in .env ({why} is enabled)")
+    gi = cfg.root / ".gitignore"
+    if (cfg.root / ".git").exists() and not (gi.exists() and ".env" in gi.read_text()):
+        problems.append(".env is not in .gitignore")
+    for p in (cfg["compliance"]["packs"] if not errs else []):
+        pk = comp.load_pack(p)
+        if not pk.get("verified_against_primary_text"):
+            notes.append(f"rule pack {p!r} is an engineering summary reviewed {pk['reviewed']}; {comp.DISCLAIMER}")
+    for pr in problems:
+        print("FAIL", pr)
+    for n in notes:
+        print("note", n)
+    if not problems:
+        print("OK config is valid")
+    return 1 if problems else 0
+
+
+def cmd_run(a):
+    cfg, st = _open(a)
+    try:
+        stats = run_find(cfg, st, dry_run=a.dry_run)
+        _out(a, stats, None if a.json else json.dumps(stats, indent=2))
+        if cfg["telegram"]["enabled"] and not a.dry_run and not a.no_notify:
+            _try_tg(cfg, st, lambda b: b.run_summary(stats))
+        if cfg["google"]["backup"] and not a.dry_run and not a.no_backup:
+            _try_backup(cfg, st)
+    finally:
+        st.close()
+    return 0
+
+
+def _try_tg(cfg, st, fn):
+    from .telegram import Bot
+    try:
+        fn(Bot(st, cfg))
+    except Exception as e:
+        print(f"telegram: {e}", file=sys.stderr)
+
+
+def _try_backup(cfg, st):
+    from .gbackup import GoogleBackup
+    try:
+        r = GoogleBackup(st, cfg).push()
+        print(f"google backup: pushed {r['leads']} leads to {r['url']}")
+    except Exception as e:
+        print(f"google backup FAILED: {e}", file=sys.stderr)
+
+
+def cmd_score(a):
+    cfg, st = _open(a)
+    evmod.reverify(st, cfg.snapshot_dir)
+    n = score_all(st, cfg)
+    g = comp.Gate(st, cfg).run_all()
+    _out(a, {"scored": n, "gate": g}, f"scored {n} leads; gate: {json.dumps(g)}")
+    return 0
+
+
+def cmd_gate(a):
+    cfg, st = _open(a)
+    g = comp.Gate(st, cfg).run_all()
+    _out(a, g, json.dumps(g, indent=2))
+    return 0
+
+
+def cmd_leads(a):
+    cfg, st = _open(a)
+    rows = []
+    gates = {r["lead_id"]: r for r in st.db.execute("SELECT * FROM gate_results")}
+    for l in st.all_leads(a.status):
+        g = gates.get(l["id"])
+        rows.append({"id": l["id"], "company": l["company"], "domain": l["domain"], "email": l["email"], "name": l["name"], "status": l["status"],
+                     "score": l["score"], "gate_passed": bool(g["passed"]) if g else None,
+                     "gate_reasons": json.loads(g["reasons"]) if g else [],
+                     "evidence": [{"signal": e["signal"], "quote": e["quote"], "source_url": e["source_url"], "verified": bool(e["verified"])} for e in st.evidence_for(l["id"])]})
+        if a.limit and len(rows) >= a.limit:
+            break
+    _out(a, rows, None)
+    return 0
+
+
+def cmd_draft(a):
+    cfg, st = _open(a)
+    gate = comp.Gate(st, cfg)
+    if a.action == "generate":
+        s = draftmod.generate_all(st, cfg, a.limit)
+        _out(a, s, json.dumps(s))
+    elif a.action == "add":
+        lead = st.get_lead(a.lead)
+        if lead is None:
+            print("no such lead", file=sys.stderr); return 1
+        body = Path(a.body_file).read_text(encoding="utf-8")
+        r = draftmod.save_draft(st, gate, lead, a.subject, body)
+        _out(a, r, None)
+        return 0 if r["passed"] else 2
+    elif a.action == "list":
+        rows = [{"id": d["id"], "lead_id": d["lead_id"], "subject": d["subject"], "status": d["status"], "gate": json.loads(d["gate"])}
+                for d in st.db.execute("SELECT * FROM drafts ORDER BY created_at")]
+        _out(a, rows, None)
+    return 0
+
+
+def cmd_export(a):
+    cfg, st = _open(a)
+    out = a.out or str(cfg.export_dir / f"leadproof-{__import__('datetime').date.today().isoformat()}.{a.format}")
+    paths = exchange.export(st, out, a.format)
+    paths = paths if isinstance(paths, list) else [paths]
+    for p in paths:
+        os.chmod(p, 0o600)
+    print("Exported (CONTAINS PERSONAL DATA):\n  " + "\n  ".join(map(str, paths)))
+    return 0
+
+
+def cmd_import(a):
+    cfg, st = _open(a)
+    try:
+        tables = exchange.read_any(a.file)
+        plan = exchange.build_plan(st, tables, trust_evidence=a.trust_evidence)
+    except exchange.ImportError_ as e:
+        print(f"Import refused: {e}", file=sys.stderr)
+        return 2
+    print(plan.preview())
+    if plan.rejected and a.errors_out:
+        rows = plan.error_rows()
+        cols = sorted({k for r in rows for k in r})
+        with open(a.errors_out, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols)
+            w.writeheader()
+            for r in rows:
+                w.writerow({k: exchange.neutralize(v) if isinstance(v, str) else v for k, v in r.items()})
+        print(f"Wrote rejected rows to {a.errors_out}")
+    if not a.apply:
+        print("\nNothing applied. Re-run with --apply to apply this plan.")
+        return 0
+    res = exchange.apply_plan(st, plan, cfg.snapshot_dir)
+    print("Applied:", json.dumps(res))
+    return 0
+
+
+def cmd_report(a):
+    cfg, st = _open(a)
+    r = repmod.build(st)
+    _out(a, r, repmod.render(r))
+    return 0
+
+
+def cmd_status(a):
+    cfg, st = _open(a)
+    r = repmod.build(st)
+    print(repmod.render(r))
+    return 1 if (a.fail_if_stale and r["stale"]) else 0
+
+
+def cmd_approve(a):
+    cfg, st = _open(a)
+    lead = st.get_lead(a.lead)
+    if lead is None:
+        print("no such lead", file=sys.stderr); return 1
+    if a.reject:
+        st.set_status(lead["id"], "rejected", "cli"); print("rejected"); return 0
+    st.db.execute("UPDATE leads SET reviewed=1 WHERE id=?", (lead["id"],)); st.db.commit()
+    res = comp.Gate(st, cfg).evaluate(st.get_lead(lead["id"]))
+    if res.passed:
+        st.set_status(lead["id"], "approved", "cli"); print("approved"); return 0
+    print("reviewed, but the gate still blocks it:", json.dumps(res.reasons)); return 2
+
+
+def cmd_optout(a):
+    cfg, st = _open(a)
+    if a.action == "add":
+        kind = "email" if "@" in a.value else "domain"
+        new = st.add_optout(kind, a.value, source="cli", note=a.note or "")
+        n = st.apply_optouts()
+        print(f"{'added' if new else 'already on ledger'}; {n} leads suppressed")
+    elif a.action == "list":
+        print(f"{len(st.optouts())} entries (hashed; values are not stored)")
+        for o in st.optouts():
+            print(o["kind"], o["added_at"], o["source"], o["key_hash"][:12])
+    elif a.action == "reconsent":
+        kind = "email" if "@" in a.value else "domain"
+        try:
+            st.reconsent(kind, a.value, a.reason or "")
+        except ValueError as e:
+            print(e, file=sys.stderr); return 1
+        print("opt-out lifted and logged")
+    return 0
+
+
+def cmd_erase(a):
+    cfg, st = _open(a)
+    ok = st.erase_lead(a.lead, add_optout=not a.no_optout)
+    print("erased" if ok else "no such lead")
+    return 0 if ok else 1
+
+
+def cmd_purge(a):
+    cfg, st = _open(a)
+    days = cfg["compliance"]["retention_days"]
+    n = st.purge_expired(days, cfg.snapshot_dir)
+    print(f"purged {n} leads older than {days} days")
+    return 0
+
+
+def cmd_verify(a):
+    cfg, st = _open(a)
+    s = evmod.reverify(st, cfg.snapshot_dir)
+    _out(a, s, json.dumps(s))
+    return 0
+
+
+def cmd_backup(a):
+    from .gbackup import GoogleBackup, GoogleError
+    cfg, st = _open(a)
+    g = GoogleBackup(st, cfg)
+    try:
+        if a.action == "login":
+            g.login(open_browser=not a.no_open, port=a.port or 0); print("Signed in. Token saved to the data folder.")
+        elif a.action == "push":
+            print(json.dumps(g.push(), indent=2))
+        elif a.action == "pull":
+            plan = g.pull_plan(trust_evidence=a.trust_evidence)
+            print(plan.preview())
+            if a.apply:
+                print("Applied:", json.dumps(exchange.apply_plan(st, plan, cfg.snapshot_dir)))
+            else:
+                print("\nNothing applied. Re-run with --apply.")
+        elif a.action == "token":
+            print(g._refresh_token())
+            print("\nPut this in a CI secret named GOOGLE_REFRESH_TOKEN. Treat it like a password.", file=sys.stderr)
+        elif a.action == "sync":
+            print(json.dumps(g.sync(), indent=2, default=str))
+    except GoogleError as e:
+        print(f"google: {e}", file=sys.stderr)
+        return 3
+    return 0
+
+
+def cmd_telegram(a):
+    from .telegram import Bot
+    cfg, st = _open(a)
+    try:
+        bot = Bot(st, cfg)
+        if a.action == "test":
+            bot.send("LeadProof test message. No lead data travels over Telegram."); print("sent")
+        elif a.action == "cards":
+            print(f"sent {bot.send_pending_cards()} cards")
+        elif a.action == "poll":
+            import time
+            if a.once:
+                print(f"handled {bot.poll_once(timeout=1)} updates")
+            else:
+                print("Listening for approve/reject taps. Ctrl+C to stop.")
+                while True:
+                    bot.poll_once()
+                    time.sleep(1)
+    except (ValueError, KeyboardInterrupt) as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_ui(a):
+    from .panel import serve
+    import threading, webbrowser
+    cfg, st = _open(a)
+    st.close()
+    pin = os.environ.get("LEADPROOF_PANEL_PIN", "")
+    srv, state = serve(cfg, lan=a.lan, pin=pin, port=a.port)
+    host, port = srv.server_address[:2]
+    if a.lan:
+        print(f"Panel on all interfaces, port {port}. PIN protected. Plain HTTP: use only on a network you trust.")
+    else:
+        url = f"http://127.0.0.1:{port}/?token={state.token}"
+        print(f"Panel: {url}\n(the token is single use per browser; do not share it)")
+        if not a.no_open:
+            threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="leadproof", description="Evidence-first lead finder with a local compliance gate.")
+    p.add_argument("--version", action="version", version=f"leadproof {__version__}")
+    p.add_argument("-c", "--config", default=None, help="path to leadproof.config.yaml (default: ./)")
+    p.add_argument("--json", action="store_true", help="machine-readable output where supported")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, **kw):
+        sp = sub.add_parser(name, **kw); sp.set_defaults(fn=fn); return sp
+
+    s = add("init", cmd_init, help="write a starter config, .env and .gitignore entries"); s.add_argument("--dir"); s.add_argument("--force", action="store_true")
+    add("doctor", cmd_doctor, help="check config and environment")
+    s = add("run", cmd_run, help="find leads: fetch, extract, verify evidence, score, gate")
+    s.add_argument("--dry-run", action="store_true", help="show what would be fetched and spent, fetch nothing")
+    s.add_argument("--no-notify", action="store_true"); s.add_argument("--no-backup", action="store_true")
+    add("score", cmd_score, help="re-verify evidence, re-score, re-run the gate")
+    add("gate", cmd_gate, help="re-run the compliance gate")
+    s = add("leads", cmd_leads, help="list leads with evidence and gate results"); s.add_argument("--status"); s.add_argument("--limit", type=int)
+    s = add("draft", cmd_draft, help="generate, add or list drafts (never sends)")
+    s.add_argument("action", choices=["generate", "add", "list"]); s.add_argument("--lead"); s.add_argument("--subject", default="")
+    s.add_argument("--body-file"); s.add_argument("--limit", type=int, default=50)
+    s = add("export", cmd_export, help="export leads, evidence and the opt-out ledger"); s.add_argument("--format", choices=["xlsx", "csv"], default="xlsx"); s.add_argument("--out")
+    s = add("import", cmd_import, help="preview, then merge an export (newer wins per field)")
+    s.add_argument("file"); s.add_argument("--apply", action="store_true"); s.add_argument("--errors-out")
+    s.add_argument("--trust-evidence", action="store_true", help="keep verified flags from the file (only for your own backups)")
+    add("report", cmd_report, help="measured funnel numbers")
+    s = add("status", cmd_status, help="funnel plus last successful run"); s.add_argument("--fail-if-stale", action="store_true")
+    s = add("approve", cmd_approve, help="mark a lead as reviewed by you"); s.add_argument("lead"); s.add_argument("--reject", action="store_true")
+    s = add("optout", cmd_optout, help="manage the opt-out ledger"); s.add_argument("action", choices=["add", "list", "reconsent"]); s.add_argument("value", nargs="?", default="")
+    s.add_argument("--note"); s.add_argument("--reason")
+    s = add("erase", cmd_erase, help="erase one person's data and keep only an opt-out hash"); s.add_argument("lead"); s.add_argument("--no-optout", action="store_true")
+    add("purge", cmd_purge, help="delete leads older than the retention window")
+    add("verify", cmd_verify, help="re-open saved snapshots and re-check every quote")
+    s = add("backup", cmd_backup, help="back up to your own Google Sheet"); s.add_argument("action", choices=["login", "push", "pull", "sync", "token"])
+    s.add_argument("--apply", action="store_true"); s.add_argument("--no-open", action="store_true"); s.add_argument("--trust-evidence", action="store_true", default=True)
+    s.add_argument("--port", type=int, help="fixed loopback port for sign-in (needed when your OAuth client is a Web client with a registered redirect URI)")
+    s = add("telegram", cmd_telegram, help="optional Telegram bot (counts and ids only)"); s.add_argument("action", choices=["test", "cards", "poll"]); s.add_argument("--once", action="store_true")
+    s = add("ui", cmd_ui, help="open the local panel"); s.add_argument("--lan", action="store_true"); s.add_argument("--port", type=int); s.add_argument("--no-open", action="store_true")
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        return args.fn(args) or 0
+    except cfgmod.ConfigError as e:
+        print(f"Config problem: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

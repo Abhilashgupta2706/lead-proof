@@ -1,0 +1,23 @@
+id: dpdp
+name: India DPDP Act 2023 (conservative reading)
+reviewed: "2026-12-12"
+not_legal_advice: true
+verified_against_primary_text: false
+applies_to: "Personal data of people in India."
+summary: >
+  UNVERIFIED. The Digital Personal Data Protection Act 2023 centres on consent and notice and carves out some
+  publicly available data, but its Rules and how they apply to B2B contact data were not checked line by line
+  when this pack was written. The pack therefore applies the cautious settings: review named addresses, give
+  notice of the source, keep retention short. Read the Act and get advice before relying on it.
+sources:
+  - title: Ministry of Electronics and IT, DPDP Act 2023 (PDF)
+    url: https://www.meity.gov.in/data-protection-framework
+rules:
+  require_verified_evidence: true
+  personal_email: review
+  require_opt_out_line: true
+  require_postal_address: false
+  require_source_disclosure: true
+  require_sender_identity: true
+  block_subject_prefixes: ["re:", "fwd:", "fw:"]
+  max_retention_days: 90

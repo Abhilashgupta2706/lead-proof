@@ -1,0 +1,24 @@
+id: casl
+name: Canada CASL
+reviewed: "2026-12-12"
+not_legal_advice: true
+verified_against_primary_text: false
+applies_to: "Commercial electronic messages sent to recipients in Canada."
+summary: >
+  Consent is required. Implied consent can cover an address that is conspicuously published without a
+  no-spam statement, when the message relates to the recipient's role. Messages must identify the sender,
+  give contact details and a working unsubscribe that is honoured within 10 business days.
+  This pack therefore accepts only published addresses and flags everything else.
+sources:
+  - title: CRTC, Canada's anti-spam legislation
+    url: https://crtc.gc.ca/eng/internet/anti.htm
+rules:
+  require_verified_evidence: true
+  require_published_email: true
+  personal_email: review
+  require_opt_out_line: true
+  require_postal_address: true
+  require_source_disclosure: true
+  require_sender_identity: true
+  block_subject_prefixes: ["re:", "fwd:", "fw:"]
+  max_retention_days: 90

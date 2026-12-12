@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leadproof"
+version = "0.1.0"
+description = "Evidence-first lead finder with a local compliance gate. Every lead carries a verified quote and a source URL, or it is dropped."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0", "openpyxl>=3.1"]
+keywords = ["lead-generation", "compliance", "gdpr", "agent-skills", "claude-code", "sqlite"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+leadproof = "leadproof.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+leadproof = ["rules/*.yaml", "templates/*", "panel/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
