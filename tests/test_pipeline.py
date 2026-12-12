@@ -144,3 +144,15 @@ def test_retention_purge(cfg, store, fetcher):
     assert store.purge_expired(90, cfg.snapshot_dir) == 2
     assert store.all_leads() == []
     assert list(cfg.snapshot_dir.glob("*.txt")) == []
+
+
+def test_finished_pages_are_refetched_when_stale_or_forced(cfg, store, fetcher, net):
+    s1 = run(cfg, store, fetcher)
+    assert s1["pages"] == 3
+    assert run(cfg, store, fetcher)["pages"] == 0                 # nothing stale yet
+    assert run_find(cfg, store, fetcher, refetch=True)["pages"] == 3
+    store.db.execute("UPDATE tasks SET done_at='2020-01-01T00:00:00.000000Z'"); store.db.commit()
+    s3 = run(cfg, store, fetcher)
+    assert s3["requeued"] == 3 and s3["pages"] == 3
+    assert len(store.all_leads()) == 2                             # same leads, evidence not duplicated
+    assert store.db.execute("SELECT COUNT(*) FROM evidence").fetchone()[0] == 2

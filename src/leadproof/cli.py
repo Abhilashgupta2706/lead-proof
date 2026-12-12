@@ -99,7 +99,7 @@ def cmd_doctor(a):
 def cmd_run(a):
     cfg, st = _open(a)
     try:
-        stats = run_find(cfg, st, dry_run=a.dry_run)
+        stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch)
         _out(a, stats, None if a.json else json.dumps(stats, indent=2))
         if cfg["telegram"]["enabled"] and not a.dry_run and not a.no_notify:
             _try_tg(cfg, st, lambda b: b.run_summary(stats))
@@ -369,12 +369,14 @@ def build_parser():
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, **kw):
-        sp = sub.add_parser(name, **kw); sp.set_defaults(fn=fn); return sp
+        sp = sub.add_parser(name, **kw); sp.set_defaults(fn=fn)
+        sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="machine-readable output"); return sp
 
     s = add("init", cmd_init, help="write a starter config, .env and .gitignore entries"); s.add_argument("--dir"); s.add_argument("--force", action="store_true")
     add("doctor", cmd_doctor, help="check config and environment")
     s = add("run", cmd_run, help="find leads: fetch, extract, verify evidence, score, gate")
     s.add_argument("--dry-run", action="store_true", help="show what would be fetched and spent, fetch nothing")
+    s.add_argument("--refetch", action="store_true", help="fetch every source again now, not only stale ones")
     s.add_argument("--no-notify", action="store_true"); s.add_argument("--no-backup", action="store_true")
     add("score", cmd_score, help="re-verify evidence, re-score, re-run the gate")
     add("gate", cmd_gate, help="re-run the compliance gate")

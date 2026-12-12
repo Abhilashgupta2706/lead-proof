@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS gate_results (
 );
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, key TEXT, payload TEXT,
-  state TEXT DEFAULT 'pending', attempts INTEGER DEFAULT 0, error TEXT DEFAULT '',
+  state TEXT DEFAULT 'pending', attempts INTEGER DEFAULT 0, error TEXT DEFAULT '', done_at TEXT DEFAULT '',
   UNIQUE(source, key)
 );
 CREATE TABLE IF NOT EXISTS runs (
@@ -74,6 +74,9 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(DDL)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
+        if "done_at" not in cols:  # additive migration for databases made before this column existed
+            self.db.execute("ALTER TABLE tasks ADD COLUMN done_at TEXT DEFAULT ''")
         cur = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
         if cur is None:
             self.db.execute("INSERT INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
@@ -300,5 +303,14 @@ class Store:
         return self.db.execute("SELECT * FROM tasks WHERE state='pending' AND attempts<3 ORDER BY id LIMIT ?", (limit,)).fetchall()
 
     def finish_task(self, task_id: int, state: str, error: str = ""):
-        self.db.execute("UPDATE tasks SET state=?, error=?, attempts=attempts+1 WHERE id=?", (state, error, task_id))
+        self.db.execute("UPDATE tasks SET state=?, error=?, attempts=attempts+1, done_at=? WHERE id=?", (state, error, now_iso(), task_id))
         self.db.commit()
+
+    def requeue_stale(self, older_than_days: float, force: bool = False) -> int:
+        """Fetched pages go stale: put finished tasks back in the queue after N days (or all of them with force)."""
+        from datetime import datetime, timedelta, timezone
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=older_than_days)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        q = "UPDATE tasks SET state='pending', attempts=0 WHERE state IN ('done','blocked','error')"
+        cur = self.db.execute(q if force else q + " AND done_at < ?", () if force else (cutoff,))
+        self.db.commit()
+        return cur.rowcount

@@ -19,7 +19,7 @@ DEFAULTS = {
     "signals": [],
     "sources": [],
     "budget": {"max_pages_per_run": 50, "max_new_leads_per_run": 100,
-               "request_delay_seconds": 2.0, "max_model_spend_usd": 0},
+               "request_delay_seconds": 2.0, "max_model_spend_usd": 0, "refetch_after_days": 7},
     "compliance": {"packs": ["strict"], "retention_days": 90, "personal_email": "review",
                    "role_prefixes": [], "allow_terms_violating_sources": False, "region_auto": True,
                    "default_country": ""},

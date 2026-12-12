@@ -76,7 +76,7 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         store.set_status(lid, "evidenced")
 
 
-def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False) -> dict:
+def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False) -> dict:
     planned = plan_tasks(cfg)
     if dry_run:
         return {"dry_run": True, "planned_fetches": len(planned),
@@ -84,12 +84,13 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False) 
                 "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0}
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
     run_id = store.start_run("find")
-    stats = {k: 0 for k in ("pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
+    stats = {k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
                             "excluded", "off_icp", "opted_out_skipped", "capped")}
     ok = True
     try:
         for s, t in planned:
             store.enqueue(s, _task_key(t), t)
+        stats["requeued"] = store.requeue_stale(float(cfg["budget"].get("refetch_after_days", 7)), force=refetch)
         cap = cfg["budget"]["max_pages_per_run"]
         tried: set = set()
         while stats["pages"] < cap:

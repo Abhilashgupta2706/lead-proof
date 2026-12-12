@@ -41,6 +41,7 @@ List of entries with a `type`:
 | `max_pages_per_run` | 50 | Hard cap on tasks processed per run. Leftovers resume next run. |
 | `max_new_leads_per_run` | 100 | Cap on created leads. |
 | `request_delay_seconds` | 2 | Minimum gap per host. |
+| `refetch_after_days` | 7 | Pages already fetched are fetched again after this many days. `leadproof run --refetch` forces it now (use it after changing signals). |
 | `max_model_spend_usd` | 0 | The CLI makes no model calls. Skills that write drafts should respect this. |
 
 ## `compliance`
