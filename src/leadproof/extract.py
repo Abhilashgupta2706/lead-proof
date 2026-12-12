@@ -42,9 +42,46 @@ def keyword_hit(haystack: str, keywords: list[str]) -> str | None:
     return None
 
 
+LEGAL = {"pvt", "private", "ltd", "limited", "llp", "inc", "incorporated", "corp", "co", "gmbh", "llc", "pte", "plc"}
+TRAILING_PLACE = {"india", "i"}
+
+
+def name_tokens(keyword: str) -> list[str]:
+    """Lower-case words of a keyword, without punctuation and without trailing legal suffixes.
+    "Acme Pvt. Ltd", "Acme Private Limited" and "Acme (I) Ltd" all give ["acme"]. A name that is only suffixes is left alone,
+    and "India" is stripped only when a legal suffix came after it, so "Bank of India" stays whole."""
+    toks = re.findall(r"\w+", (keyword or "").lower())
+    core = list(toks)
+    stripped = False
+    while core and core[-1] in LEGAL:
+        core.pop(); stripped = True
+    if stripped:
+        while core and core[-1] in TRAILING_PLACE:
+            core.pop()
+    return core if len("".join(core)) >= 3 else toks
+
+
+def _is_acronym(keyword: str) -> bool:
+    k = (keyword or "").strip()
+    return k.isalpha() and k.isupper() and 2 <= len(k) <= 6
+
+
+def exclusion_re(keyword: str):
+    """Exclusions err on the side of excluding. Words are joined by any punctuation or spaces, so "Pvt. Ltd" and "Pvt Ltd" are alike.
+    A keyword matches at the start of a word (`rfid` also catches `rfids`), except a short ALL-CAPS acronym such as ACMX,
+    which must be a whole word so it does not hit unrelated words."""
+    toks = name_tokens(keyword)
+    if not toks:
+        return None
+    pat = r"(?<!\w)" + r"[\W_]+".join(re.escape(t) for t in toks)
+    if _is_acronym(keyword):
+        pat += r"(?!\w)"
+    return re.compile(pat, re.I)
+
+
 def exclude_hit(haystack: str, keywords: list[str]) -> str | None:
-    """Exclusions err on the side of excluding: a keyword matches at the start of a word, so `rfid` also catches `rfids`."""
     for k in keywords or []:
-        if k and re.search(r"(?<!\w)" + re.escape(k.strip()).replace(r"\ ", r"\s+"), haystack or "", re.I):
+        r = exclusion_re(k) if k else None
+        if r and r.search(haystack or ""):
             return k
     return None

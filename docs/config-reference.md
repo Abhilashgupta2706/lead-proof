@@ -113,3 +113,7 @@ List of entries with a `type`:
 | `use_plan` | false | Use the accepted `leadproof-data/ai-plan.yaml`. |
 
 `ai` also takes `price_in_per_mtok_usd` and `price_out_per_mtok_usd` (your provider's list prices, for the dollar estimate in `run --dry-run`) and `provider: agent` (no key; your agent does the AI).
+
+## How exclusion keywords match
+
+Case-insensitive, at the start of a word, with any punctuation or spaces between words. `rfid` also catches `rfids`. Company names are matched on their core: trailing legal suffixes (Pvt, Private, Ltd, Limited, LLP, Inc, Corp, Co, GmbH, LLC, Pte, PLC, and "India" or "(I)" after one of those) are dropped, so `Acme Pvt Ltd`, `Acme Private Limited` and `Acme (I) Ltd` all exclude each other's pages. A short ALL-CAPS acronym such as `ACMX` matches as a whole word only. Domains work too: `example-corp.in` also catches `hr@example-corp.in`. Matching errs toward excluding: a generic core such as `Global Pvt Ltd` excludes every page that says "Global". Use the full distinctive name.
