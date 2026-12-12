@@ -4,7 +4,7 @@ description: Interview the user and write leadproof.config.yaml and .env for the
 license: MIT
 compatibility: Needs Python 3.10+ and the leadproof CLI (pip install). Works in any agent that reads Agent Skills.
 metadata:
-  repo: https://github.com/Abhilashgupta2706/leadproof
+  repo: https://github.com/Abhilashgupta2706/lead-proof
 ---
 
 # LeadProof setup
@@ -12,7 +12,7 @@ metadata:
 You are setting up a tool that collects other people's contact details. Be careful and plain. Ask one short group of questions at a time, and write the config only after the answers are in.
 
 ## Before you start
-1. Run `leadproof --version`. If it is missing, tell the user to run `pip install git+https://github.com/Abhilashgupta2706/leadproof` and stop until it works.
+1. Run `leadproof --version`. If it is missing, tell the user to run `pip install git+https://github.com/Abhilashgupta2706/lead-proof` and stop until it works.
 2. Run `leadproof init --dir <folder>` in the folder the user chooses (an empty working folder, not a code repo they share). This writes a starter `leadproof.config.yaml`, a `.env` with mode 600, and `.gitignore` entries.
 3. Never ask the user to paste an API key or token into the chat. Tell them to edit `.env` themselves.
 

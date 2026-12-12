@@ -3,7 +3,7 @@
 The default. One SQLite file, no account, no login, no telemetry.
 
 ```bash
-pip install git+https://github.com/Abhilashgupta2706/leadproof
+pip install git+https://github.com/Abhilashgupta2706/lead-proof
 mkdir my-leads && cd my-leads && leadproof init
 leadproof doctor && leadproof run
 leadproof ui

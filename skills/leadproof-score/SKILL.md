@@ -4,7 +4,7 @@ description: Re-verify every stored quote against its saved page snapshot, re-sc
 license: MIT
 compatibility: Needs the leadproof CLI and an existing leadproof-data folder.
 metadata:
-  repo: https://github.com/Abhilashgupta2706/leadproof
+  repo: https://github.com/Abhilashgupta2706/lead-proof
 ---
 
 # LeadProof score

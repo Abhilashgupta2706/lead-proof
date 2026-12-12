@@ -7,7 +7,7 @@
  * Rule packs are an engineering summary, not legal advice.
  */
 var SCHEMA_VERSION = 1;
-var UA = 'LeadProof-AppsScript/0.1 (+https://github.com/Abhilashgupta2706/leadproof)';
+var UA = 'LeadProof-AppsScript/0.1 (+https://github.com/Abhilashgupta2706/lead-proof)';
 var LEAD_COLS = ['id','email','email_origin','domain','company','name','role_title','url','country','phone','notes','source','segment','status','score','reviewed','created_at','updated_at','fields_updated'];
 var EVID_COLS = ['id','lead_id','signal','quote','source_url','fetched_at','snapshot_hash','verified','terms_status'];
 var OPT_COLS = ['key_hash','kind','added_at','source','note'];

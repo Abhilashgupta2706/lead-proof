@@ -13,7 +13,7 @@ Thanks for helping. This project is small and wants to stay that way.
 ## Set up
 
 ```bash
-git clone https://github.com/Abhilashgupta2706/leadproof && cd leadproof
+git clone https://github.com/Abhilashgupta2706/lead-proof && cd leadproof
 pip install -e ".[dev]"
 python -m pytest -q
 ```

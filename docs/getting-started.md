@@ -5,7 +5,7 @@ This takes about ten minutes. You need Python 3.10 or newer and a folder to keep
 ## 1. Install
 
 ```bash
-pip install git+https://github.com/Abhilashgupta2706/leadproof
+pip install git+https://github.com/Abhilashgupta2706/lead-proof
 leadproof --version
 ```
 

@@ -23,7 +23,7 @@ It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (
 ## Install
 
 ```bash
-pip install git+https://github.com/Abhilashgupta2706/leadproof
+pip install git+https://github.com/Abhilashgupta2706/lead-proof
 mkdir my-leads && cd my-leads
 leadproof init
 leadproof doctor
@@ -38,8 +38,8 @@ Needs Python 3.10 or newer. Not on PyPI yet.
 
 | Agent | Command | Tested |
 |---|---|---|
-| Claude Code | `/plugin marketplace add Abhilashgupta2706/leadproof` then `/plugin install leadproof@leadproof` | not yet tested end to end |
-| Most agents | `npx skills add Abhilashgupta2706/leadproof` | not tested |
+| Claude Code | `/plugin marketplace add Abhilashgupta2706/lead-proof` then `/plugin install leadproof@leadproof` | not yet tested end to end |
+| Most agents | `npx skills add Abhilashgupta2706/lead-proof` | not tested |
 | GitHub Copilot | copy `skills/*` to `.github/skills/` or `~/.copilot/skills/` | not tested |
 | Codex, Antigravity | copy `skills/*` to `.agents/skills/` | not tested |
 | claude.ai | zip one skill folder and upload it | not tested |

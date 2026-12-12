@@ -4,7 +4,7 @@ description: Export LeadProof leads, evidence and opt-outs to xlsx or CSV, impor
 license: MIT
 compatibility: Needs the leadproof CLI. Google backup needs the user's own OAuth client in .env.
 metadata:
-  repo: https://github.com/Abhilashgupta2706/leadproof
+  repo: https://github.com/Abhilashgupta2706/lead-proof
 ---
 
 # LeadProof export and import

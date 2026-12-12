@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install a pinned LeadProof
-        run: pip install "leadproof @ git+https://github.com/${{ vars.LEADPROOF_REPO || 'Abhilashgupta2706/leadproof' }}@${{ vars.LEADPROOF_REF || 'v0.1.0' }}"
+        run: pip install "leadproof @ git+https://github.com/${{ vars.LEADPROOF_REPO || 'Abhilashgupta2706/lead-proof' }}@${{ vars.LEADPROOF_REF || 'v0.1.0' }}"
       - name: Write config from secret
         env:
           LEADPROOF_CONFIG_B64: ${{ secrets.LEADPROOF_CONFIG_B64 }}

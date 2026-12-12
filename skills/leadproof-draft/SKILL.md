@@ -4,7 +4,7 @@ description: Write short outreach drafts for LeadProof leads that passed the gat
 license: MIT
 compatibility: Needs the leadproof CLI. Writing drafts uses the agent's own model.
 metadata:
-  repo: https://github.com/Abhilashgupta2706/leadproof
+  repo: https://github.com/Abhilashgupta2706/lead-proof
 ---
 
 # LeadProof draft

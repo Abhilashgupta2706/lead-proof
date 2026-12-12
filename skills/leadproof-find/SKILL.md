@@ -4,7 +4,7 @@ description: Run the LeadProof lead search (fetch pages, extract quoted evidence
 license: MIT
 compatibility: Needs the leadproof CLI and a leadproof.config.yaml in the working folder.
 metadata:
-  repo: https://github.com/Abhilashgupta2706/leadproof
+  repo: https://github.com/Abhilashgupta2706/lead-proof
 ---
 
 # LeadProof find
