@@ -17,6 +17,7 @@ It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (
 | What stops me emailing someone who opted out? | An append-only opt-out ledger, stored as hashes, applied last on every import and every run. An old backup cannot bring someone back. |
 | Does it send for me? | No. It exports gated leads and writes drafts that quote the evidence and carry your opt-out line and postal address. You send them yourself. |
 | Where does my data live? | On your machine, in `leadproof-data/`. Optional mirror to your own Google Sheet, with your own OAuth client. Nothing is hosted by the project. |
+| Can I aim it at several audiences? | Yes. Describe who you sell to (industries, size, region, buyer role, tone, language) and add `segments`, each with its own sources, signals, offer line and score bonus. A global exclusion list keeps anyone out of every segment. The report shows yield per segment. Nothing about a niche is built into the code; `examples/` holds templates for clinics, agencies, SaaS and a three-segment setup. |
 | What does it cost? | The CLI makes no model calls and costs nothing. Fetching is free. If you use the skills to write drafts, your agent's model usage applies. |
 
 ## Install
@@ -58,7 +59,7 @@ Details: [docs/modes/overview.md](docs/modes/overview.md). Nothing is hosted und
 
 ## What was tested, and what was not
 
-- 72 automated tests pass: evidence verification, the gate and rule packs, robots.txt handling, opt-out ledger, export and import (xlsx and CSV, formula payloads, newer-wins, schema versions), the Telegram message filter, the Google client against a fake API, the panel's security checks, and parity between the Python gate and the JavaScript gate used in modes 3A and 3B.
+- 80 automated tests pass: evidence verification, the gate and rule packs, robots.txt handling, opt-out ledger, export and import (xlsx and CSV, formula payloads, newer-wins, schema versions), the Telegram message filter, the Google client against a fake API, the panel's security checks, and parity between the Python gate and the JavaScript gate used in modes 3A and 3B.
 - **Not tested live:** real Google OAuth and Sheets, a real Telegram bot, Apps Script inside Google, GitHub Actions and Pages runs, Netlify, and the plugin install paths. These need your accounts. Each mode's guide lists the checks to run the first time.
 - **Yield is unmeasured.** Nobody has yet reported what share of pages in a given niche produce a usable, evidenced lead. Run `leadproof report` on your own data and post the numbers in an issue (there is a template). Treat any figure you read elsewhere, including from other tools, as unproven.
 
