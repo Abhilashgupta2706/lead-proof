@@ -24,7 +24,7 @@ DEFAULTS = {
     "compliance": {"packs": ["strict"], "retention_days": 90, "personal_email": "review",
                    "role_prefixes": [], "allow_terms_violating_sources": False, "region_auto": True,
                    "default_country": ""},
-    "draft": {"tone": "plain and direct", "language": "en", "opt_out_line": "If you would rather not hear from me, reply \"stop\" and I will not contact you again.",
+    "draft": {"warning": "", "tone": "plain and direct", "language": "en", "opt_out_line": "If you would rather not hear from me, reply \"stop\" and I will not contact you again.",
               "template": ""},
     "google": {"backup": False, "spreadsheet_id": ""},
     "telegram": {"enabled": False, "chat_id": ""},

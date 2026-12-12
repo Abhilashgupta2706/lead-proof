@@ -81,6 +81,7 @@ List of entries with a `type`:
 ## `draft`
 | Key | Meaning |
 |---|---|
+| `warning` | A standing reminder printed to stderr every time `draft generate` or `draft add` runs. For your own policy notes (for example "client work needs written approval first"). It does not block anything. |
 | `tone` | Free text such as `plain and direct`. Used by agents writing drafts; the built-in template ignores it. |
 | `language` | Language code for drafts written by an agent (`en`, `de`, ...). The built-in template and opt-out line are in whatever language you write them. Make sure the opt-out line is in the recipient's language. |
 | `opt_out_line` | Must appear word for word in every draft when a pack requires it. |

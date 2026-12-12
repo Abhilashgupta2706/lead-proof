@@ -61,3 +61,14 @@ def test_examples_are_valid_configs(tmp_path):
         d.mkdir()
         (d / "leadproof.config.yaml").write_text(f.read_text())
         config.load(d)   # raises on any invalid config
+
+
+def test_draft_warning_is_printed(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    main(["init"])
+    p = tmp_path / "leadproof.config.yaml"
+    p.write_text(p.read_text().replace("draft:\n", "draft:\n  warning: 'Get written approval before client work.'\n", 1))
+    assert main(["draft", "generate"]) == 0
+    assert "WARNING: Get written approval before client work." in capsys.readouterr().err
+    main(["draft", "list"])
+    assert "WARNING" not in capsys.readouterr().err

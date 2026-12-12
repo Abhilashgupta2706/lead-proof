@@ -162,6 +162,9 @@ def cmd_leads(a):
 def cmd_draft(a):
     cfg, st = _open(a)
     gate = comp.Gate(st, cfg)
+    warning = (cfg["draft"].get("warning") or "").strip()
+    if warning and a.action in ("generate", "add"):
+        print(f"WARNING: {warning}", file=sys.stderr)
     if a.action == "generate":
         s = draftmod.generate_all(st, cfg, a.limit)
         _out(a, s, json.dumps(s))
