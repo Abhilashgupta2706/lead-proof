@@ -26,13 +26,17 @@ DEFAULTS = {
                    "default_country": ""},
     "draft": {"warning": "", "tone": "plain and direct", "language": "en", "opt_out_line": "If you would rather not hear from me, reply \"stop\" and I will not contact you again.",
               "template": ""},
-    "ai": {"provider": "anthropic", "model": "", "base_url": "", "max_output_tokens": 400, "timeout_seconds": 60, "gemini_paid_tier_confirmed": False},
+    "ai": {"provider": "anthropic", "model": "", "base_url": "", "max_output_tokens": 400, "timeout_seconds": 60, "gemini_paid_tier_confirmed": False,
+           "price_in_per_mtok_usd": 0, "price_out_per_mtok_usd": 0},
+    "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["hn", "feed", "web"],
+               "allowed_hosts": [], "use_plan": False},
     "google": {"backup": False, "spreadsheet_id": ""},
     "telegram": {"enabled": False, "chat_id": ""},
     "panel": {"host": "127.0.0.1", "port": 4545},
 }
 
 SOURCE_TYPES = ("web", "csv", "hn", "feed")
+ENGINE_MODES = ("rules", "ai_assisted", "ai_full")
 
 
 def _check_sources(sources, prefix):
@@ -125,7 +129,7 @@ def validate(cfg: dict) -> list[str]:
             errs.append(f"segments[{i}] duplicate name {nm!r}")
         seen.add(nm)
         sigs = sg.get("signals") or cfg.get("signals") or []
-        if not sigs:
+        if not sigs and (cfg.get("engine") or {}).get("mode") != "ai_full":
             errs.append(f"segment {nm!r} has no signals and there are no global signals")
         for j, s in enumerate(sg.get("signals") or []):
             if not isinstance(s, dict) or not s.get("name") or not s.get("keywords"):
@@ -141,6 +145,13 @@ def validate(cfg: dict) -> list[str]:
     from . import ai as _ai
     if (cfg.get("ai") or {}).get("provider", "anthropic") not in _ai.PROVIDERS:
         errs.append(f"ai.provider must be one of {_ai.PROVIDERS}")
+    e = cfg.get("engine") or {}
+    if e.get("mode", "rules") not in ENGINE_MODES:
+        errs.append(f"engine.mode must be one of {ENGINE_MODES}")
+    elif e.get("mode") != "rules" and (cfg.get("ai") or {}).get("provider", "anthropic") == "none":
+        errs.append("engine.mode needs AI but ai.provider is 'none'. Use engine.mode: rules, or choose a provider (agent needs no key).")
+    if not isinstance(e.get("min_fit", 40), (int, float)) or not 0 <= e.get("min_fit", 40) <= 100:
+        errs.append("engine.min_fit must be 0 to 100")
     b = cfg.get("budget", {})
     for k in ("max_pages_per_run", "max_new_leads_per_run"):
         if not isinstance(b.get(k), int) or b[k] < 0:
@@ -171,6 +182,29 @@ class Config(dict):
         return self.data_dir / "exports"
 
 
+PLAN_FILE = "ai-plan.yaml"
+
+
+def _apply_plan(cfg) -> None:
+    """Add the segments of an ACCEPTED AI plan (engine.use_plan). A plan can add targets; it can never remove or loosen an exclusion."""
+    if not (cfg.get("engine") or {}).get("use_plan"):
+        return
+    f = cfg.data_dir / PLAN_FILE
+    if not f.is_file():
+        return
+    try:
+        plan = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError:
+        return
+    if not plan.get("accepted"):
+        return
+    have = {s.get("name") for s in cfg.get("segments") or []}
+    for sg in plan.get("segments") or []:
+        sg = {k: v for k, v in sg.items() if k not in ("exclude_keywords",)}  # plans cannot touch exclusions
+        if sg.get("name") and sg["name"] not in have:
+            cfg.setdefault("segments", []).append(sg)
+
+
 def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Config:
     p = Path(path) if path else Path.cwd() / CONFIG_NAME
     if p.is_dir():
@@ -186,6 +220,7 @@ def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Confi
     cfg = Config(_merge(DEFAULTS, raw))
     cfg.root = p.parent.resolve()
     apply_env(cfg.root / ".env")
+    _apply_plan(cfg)
     if strict:
         errs = validate(cfg)
         if errs:

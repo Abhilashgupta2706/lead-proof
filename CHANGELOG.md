@@ -9,6 +9,7 @@ First version.
 - Compliance gate with `strict`, `gdpr`, `can-spam`, `casl`, `dpdp` packs (summaries, not legal advice; `dpdp` unverified).
 - Sources: web (robots.txt, sitemap), feed, Hacker News API, CSV.
 - Export and import to xlsx and CSV with schema versions, per-field newer-wins merge, preview, validation and formula neutralisation. Opt-outs as a permanent union applied last.
+- Engine modes `rules`, `ai_assisted`, `ai_full`: AI judges fit and writes a pain, goal and objection profile; every claim must quote the saved page and code verifies it. `ai plan` proposes targeting from your site; `provider: agent` needs no key (`leadproof-judge` skill); `draft reply`; cost estimate and call cap.
 - Swappable optional AI (`ai.provider`: none, anthropic, gemini, openai, ollama) for `draft generate --ai`, plain HTTPS, key in `.env`; Gemini refused until billing is confirmed (free-tier data use).
 - Local panel with light and dark themes, responsive.
 - Google backup to the user's own Sheet (`drive.file`, own OAuth client).

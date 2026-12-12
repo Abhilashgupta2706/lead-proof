@@ -35,6 +35,15 @@ def score_lead(store, cfg, lead) -> float:
         total += seg["score_bonus"]
         detail.append({"reason": f"segment:{seg['name']}", "points": seg["score_bonus"], "evidence_id": ev[0]["id"]})
     total = min(total, 100.0)
+    r = store.db.execute("SELECT fit FROM ai_results WHERE lead_id=?", (lead["id"],)).fetchone()
+    if r is not None:
+        fit = float(r["fit"])
+        mode = (cfg.get("engine") or {}).get("mode", "rules")
+        if mode == "ai_full":
+            total, detail = fit, [{"reason": "ai_fit", "points": fit, "evidence_id": ev[0]["id"] if ev else ""}]
+        else:   # ai_assisted: half rules, half AI, both listed
+            detail.append({"reason": "ai_fit (counts half)", "points": fit / 2, "evidence_id": ev[0]["id"] if ev else ""})
+            total = min(100.0, total / 2 + fit / 2)
     store.db.execute("UPDATE leads SET score=?, score_detail=? WHERE id=?", (total, json.dumps(detail), lead["id"]))
     store.db.commit()
     return total

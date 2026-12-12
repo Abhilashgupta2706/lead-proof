@@ -4,7 +4,7 @@ LeadProof works with no AI at all. Choose one provider, or none, in `leadproof.c
 
 ```yaml
 ai:
-  provider: anthropic      # none | anthropic | gemini | openai | ollama
+  provider: anthropic      # none | agent | anthropic | gemini | openai | ollama
   model: ""                # blank = default for anthropic and gemini. REQUIRED for openai and ollama.
   base_url: ""             # blank = the vendor's address
   gemini_paid_tier_confirmed: false
@@ -14,18 +14,21 @@ budget:
 
 Keys live in `.env` only: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`. Ollama needs none.
 
+`agent` means no key at all: your own agent session does the work (see [Engine modes](engine-modes.md)). `engine.mode` decides how much AI is used.
+
 ## What needs AI and what does not
 
 | Command | AI? |
 |---|---|
-| `run` (find, extract, verify evidence, score, gate), `leads`, `report`, `status`, `verify`, `doctor` | never |
+| `run` in `engine.mode: rules`, `leads`, `report`, `status`, `verify`, `doctor` | never |
+| `run` in `ai_assisted` or `ai_full`, `ai run`, `ai plan`, `draft reply` | **yes**, capped by `max_ai_calls_per_run` |
 | `export`, `import`, `backup`, `optout`, `erase`, `purge`, `ui`, `telegram` | never |
 | `draft generate` | no. It fills your template. |
 | `draft generate --ai` | **yes**: the model writes one short personalised paragraph per lead (at most 60 words), capped by `budget.max_ai_calls_per_run` |
 | `draft add` | no (you or an agent supply the text) |
 | Agent skills (`/leadproof-*`) | they run inside whichever agent you use (Claude Code, Gemini CLI, Copilot, Codex...). That agent's own model does the work, not this setting. |
 
-**Evidence is never AI.** A quote must be found word for word on the fetched page, and `verify` re-checks it. A model cannot invent or alter evidence. Its paragraph is also checked: it is discarded if it contains a link or an address or is too long, and the finished draft still goes through the gate (quote, source URL, opt-out line, postal address, sender identity). If the model fails, the lead gets the template draft instead.
+**Evidence is never taken on a model's word.** A quote must be found word for word on the fetched page, and `verify` re-checks it. A model cannot invent or alter evidence. Its paragraph is also checked: it is discarded if it contains a link or an address or is too long, and the finished draft still goes through the gate (quote, source URL, opt-out line, postal address, sender identity). If the model fails, the lead gets the template draft instead.
 
 **What the model sees:** the company name, the public quote, your offer line, tone and language. Not the person's name or email address. It is still business data sent to a third party, so choose a provider you are willing to send that to.
 
@@ -47,7 +50,7 @@ Default models were checked in December 2026 (`claude-haiku-5-5`, `gemini-3.6-fl
 
 ## Other modes
 
-- **Apps Script (3A) and the GitHub Actions runner (3B):** they find, verify and gate. They do not call a model, so this setting has no effect there. Drafts there come from your template, or you run `draft generate --ai` yourself on your computer.
+- **Apps Script (3A):** no model calls; AI modes do not run there. **GitHub Actions (3B):** AI modes work if you add your provider key as a repository secret (the example workflow passes `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`); `agent` cannot run unattended.
 - **Telegram** never carries AI text; it carries counts and ids only.
 
 ## Check it

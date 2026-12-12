@@ -1,6 +1,6 @@
 # Skills
 
-Five skills in [Agent Skills](https://agentskills.io) format, in `skills/`. They drive the `leadproof` CLI, so install the package first.
+Six skills in [Agent Skills](https://agentskills.io) format, in `skills/`. They drive the `leadproof` CLI, so install the package first.
 
 | Skill | Use it to |
 |---|---|

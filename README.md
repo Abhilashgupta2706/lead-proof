@@ -4,7 +4,7 @@
 
 LeadProof finds potential customers from public pages and feeds, and keeps a lead only if it can show a real sentence from a real page that explains why that person or company is worth contacting. It then runs every lead through a compliance gate before anything is exported or drafted. It does not send email. It runs on your own computer by default, stores data in one SQLite file, and has no server, no account and no telemetry.
 
-It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (setup, find, score, draft, export) that work in Claude Code and other agents. Licence: MIT. Unofficial, and not affiliated with Anthropic, Google, Telegram or any lead-data vendor.
+It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (setup, find, score, draft, export, judge) that work in Claude Code and other agents. Licence: MIT. Unofficial, and not affiliated with Anthropic, Google, Telegram or any lead-data vendor.
 
 > **Read this first.** LeadProof handles other people's personal data. You are responsible for whether your use is lawful where you and your leads are. The rule packs are an engineering summary and **not legal advice**. See [RESPONSIBLE-USE.md](RESPONSIBLE-USE.md).
 
@@ -18,6 +18,7 @@ It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (
 | Does it send for me? | No. It exports gated leads and writes drafts that quote the evidence and carry your opt-out line and postal address. You send them yourself. |
 | Where does my data live? | On your machine, in `leadproof-data/`. Optional mirror to your own Google Sheet, with your own OAuth client. Nothing is hosted by the project. |
 | Can I aim it at several audiences? | Yes. Describe who you sell to (industries, size, region, buyer role, tone, language) and add `segments`, each with its own sources, signals, offer line and score bonus. A global exclusion list keeps anyone out of every segment. The report shows yield per segment. Nothing about a niche is built into the code; `examples/` holds templates for clinics, agencies, SaaS and a three-segment setup. |
+| Can an AI do the finding, like other tools? | Yes, by choice. `engine.mode: ai_assisted` has a model judge each lead and summarise its pain, goal and objection. `ai_full` also reads your site to propose targeting and reads every page. Every AI claim must quote the page and code verifies the quote, so the model can lose leads but cannot invent them. `rules` stays the free, predictable default. With `ai.provider: agent` your own agent session does the AI, no key. See [Engine modes](docs/engine-modes.md). |
 | What does it cost? | Nothing, unless you opt in to AI. Finding, the gate and export never call a model. `draft generate --ai` can use your own key for Anthropic, Gemini, OpenAI or a local Ollama model ([AI providers](docs/ai-providers.md)), billed per token by that vendor. Fetching is free. |
 
 ## Install
@@ -80,6 +81,7 @@ LeadProof is smaller on purpose. If you want a full find-write-send-reply loop, 
 - [Getting started](docs/getting-started.md)
 - [How it works](docs/how-it-works.md)
 - [Config reference](docs/config-reference.md)
+- [Engine modes: rules, AI-assisted, AI-full](docs/engine-modes.md)
 - [AI providers: Anthropic, Gemini, OpenAI, Ollama, or none](docs/ai-providers.md)
 - [Sources](docs/sources.md)
 - [Compliance and legal notes](docs/compliance.md)

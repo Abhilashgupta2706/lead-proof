@@ -53,6 +53,15 @@ CREATE TABLE IF NOT EXISTS tasks (
   state TEXT DEFAULT 'pending', attempts INTEGER DEFAULT 0, error TEXT DEFAULT '', done_at TEXT DEFAULT '',
   UNIQUE(source, key)
 );
+CREATE TABLE IF NOT EXISTS ai_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL,
+  state TEXT DEFAULT 'pending', note TEXT DEFAULT '', created_at TEXT, done_at TEXT DEFAULT '',
+  UNIQUE(kind, key)
+);
+CREATE TABLE IF NOT EXISTS ai_results (
+  lead_id TEXT PRIMARY KEY, mode TEXT, fit REAL, reason TEXT, profile TEXT DEFAULT '{}',
+  provider TEXT DEFAULT '', model TEXT DEFAULT '', created_at TEXT
+);
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, started_at TEXT, finished_at TEXT,
   ok INTEGER DEFAULT 0, stats TEXT DEFAULT '{}'

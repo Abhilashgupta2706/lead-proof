@@ -41,8 +41,15 @@ budget:
   max_model_spend_usd: 0                # reminder for agent skills (the CLI cannot see prices)
   max_ai_calls_per_run: 50              # hard cap on model calls per `draft generate --ai`
 
+engine:
+  mode: rules                           # rules | ai_assisted | ai_full. AI modes need an ai provider below. See docs/engine-modes.md
+  min_fit: 40                           # AI modes: reject leads whose AI fit is lower
+  # allowed_source_types: [hn, feed, web]   # what an AI plan may add
+  # allowed_hosts: []                       # hosts an AI plan may point web/feed sources at (https only)
+  # use_plan: false                         # use the accepted leadproof-data/ai-plan.yaml
+
 ai:                                     # OPTIONAL. Only `draft generate --ai` uses it. Set provider: none for no AI at all.
-  provider: anthropic                   # none | anthropic | gemini | openai | ollama  (key goes in .env, never here)
+  provider: anthropic                   # none | agent (no key: your own agent session) | anthropic | gemini | openai | ollama  (key goes in .env, never here)
   model: ""                             # blank = a default for anthropic/gemini; REQUIRED for openai and ollama. Models get retired: check the vendor's list.
   base_url: ""                          # blank = the vendor's address; set for Ollama on another machine or an OpenAI-compatible server
   gemini_paid_tier_confirmed: false     # Gemini's free quota may train on your data. Enable billing, then set true. See docs/ai-providers.md

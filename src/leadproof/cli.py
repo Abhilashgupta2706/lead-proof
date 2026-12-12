@@ -13,6 +13,7 @@ from . import __version__
 from . import compliance as comp
 from . import config as cfgmod
 from . import ai as ai_mod
+from . import engine_ai
 from . import draft as draftmod
 from . import evidence as evmod
 from . import exchange, report as repmod
@@ -72,12 +73,13 @@ def cmd_doctor(a):
         needs_addr = comp.effective_rules(cfg["compliance"]["packs"], cfg["compliance"])["require_postal_address"]
     if needs_addr and not off.get("postal_address"):
         problems.append("offer.postal_address is empty but your rule packs require one in drafts")
-    if not cfg["signals"] and not (cfg.get("segments") and all(sg.get("signals") for sg in cfg["segments"])):
+    if (cfg.get("engine") or {}).get("mode") != "ai_full" and not cfg["signals"] and not (cfg.get("segments") and all(sg.get("signals") for sg in cfg["segments"])):
         problems.append("no signals defined: nothing can produce evidence")
     if not cfg["sources"] and not any(sg.get("sources") for sg in cfg.get("segments") or []):
         problems.append("no sources defined (globally or in any segment)")
     from . import ai as aimod
     ai_s = aimod.settings(cfg)
+    notes.append(f"engine.mode: {engine_ai.mode(cfg)}" + ("" if engine_ai.mode(cfg) == "rules" else f" (AI judges fit; quotes still verified by code; provider {ai_s['provider']})"))
     if ai_s["provider"] == "none":
         notes.append("AI is off (ai.provider: none). Find, gate, export and drafts from the template work without it.")
     else:
@@ -109,6 +111,11 @@ def cmd_doctor(a):
 def cmd_run(a):
     cfg, st = _open(a)
     try:
+        if engine_ai.uses_ai(cfg) and not a.dry_run:
+            e = engine_ai.estimate(cfg, 0)
+            print(f"AI run ({e['mode']}, {e['provider']}): up to {e['model_calls_max']} model calls, about {e['tokens_in_max']:,} tokens in and "
+                  f"{e['tokens_out_max']:,} out at most" + (f", at most about ${e['usd_max']}" if e["usd_max"] is not None else "")
+                  + ". Cap: budget.max_ai_calls_per_run.", file=sys.stderr)
         stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch)
         _out(a, stats, None if a.json else json.dumps(stats, indent=2))
         if cfg["telegram"]["enabled"] and not a.dry_run and not a.no_notify:
@@ -157,11 +164,13 @@ def cmd_leads(a):
     cfg, st = _open(a)
     rows = []
     gates = {r["lead_id"]: r for r in st.db.execute("SELECT * FROM gate_results")}
+    ais = {r["lead_id"]: r for r in st.db.execute("SELECT * FROM ai_results")}
     for l in st.all_leads(a.status):
         g = gates.get(l["id"])
         rows.append({"id": l["id"], "segment": l["segment"], "company": l["company"], "domain": l["domain"], "email": l["email"], "name": l["name"], "status": l["status"],
                      "score": l["score"], "gate_passed": bool(g["passed"]) if g else None,
                      "gate_reasons": json.loads(g["reasons"]) if g else [],
+                     "ai": ({"fit": ais[l["id"]]["fit"], "reason": ais[l["id"]]["reason"], "profile": json.loads(ais[l["id"]]["profile"])} if l["id"] in ais else None),
                      "evidence": [{"signal": e["signal"], "quote": e["quote"], "source_url": e["source_url"], "verified": bool(e["verified"])} for e in st.evidence_for(l["id"])]})
         if a.limit and len(rows) >= a.limit:
             break
@@ -189,10 +198,104 @@ def cmd_draft(a):
         r = draftmod.save_draft(st, gate, lead, a.subject, body)
         _out(a, r, None)
         return 0 if r["passed"] else 2
+    elif a.action == "reply":
+        lead = st.get_lead(a.lead)
+        if lead is None:
+            print("no such lead", file=sys.stderr); return 1
+        try:
+            ai_mod.preflight(cfg)
+            msg = Path(a.body_file).read_text(encoding="utf-8")
+            seg = cfgmod.segment_settings(cfg, lead["segment"])
+            para = ai_mod.clean(engine_ai.reply_paragraph(cfg, lead, msg, seg["tone"], cfg["draft"].get("language", "en")))
+        except ai_mod.AIError as e:
+            print(f"AI not available: {e}", file=sys.stderr); return 1
+        if para.strip().upper() == "STOP":
+            print("The message asks to stop. Run `optout add` instead of replying.", file=sys.stderr); return 3
+        evs = [e for e in st.evidence_for(lead["id"]) if e["verified"]]
+        if not evs:
+            print("no verified evidence for this lead", file=sys.stderr); return 1
+        subj, body = draftmod.render(cfg, lead, evs[0], offer_override=para)
+        r = draftmod.save_draft(st, gate, lead, a.subject or subj, body)
+        _out(a, r, None)
+        return 0 if r["passed"] else 2
     elif a.action == "list":
         rows = [{"id": d["id"], "lead_id": d["lead_id"], "subject": d["subject"], "status": d["status"], "gate": json.loads(d["gate"])}
                 for d in st.db.execute("SELECT * FROM drafts ORDER BY created_at")]
         _out(a, rows, None)
+    return 0
+
+
+def _ai_jobs_out(st, cfg, a):
+    rows = []
+    for j in engine_ai.pending(st, a.limit):
+        system, user = engine_ai.build_job_prompt(st, cfg, j)
+        rows.append({"id": j["id"], "kind": j["kind"], "system": system, "user": user})
+    _out(a, rows, None if a.json else "\n".join(f"job {r['id']} ({r['kind']})" for r in rows) or "no pending AI jobs")
+
+
+def cmd_ai(a):
+    cfg, st = _open(a)
+    try:
+        if a.action == "status":
+            n = {r[0]: r[1] for r in st.db.execute("SELECT state, COUNT(*) FROM ai_jobs GROUP BY state")}
+            out = {"engine_mode": engine_ai.mode(cfg), "provider": ai_mod.settings(cfg)["provider"], "jobs": n,
+                   "estimate": engine_ai.estimate(cfg, 0), "problems": ai_mod.check(cfg)}
+            _out(a, out, json.dumps(out, indent=2))
+        elif a.action == "jobs":
+            _ai_jobs_out(st, cfg, a)
+        elif a.action == "submit":
+            job = st.db.execute("SELECT * FROM ai_jobs WHERE id=? AND state='pending'", (a.job,)).fetchone()
+            if job is None:
+                print("no such pending job", file=sys.stderr); return 1
+            try:
+                res = engine_ai.parse_json(Path(a.file).read_text(encoding="utf-8"))
+            except ai_mod.AIError as e:
+                print(f"not accepted: {e}", file=sys.stderr); return 2
+            state = engine_ai.apply_result(st, cfg, job, res)
+            print(f"job {a.job}: {state}")
+            if state == "done":
+                from .score import score_all
+                score_all(st, cfg)
+                from .compliance import Gate
+                Gate(st, cfg).run_all()
+        elif a.action == "run":
+            if ai_mod.settings(cfg)["provider"] == "agent":
+                print("ai.provider is 'agent': the CLI makes no model calls. Use /leadproof-judge or `ai jobs` + `ai submit`.", file=sys.stderr); return 1
+            try:
+                ai_mod.preflight(cfg)
+                stats = engine_ai.process_jobs(st, cfg)
+            except ai_mod.AIConfigError as e:
+                print(f"AI not available: {e}", file=sys.stderr); return 1
+            from .score import score_all
+            score_all(st, cfg)
+            from .compliance import Gate
+            Gate(st, cfg).run_all()
+            _out(a, stats, json.dumps(stats))
+        elif a.action == "plan":
+            f = cfg.data_dir / cfgmod.PLAN_FILE
+            if a.accept:
+                if not f.is_file():
+                    print("no plan to accept; run `ai plan --site URL` first", file=sys.stderr); return 1
+                engine_ai.accept_plan(cfg)
+                print(f"plan accepted. Set engine.use_plan: true in the config to use it. File: {f}")
+                return 0
+            if not a.site:
+                print("--site URL is required (your own website)", file=sys.stderr); return 1
+            from .fetch import Fetcher
+            pg = Fetcher(delay=float(cfg["budget"]["request_delay_seconds"])).get(a.site)   # robots.txt respected
+            payload = {"site_url": a.site, "text": pg.text[:8000]}
+            if ai_mod.settings(cfg)["provider"] == "agent":
+                engine_ai.enqueue(st, "plan", a.site, payload)
+                print("plan job queued for your agent: `leadproof ai jobs`, then `leadproof ai submit`.")
+                return 0
+            ai_mod.preflight(cfg)
+            res = engine_ai.parse_json(ai_mod.complete(cfg, engine_ai.PLAN_SYSTEM, engine_ai.plan_user(cfg, a.site, pg.text)))
+            f = engine_ai.write_plan(cfg, a.site, res)
+            print(f"Proposed plan written to {f}. Read it. Then `leadproof ai plan --accept`.")
+    except ai_mod.AIError as e:
+        print(f"AI error: {e}", file=sys.stderr); return 1
+    finally:
+        st.close()
     return 0
 
 
@@ -398,9 +501,12 @@ def build_parser():
     add("gate", cmd_gate, help="re-run the compliance gate")
     s = add("leads", cmd_leads, help="list leads with evidence and gate results"); s.add_argument("--status"); s.add_argument("--limit", type=int)
     s = add("draft", cmd_draft, help="generate, add or list drafts (never sends)")
-    s.add_argument("action", choices=["generate", "add", "list"]); s.add_argument("--lead"); s.add_argument("--subject", default="")
+    s.add_argument("action", choices=["generate", "add", "reply", "list"]); s.add_argument("--lead"); s.add_argument("--subject", default="")
     s.add_argument("--body-file"); s.add_argument("--limit", type=int, default=50)
     s.add_argument("--ai", action="store_true", help="let the configured AI provider write the personalised paragraph (the gate still applies)")
+    s = add("ai", cmd_ai, help="AI jobs and plan: status | jobs | submit | run | plan")
+    s.add_argument("action", choices=["status", "jobs", "submit", "run", "plan"]); s.add_argument("--job", type=int); s.add_argument("--file")
+    s.add_argument("--limit", type=int, default=50); s.add_argument("--site"); s.add_argument("--accept", action="store_true")
     s = add("export", cmd_export, help="export leads, evidence and the opt-out ledger"); s.add_argument("--format", choices=["xlsx", "csv"], default="xlsx"); s.add_argument("--out")
     s = add("import", cmd_import, help="preview, then merge an export (newer wins per field)")
     s.add_argument("file"); s.add_argument("--apply", action="store_true"); s.add_argument("--errors-out")

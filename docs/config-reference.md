@@ -100,3 +100,16 @@ List of entries with a `type`:
 | `TELEGRAM_BOT_TOKEN` | Telegram bot. |
 | `LEADPROOF_PANEL_PIN` | Required for `leadproof ui --lan`, at least 6 characters. |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Read only by `draft generate --ai`, for the provider you chose in `ai.provider`. Ollama needs none. |
+
+## engine
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mode` | `rules` | `rules`, `ai_assisted` or `ai_full`. See [engine modes](engine-modes.md). The AI modes need `ai.provider` other than `none`. |
+| `min_fit` | 40 | AI modes: leads with an AI fit below this are rejected. |
+| `snapshot_chars` | 6000 | Characters of a page a model sees. More costs more. |
+| `allowed_source_types` | `[hn, feed, web]` | The only source types an AI plan may use. |
+| `allowed_hosts` | `[]` | Hosts an AI plan may point web or feed sources at (https only). Empty means Hacker News queries only. |
+| `use_plan` | false | Use the accepted `leadproof-data/ai-plan.yaml`. |
+
+`ai` also takes `price_in_per_mtok_usd` and `price_out_per_mtok_usd` (your provider's list prices, for the dollar estimate in `run --dry-run`) and `provider: agent` (no key; your agent does the AI).

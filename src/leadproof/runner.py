@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 
+from . import engine_ai
 from . import evidence as ev
+from . import ai
 from .compliance import Gate
 from .config import segment_settings
 from .extract import exclude_hit, find_signals, keyword_hit
@@ -33,6 +35,29 @@ def _task_key(t: dict) -> str:
     return f"{t.get('segment', '')}|{_target(t)}"
 
 
+def upsert_lead(store, cfg, c: dict, stats: dict):
+    """Find or create the lead for a candidate (dict). Returns its id, or None when the new-lead cap is hit."""
+    email, domain = c.get("email", ""), c.get("domain", "")
+    origin = c.get("email_origin", "none")
+    lead = store.find_match(email=email, domain=domain)
+    if lead is None and email:
+        up = store.find_match(domain=domain)  # upgrade a domain-only lead that had no address yet
+        if up is not None:
+            store.update_fields(up["id"], {"email": email}, email_origin=origin)
+            lead = store.get_lead(up["id"])
+    if lead is None:
+        if stats["new_leads"] >= cfg["budget"]["max_new_leads_per_run"]:
+            stats["capped"] += 1
+            return None
+        lid = store.add_lead(
+            {"email": email, "domain": domain, "company": c.get("company", ""), "name": c.get("name", ""), "url": c.get("url", ""),
+             "country": c.get("country") or cfg["compliance"].get("default_country", ""), "phone": c.get("phone", "")},
+            source=c.get("source", ""), segment=c.get("segment", ""), email_origin=origin if email else "none")
+        stats["new_leads"] += 1
+        return lid
+    return lead["id"]
+
+
 def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
     text = cand.text or ""
     domain = cand.domain or domain_of(cand.url or cand.email)
@@ -43,34 +68,38 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         stats["excluded"] += 1
         store.log("", "excluded", f"matched exclude keyword {ex!r} at {cand.url}")
         return
-    if seg["keywords"] and not keyword_hit(hay, seg["keywords"]):
+    if seg["keywords"] and engine_ai.mode(cfg) != "ai_full" and not keyword_hit(hay, seg["keywords"]):
         stats["off_icp"] += 1
+        return
+    email = normalize_email(cand.email)
+    if engine_ai.mode(cfg) == "ai_full":
+        # AI reads the page. Exclusions ran above, the ledger runs now, both BEFORE any text goes to a model.
+        if store.is_opted_out(email, domain) or not text:
+            stats["opted_out_skipped" if text else "dropped_no_evidence"] += 1
+            return
+        if stats["ai_queued"] >= cfg["budget"]["max_new_leads_per_run"]:
+            stats["capped"] += 1
+            return
+        h = ev.save_snapshot(cfg.snapshot_dir, text)
+        payload = {"cand": {"source": cand.source, "url": cand.url, "title": cand.title, "company": cand.company, "name": cand.name,
+                            "email": email, "email_origin": cand.email_origin if email else "none", "country": cand.country,
+                            "phone": cand.phone, "domain": domain, "terms_status": cand.terms_status, "segment": cand.segment},
+                   "snapshot": h}
+        if engine_ai.enqueue(store, "read", f"{cand.segment}|{cand.url}|{h}", payload):
+            stats["ai_queued"] += 1
         return
     found = find_signals(text, seg["signals"]) if text else []
     if not found:
         stats["dropped_no_evidence"] += 1
         return
-    email = normalize_email(cand.email)
     if store.is_opted_out(email, domain):
         stats["opted_out_skipped"] += 1
         return
-    lead = store.find_match(email=email, domain=domain)
-    if lead is None and email:
-        up = store.find_match(domain=domain)  # upgrade a domain-only lead that had no address yet
-        if up is not None:
-            store.update_fields(up["id"], {"email": email}, email_origin=cand.email_origin)
-            lead = store.get_lead(up["id"])
-    if lead is None:
-        if stats["new_leads"] >= cfg["budget"]["max_new_leads_per_run"]:
-            stats["capped"] += 1
-            return
-        lid = store.add_lead(
-            {"email": email, "domain": domain, "company": cand.company, "name": cand.name, "url": cand.url,
-             "country": cand.country or cfg["compliance"].get("default_country", ""), "phone": cand.phone},
-            source=cand.source, segment=cand.segment, email_origin=cand.email_origin if email else "none")
-        stats["new_leads"] += 1
-    else:
-        lid = lead["id"]
+    lid = upsert_lead(store, cfg, {"email": email, "domain": domain, "company": cand.company, "name": cand.name, "url": cand.url,
+                                   "country": cand.country, "phone": cand.phone, "source": cand.source, "segment": cand.segment,
+                                   "email_origin": cand.email_origin}, stats)
+    if lid is None:
+        return
     h = ev.save_snapshot(cfg.snapshot_dir, text)
     added = 0
     for sig, _w, quote in found:
@@ -84,16 +113,19 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         store.set_status(lid, "evidenced")
 
 
-def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False) -> dict:
+def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None) -> dict:
     planned = plan_tasks(cfg)
     if dry_run:
         return {"dry_run": True, "planned_fetches": len(planned),
                 "tasks": [{"source": s, "segment": t.get("segment", ""), "target": _target(t)} for s, t in planned][:200],
-                "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0}
+                "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0,
+                "ai_estimate": engine_ai.estimate(cfg, len(planned))}
+    if engine_ai.uses_ai(cfg) and ai.settings(cfg)["provider"] != "agent":
+        ai.preflight(cfg)                    # fail before fetching anything if the key or setting is wrong
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
     run_id = store.start_run("find")
     stats = {k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
-                            "excluded", "off_icp", "opted_out_skipped", "capped")}
+                            "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued")}
     ok = True
     try:
         for s, t in planned:
@@ -131,6 +163,10 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                     cand.segment = task.get("segment", "")
                     ingest(store, cfg, cand, stats)
                 store.finish_task(row["id"], "done")
+        if engine_ai.uses_ai(cfg):
+            if engine_ai.mode(cfg) == "ai_assisted":
+                stats["ai_queued"] += engine_ai.enqueue_judges(store, cfg)
+            stats["ai"] = engine_ai.process_jobs(store, cfg, ai_transport)
         ev.reverify(store, cfg.snapshot_dir)
         score_all(store, cfg)
         stats["gate"] = Gate(store, cfg).run_all()

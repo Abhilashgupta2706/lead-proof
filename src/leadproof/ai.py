@@ -14,8 +14,8 @@ import urllib.request
 
 from .config import load_env
 
-PROVIDERS = ("none", "anthropic", "gemini", "openai", "ollama")
-KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY", "ollama": ""}
+PROVIDERS = ("none", "agent", "anthropic", "gemini", "openai", "ollama")
+KEY_ENV = {"agent": "", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY", "ollama": ""}
 # Defaults checked December 2026. Models are retired often: set ai.model yourself and re-check the vendor's list.
 DEFAULT_MODEL = {"anthropic": "claude-haiku-5-5", "gemini": "gemini-3.6-flash", "openai": "", "ollama": ""}
 BASE_URL = {"anthropic": "https://api.anthropic.com", "gemini": "https://generativelanguage.googleapis.com",
@@ -50,7 +50,7 @@ def check(cfg) -> list[str]:
     out = []
     if s["provider"] not in PROVIDERS:
         return [f"ai.provider must be one of {PROVIDERS}, got {s['provider']!r}"]
-    if s["provider"] == "none":
+    if s["provider"] in ("none", "agent"):
         return out
     if not s["model"]:
         out.append(f"ai.model is required for provider {s['provider']}")
@@ -71,6 +71,8 @@ def preflight(cfg) -> None:
     s = settings(cfg)
     if s["provider"] == "none":
         raise AIConfigError("ai.provider is 'none': AI features are off. Set ai.provider and the matching key in .env.")
+    if s["provider"] == "agent":
+        raise AIConfigError("ai.provider is 'agent': the CLI makes no model calls. Use the /leadproof-judge skill, or choose an API provider.")
     prob = check(cfg)
     if prob:
         raise AIConfigError(prob[0])
@@ -107,6 +109,8 @@ def complete(cfg, system: str, user: str, transport=None) -> str:
     p = s["provider"]
     if p == "none":
         raise AIConfigError("ai.provider is 'none': AI features are off. Set ai.provider and the matching key in .env.")
+    if p == "agent":
+        raise AIConfigError("ai.provider is 'agent': the CLI makes no model calls. Your agent does the AI work (see `leadproof ai jobs`).")
     key = api_key(cfg, p)
     if p != "ollama" and not key:
         raise AIConfigError(f"{KEY_ENV[p]} is missing. Put it in .env (never in the config or in chat).")
