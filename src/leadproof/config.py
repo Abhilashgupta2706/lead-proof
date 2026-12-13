@@ -237,9 +237,11 @@ def _apply_builtin_cues(cfg) -> None:
     """Turn `signals_builtin: [names]` (global or per segment) into ordinary signals. Unknown names are reported by validate()."""
     from .site_cues import expand
     cfg["signals"] = list(cfg.get("signals") or []) + expand(cfg.get("signals"), cfg.get("signals_builtin"))
-    for sg in cfg.get("segments") or []:
-        if sg.get("signals_builtin"):
-            sg["signals"] = list(sg.get("signals") or cfg.get("signals") or []) + expand(sg.get("signals") or cfg.get("signals"), sg["signals_builtin"])
+    for sg in cfg.get("segments") or []:                 # global cues apply to every segment, next to its own signals
+        names = list(dict.fromkeys(list(cfg.get("signals_builtin") or []) + list(sg.get("signals_builtin") or [])))
+        if names:
+            base = list(sg.get("signals") or cfg.get("signals") or [])
+            sg["signals"] = base + expand(base, names)
 
 
 def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Config:

@@ -96,3 +96,11 @@ def test_invalid_address_is_removed_from_the_lead_and_logged(cfg, store, fetcher
     lead = {l["domain"]: l for l in store.all_leads()}["clinic-one.example"]
     assert lead["email"] == "" and stats["emails_invalid"] == 1
     assert store.db.execute("SELECT COUNT(*) FROM provenance WHERE action='email_check'").fetchone()[0] >= 1
+
+
+def test_global_cues_reach_segments_that_have_their_own_signals(cfg):
+    cfg["signals_builtin"] = ["outdated-site"]
+    cfg["segments"] = [{"name": "a", "signals": [{"name": "mine", "keywords": ["x y z"], "weight": 5}]}]
+    cfg["signals"] = []
+    cfgmod._apply_builtin_cues(cfg)
+    assert [s["name"] for s in cfg["segments"][0]["signals"]] == ["mine", "outdated-site"]
