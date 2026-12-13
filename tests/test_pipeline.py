@@ -13,7 +13,7 @@ def run(cfg, store, fetcher):
 def test_dry_run_fetches_nothing(cfg, store, net):
     from leadproof.fetch import Fetcher
     s = run_find(cfg, store, Fetcher(delay=0, transport=net), dry_run=True)
-    assert s["planned_fetches"] == 3 and s["model_calls"] == 0 and net.calls == []
+    assert s["planned_fetches"] == 4 and s["model_calls"] == 0 and net.calls == []
 
 
 def test_end_to_end_only_evidenced_leads_survive(cfg, store, fetcher):
@@ -88,7 +88,7 @@ def test_page_cap_and_resume(cfg, store, fetcher, net):
     assert s1["pages"] == 1
     cfg["budget"]["max_pages_per_run"] = 10
     s2 = run(cfg, store, fetcher)
-    assert s2["pages"] == 2           # the remaining two tasks, nothing refetched
+    assert s2["pages"] == 3           # the remaining three tasks, nothing refetched
     assert store.get_meta("last_success")
 
 
@@ -148,11 +148,11 @@ def test_retention_purge(cfg, store, fetcher):
 
 def test_finished_pages_are_refetched_when_stale_or_forced(cfg, store, fetcher, net):
     s1 = run(cfg, store, fetcher)
-    assert s1["pages"] == 3
+    assert s1["pages"] == 4
     assert run(cfg, store, fetcher)["pages"] == 0                 # nothing stale yet
-    assert run_find(cfg, store, fetcher, refetch=True)["pages"] == 3
+    assert run_find(cfg, store, fetcher, refetch=True)["pages"] == 4
     store.db.execute("UPDATE tasks SET done_at='2020-01-01T00:00:00.000000Z'"); store.db.commit()
     s3 = run(cfg, store, fetcher)
-    assert s3["requeued"] == 3 and s3["pages"] == 3
+    assert s3["requeued"] == 4 and s3["pages"] == 4
     assert len(store.all_leads()) == 2                             # same leads, evidence not duplicated
     assert store.db.execute("SELECT COUNT(*) FROM evidence").fetchone()[0] == 2

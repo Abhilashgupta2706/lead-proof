@@ -28,7 +28,7 @@ DEFAULTS = {
               "template": ""},
     "ai": {"provider": "anthropic", "model": "", "base_url": "", "max_output_tokens": 400, "timeout_seconds": 60, "gemini_paid_tier_confirmed": False,
            "price_in_per_mtok_usd": 0, "price_out_per_mtok_usd": 0},
-    "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["hn", "feed", "web"],
+    "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["search", "web"],
                "allowed_hosts": [], "use_plan": False},
     "sending": {"enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
              "warmup_start": 5, "warmup_step": 2, "max_failures": 3,
@@ -38,7 +38,8 @@ DEFAULTS = {
     "panel": {"host": "127.0.0.1", "port": 4545},
 }
 
-SOURCE_TYPES = ("web", "csv", "hn", "feed")
+SOURCE_TYPES = ("search", "web", "csv")
+SEARCH_PROVIDERS = ("brave", "serpapi")
 ENGINE_MODES = ("rules", "ai_assisted", "ai_full")
 
 
@@ -52,10 +53,10 @@ def _check_sources(sources, prefix):
             errs.append(f"{prefix}[{i}] (web) needs urls or sitemap")
         elif t == "csv" and not s.get("path"):
             errs.append(f"{prefix}[{i}] (csv) needs path")
-        elif t == "hn" and not s.get("queries"):
-            errs.append(f"{prefix}[{i}] (hn) needs queries")
-        elif t == "feed" and not s.get("urls"):
-            errs.append(f"{prefix}[{i}] (feed) needs urls")
+        elif t == "search" and not (isinstance(s.get("queries"), list) and s["queries"]):
+            errs.append(f"{prefix}[{i}] (search) needs a non-empty queries list")
+        elif t == "search" and (s.get("provider") or "brave") not in SEARCH_PROVIDERS:
+            errs.append(f"{prefix}[{i}] (search) provider must be one of {SEARCH_PROVIDERS}")
     return errs
 
 
@@ -122,6 +123,10 @@ def validate(cfg: dict) -> list[str]:
         if not isinstance(s, dict) or not s.get("name") or not s.get("keywords"):
             errs.append(f"signals[{i}] needs a name and a non-empty keywords list")
     errs += _check_sources(cfg.get("sources") or [], "sources")
+    has_search = any((x or {}).get("type") == "search" for x in cfg.get("sources") or []) or any(
+        (x or {}).get("type") == "search" for sg in cfg.get("segments") or [] for x in sg.get("sources") or [])
+    if not has_search:
+        errs.append("a `search` source is required (open-web discovery needs a search API key). web and csv are optional extras. See docs/sources.md")
     seen = set()
     for i, sg in enumerate(cfg.get("segments") or []):
         nm = (sg or {}).get("name")

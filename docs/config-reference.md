@@ -38,7 +38,7 @@ segments:
     signals:                       # falls back to the global signals if omitted
       - {name: needs-cto, keywords: ["need a fractional cto"], weight: 40}
     sources:                       # same format as global sources, fetched for this segment only
-      - {type: hn, queries: ["need a fractional cto"]}
+      - {type: search, queries: ["seed startup need a fractional cto"]}
     offer_line: "I act as a fractional CTO for early teams."   # replaces offer.description in drafts
     score_bonus: 20                # added to the score of leads with verified evidence (use it for priority)
     buyer_roles: [founder, ceo]    # who to address; used by agents when drafting
@@ -53,9 +53,8 @@ List of entries with a `type`:
 
 | type | keys | Notes |
 |---|---|---|
+| `search` | `queries: [..]`, `max_results` (default 10, max 20), `provider: brave` or `serpapi`, `country` | **Required: at least one.** Open-web discovery through a paid search API. The key goes in `.env` (`BRAVE_SEARCH_API_KEY` or `SERPAPI_API_KEY`), never in the config. Each result is fetched as a page; the search snippet is never evidence. See [sources](sources.md). |
 | `web` | `urls: [..]` or `sitemap: example.com`, `max_pages` | robots.txt respected. Sitemap entries are limited to the same host. |
-| `feed` | `urls: [..]` | RSS or Atom. |
-| `hn` | `queries: [..]`, `max_results` | Hacker News through the official Algolia API. Comments only. |
 | `csv` | `path` | Columns: `company`, `url` or `website`, `email`, `name`, `country`, `phone`, `domain`. Rows without a `url` have no evidence and are dropped. |
 
 ## `budget`
@@ -108,8 +107,8 @@ List of entries with a `type`:
 | `mode` | `rules` | `rules`, `ai_assisted` or `ai_full`. See [engine modes](engine-modes.md). The AI modes need `ai.provider` other than `none`. |
 | `min_fit` | 40 | AI modes: leads with an AI fit below this are rejected. |
 | `snapshot_chars` | 6000 | Characters of a page a model sees. More costs more. |
-| `allowed_source_types` | `[hn, feed, web]` | The only source types an AI plan may use. |
-| `allowed_hosts` | `[]` | Hosts an AI plan may point web or feed sources at (https only). Empty means Hacker News queries only. |
+| `allowed_source_types` | `[search, web]` | The only source types an AI plan may use. |
+| `allowed_hosts` | `[]` | Hosts an AI plan may point web or feed sources at (https only). Empty means search queries only. |
 | `use_plan` | false | Use the accepted `leadproof-data/ai-plan.yaml`. |
 
 `ai` also takes `price_in_per_mtok_usd` and `price_out_per_mtok_usd` (your provider's list prices, for the dollar estimate in `run --dry-run`) and `provider: agent` (no key; your agent does the AI).

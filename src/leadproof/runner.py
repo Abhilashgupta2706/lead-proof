@@ -15,6 +15,10 @@ from .sources import REGISTRY, Candidate
 from .util import domain_of, normalize_email
 
 
+class SearchKeyError(RuntimeError):
+    pass
+
+
 def plan_tasks(cfg) -> list:
     """Global sources have no segment. Each segment's own sources are tagged with its name."""
     tasks = []
@@ -122,6 +126,10 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                 "ai_estimate": engine_ai.estimate(cfg, len(planned))}
     if engine_ai.uses_ai(cfg) and ai.settings(cfg)["provider"] != "agent":
         ai.preflight(cfg)                    # fail before fetching anything if the key or setting is wrong
+    from .search_providers import missing_keys
+    miss = missing_keys(cfg)
+    if miss:                                 # the search key is compulsory: fail before fetching anything
+        raise SearchKeyError(f"search API key missing: set {', '.join(miss)} in .env (or the environment). See docs/sources.md")
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
     run_id = store.start_run("find")
     stats = {k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",

@@ -12,5 +12,6 @@ signals:
   - {name: integration-request, keywords: ["customers keep asking for an integration", "we need a zapier integration"], weight: 40}
   - {name: hiring-integrations, keywords: ["hiring an integrations engineer"], weight: 30}
 sources:
+  - {type: search, queries: ["saas company customers keep asking for an integration", "saas hiring integrations engineer"], max_results: 10}
   - {type: web, sitemap: saas-one.example, max_pages: 10}
 compliance: {packs: [strict, can-spam], retention_days: 90, personal_email: review}

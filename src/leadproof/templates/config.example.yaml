@@ -25,14 +25,15 @@ signals:                                # what counts as a reason to get in touc
     weight: 40
 
 sources:
-  - type: web
-    urls: ["https://example.com/about"]
+  - type: search                        # REQUIRED. Needs BRAVE_SEARCH_API_KEY (or SERPAPI_API_KEY) in .env. See docs/sources.md
+    provider: brave                     # brave | serpapi
+    queries: ["dental clinic website slow booking", "clinic looking for a web developer"]
+    max_results: 10
+  # Optional extras next to search:
+  # - type: web
+  #   urls: ["https://example.com/about"]
   # - type: csv
   #   path: leads-in.csv
-  # - type: hn
-  #   queries: ["looking for a freelance developer"]
-  # - type: feed
-  #   urls: ["https://example.com/jobs.rss"]
 
 budget:
   max_pages_per_run: 50
@@ -44,7 +45,7 @@ budget:
 engine:
   mode: rules                           # rules | ai_assisted | ai_full. AI modes need an ai provider below. See docs/engine-modes.md
   min_fit: 40                           # AI modes: reject leads whose AI fit is lower
-  # allowed_source_types: [hn, feed, web]   # what an AI plan may add
+  # allowed_source_types: [search, web]   # what an AI plan may add
   # allowed_hosts: []                       # hosts an AI plan may point web/feed sources at (https only)
   # use_plan: false                         # use the accepted leadproof-data/ai-plan.yaml
 

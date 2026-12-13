@@ -194,16 +194,16 @@ def test_missing_key_fails_before_any_fetch(setup, monkeypatch, net):
 
 def test_plan_keeps_only_allowed_sources_and_never_touches_exclusions(setup, tmp_path):
     cfg, store, fetcher = setup
-    cfg["engine"].update(allowed_source_types=["hn", "web"], allowed_hosts=["jobs.example"])
+    cfg["engine"].update(allowed_source_types=["search", "web"], allowed_hosts=["jobs.example"])
     raw = {"icp": {"keywords": ["clinic"]}, "segments": [{
         "name": "Clinics!", "keywords": ["clinic"], "offer_line": "I fix clinic sites.", "exclude_keywords": [],
         "signals": [{"name": "slow", "keywords": ["slow website"], "weight": 500}],
-        "sources": [{"type": "hn", "queries": ["need web developer clinic"]}, {"type": "feed", "urls": ["https://x.example/f"]},
+        "sources": [{"type": "search", "queries": ["need web developer clinic"]}, {"type": "feed", "urls": ["https://x.example/f"]},
                     {"type": "web", "urls": ["https://jobs.example/a", "https://evil.example/b", "http://jobs.example/c"]}]}]}
     plan, dropped = engine_ai.sanitize_plan(cfg, raw)
     seg = plan["segments"][0]
     assert seg["name"] == "ai-clinics" and "exclude_keywords" not in seg and seg["signals"][0]["weight"] == 50
-    assert [s["type"] for s in seg["sources"]] == ["hn", "web"] and seg["sources"][1]["urls"] == ["https://jobs.example/a"]
+    assert [s["type"] for s in seg["sources"]] == ["search", "web"] and seg["sources"][1]["urls"] == ["https://jobs.example/a"]
     assert len(dropped) == 3
     engine_ai.write_plan(cfg, "https://me.example", raw)
     cfg["engine"]["use_plan"] = True

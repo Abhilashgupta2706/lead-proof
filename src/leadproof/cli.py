@@ -78,6 +78,9 @@ def cmd_doctor(a):
         problems.append("no signals defined: nothing can produce evidence")
     if not cfg["sources"] and not any(sg.get("sources") for sg in cfg.get("segments") or []):
         problems.append("no sources defined (globally or in any segment)")
+    from .search_providers import missing_keys
+    if not errs:
+        problems += [f"{k} is not set in .env or the environment (a search key is compulsory)" for k in missing_keys(cfg)]
     from . import ai as aimod
     ai_s = aimod.settings(cfg)
     notes.append(f"engine.mode: {engine_ai.mode(cfg)}" + ("" if engine_ai.mode(cfg) == "rules" else f" (AI judges fit; quotes still verified by code; provider {ai_s['provider']})"))

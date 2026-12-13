@@ -23,7 +23,7 @@ Figures are from Google's documentation for consumer accounts and can change.
 4. Create script files `Lib` and `Code` and paste `Lib.gs` and `Code.gs`. Create an HTML file named `Panel` and paste `Panel.html`. (To regenerate it from the panel source: `python modes/google-apps-script/build.py`.)
 5. Save, go back to the Sheet and reload. A **LeadProof** menu appears.
 6. **LeadProof > 1. Set up tabs.** Authorise when asked. It creates `config`, `signals`, `sources`, `leads`, `evidence`, `optouts`, `tasks` and `meta`.
-7. Fill `config` (your sender name, company, postal address, packs), `signals` (name, comma-separated keywords, weight) and `sources` (`web` and `feed` URLs, or `hn` queries). The keys match the [config reference](../config-reference.md).
+7. Fill `config` (your sender name, company, postal address, packs), `signals` (name, comma-separated keywords, weight) and `sources` (`web` and `feed` URLs, or `hn` queries; the Apps Script runner does not have the `search` source yet). The keys match the [config reference](../config-reference.md).
 8. **LeadProof > 2. Run now.** Check `leads` and `evidence`.
 9. **LeadProof > 3. Run every hour.**
 10. **Deploy > New deployment > Web app.** Execute as **Me**, who has access **Only myself**. Open the URL on your phone, signed in to the same Google account.
