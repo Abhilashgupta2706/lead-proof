@@ -11,12 +11,9 @@ from .config import segment_settings
 from .extract import exclude_hit, find_signals, keyword_hit
 from .fetch import Blocked, Fetcher
 from .score import score_all
+from . import search_providers as sp
 from .sources import REGISTRY, Candidate
 from .util import domain_of, normalize_email
-
-
-class SearchKeyError(RuntimeError):
-    pass
 
 
 def plan_tasks(cfg) -> list:
@@ -26,12 +23,16 @@ def plan_tasks(cfg) -> list:
     for seg, specs in groups:
         for spec in specs:
             src = REGISTRY[spec["type"]]
+            if spec["type"] == "search" and not sp.api_key(cfg, spec.get("provider") or sp.DEFAULT_PROVIDER):
+                continue                      # the search key is optional: without it this source is skipped, OSM and others still run
             for t in src.plan(spec):
                 tasks.append((spec["type"], {**t, "segment": seg}))
     return tasks
 
 
 def _target(t: dict) -> str:
+    if t.get("type") in ("osm_geo", "osm_query"):
+        return f"{t['type']}:{t.get('place', '')}#{t.get('tag', '')}"
     return t.get("url") or t.get("query") or f"{t.get('file', '')}#{t.get('n', '')}"
 
 
@@ -119,22 +120,21 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
 
 def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None) -> dict:
     planned = plan_tasks(cfg)
+    skipped = sp.missing_keys(cfg)           # search sources without a key are skipped, not fatal
     if dry_run:
-        return {"dry_run": True, "planned_fetches": len(planned),
+        return {"dry_run": True, "search_skipped_no_key": skipped, "planned_fetches": len(planned),
                 "tasks": [{"source": s, "segment": t.get("segment", ""), "target": _target(t)} for s, t in planned][:200],
                 "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0,
                 "ai_estimate": engine_ai.estimate(cfg, len(planned))}
     if engine_ai.uses_ai(cfg) and ai.settings(cfg)["provider"] != "agent":
         ai.preflight(cfg)                    # fail before fetching anything if the key or setting is wrong
-    from .search_providers import missing_keys
-    miss = missing_keys(cfg)
-    if miss:                                 # the search key is compulsory: fail before fetching anything
-        raise SearchKeyError(f"search API key missing: set {', '.join(miss)} in .env (or the environment). See docs/sources.md")
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
     run_id = store.start_run("find")
-    stats = {k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
-                            "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued")}
+    stats = {"search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
+                            "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued")}}
     ok = True
+    if skipped:
+        store.log("", "search_skipped", f"no key for {', '.join(skipped)}: search sources skipped this run")
     try:
         for s, t in planned:
             store.enqueue(s, _task_key(t), t)

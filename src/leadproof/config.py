@@ -38,9 +38,14 @@ DEFAULTS = {
     "panel": {"host": "127.0.0.1", "port": 4545},
 }
 
-SOURCE_TYPES = ("search", "web", "csv")
+SOURCE_TYPES = ("osm", "search", "web", "csv")
 SEARCH_PROVIDERS = ("brave", "serpapi")
 ENGINE_MODES = ("rules", "ai_assisted", "ai_full")
+
+
+def osm_tag_ok(t) -> bool:
+    from .osm import TAG_RE
+    return isinstance(t, str) and bool(TAG_RE.match(t))
 
 
 def _check_sources(sources, prefix):
@@ -55,6 +60,10 @@ def _check_sources(sources, prefix):
             errs.append(f"{prefix}[{i}] (csv) needs path")
         elif t == "search" and not (isinstance(s.get("queries"), list) and s["queries"]):
             errs.append(f"{prefix}[{i}] (search) needs a non-empty queries list")
+        elif t == "osm" and not (isinstance(s.get("places"), list) and s["places"]):
+            errs.append(f"{prefix}[{i}] (osm) needs a non-empty places list, for example [\"Pune, India\"]")
+        elif t == "osm" and any(not osm_tag_ok(x) for x in s.get("tags") or []):
+            errs.append(f"{prefix}[{i}] (osm) tags must look like key=value, for example amenity=dentist")
         elif t == "search" and (s.get("provider") or "brave") not in SEARCH_PROVIDERS:
             errs.append(f"{prefix}[{i}] (search) provider must be one of {SEARCH_PROVIDERS}")
     return errs
@@ -123,10 +132,6 @@ def validate(cfg: dict) -> list[str]:
         if not isinstance(s, dict) or not s.get("name") or not s.get("keywords"):
             errs.append(f"signals[{i}] needs a name and a non-empty keywords list")
     errs += _check_sources(cfg.get("sources") or [], "sources")
-    has_search = any((x or {}).get("type") == "search" for x in cfg.get("sources") or []) or any(
-        (x or {}).get("type") == "search" for sg in cfg.get("segments") or [] for x in sg.get("sources") or [])
-    if not has_search:
-        errs.append("a `search` source is required (open-web discovery needs a search API key). web and csv are optional extras. See docs/sources.md")
     seen = set()
     for i, sg in enumerate(cfg.get("segments") or []):
         nm = (sg or {}).get("name")

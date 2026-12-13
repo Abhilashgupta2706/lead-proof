@@ -7,7 +7,7 @@ First version.
 - CLI: init, doctor, run (resumable, capped, dry run), score, gate, leads, draft, export, import, report, status, approve, optout, erase, purge, verify, backup, telegram, ui.
 - Evidence engine with snapshots, hashes and re-verification.
 - Compliance gate with `strict`, `gdpr`, `can-spam`, `casl`, `dpdp` packs (summaries, not legal advice; `dpdp` unverified).
-- Sources: `search` (required; Brave or SerpApi key in .env; results fetched as pages, snippets never evidence), web (robots.txt, sitemap), CSV. Hacker News and feed sources were removed because they found no usable leads.
+- Sources: `osm` (free OpenStreetMap discovery), `search` (optional; Brave or SerpApi key in .env, skipped without it; results fetched as pages, snippets never evidence), web (robots.txt, sitemap), CSV. Hacker News and feed sources were removed because they found no usable leads.
 - Export and import to xlsx and CSV with schema versions, per-field newer-wins merge, preview, validation and formula neutralisation. Opt-outs as a permanent union applied last.
 - Engine modes `rules`, `ai_assisted`, `ai_full`: AI judges fit and writes a pain, goal and objection profile; every claim must quote the saved page and code verifies it. `ai plan` proposes targeting from your site; `provider: agent` needs no key (`leadproof-judge` skill); `draft reply`; cost estimate and call cap.
 - Optional sending over your own SMTP, off by default and startable only by a click in the panel (one-time ticket, CSRF, approval of the exact batch, typed confirmation):  gate and opt-out re-check before each message, daily cap with warm-up, send window, random gaps, bounce handling and kill switch, SQLite log.

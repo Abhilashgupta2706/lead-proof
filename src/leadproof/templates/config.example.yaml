@@ -25,7 +25,10 @@ signals:                                # what counts as a reason to get in touc
     weight: 40
 
 sources:
-  - type: search                        # REQUIRED. Needs BRAVE_SEARCH_API_KEY (or SERPAPI_API_KEY) in .env. See docs/sources.md
+  - type: osm                           # free, no key: businesses from OpenStreetMap, then each one's own website is read
+    places: ["Sampletown, Exampleland"]
+    tags: ["amenity=dentist", "amenity=clinic"]
+  - type: search                        # OPTIONAL. Used only if BRAVE_SEARCH_API_KEY (or SERPAPI_API_KEY) is in .env; skipped otherwise. See docs/sources.md
     provider: brave                     # brave | serpapi
     queries: ["dental clinic website slow booking", "clinic looking for a web developer"]
     max_results: 10

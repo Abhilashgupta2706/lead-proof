@@ -4,7 +4,7 @@ import pytest
 
 from leadproof import config as cfgmod
 from leadproof import search_providers as sp
-from leadproof.runner import SearchKeyError, run_find
+from leadproof.runner import run_find
 
 
 def brave(results):
@@ -27,16 +27,22 @@ def test_search_results_are_fetched_and_only_page_text_is_evidence(cfg, store, f
     assert quotes and all("snippet" not in q for q in quotes)
 
 
-def test_missing_key_fails_before_any_request(cfg, store, fetcher, net, monkeypatch):
+def test_missing_key_skips_search_but_other_sources_still_run(cfg, store, fetcher, net, monkeypatch):
     monkeypatch.delenv("BRAVE_SEARCH_API_KEY")
-    with pytest.raises(SearchKeyError):
-        run_find(cfg, store, fetcher)
-    assert net.calls == []
+    monkeypatch.setattr(sp, "load_env", lambda p: {})
+    stats = run_find(cfg, store, fetcher)
+    assert stats["search_skipped_no_key"] == ["BRAVE_SEARCH_API_KEY"]
+    assert not any("api.search.brave.com" in c for c in net.calls) and "https://clinic-two.example/" in net.calls
 
 
-def test_config_requires_a_search_source(cfg):
+def test_search_and_osm_config_validation(cfg):
     cfg["sources"] = [{"type": "web", "urls": ["https://a.example/"]}]
-    assert any("`search` source is required" in e for e in cfgmod.validate(cfg))
+    assert cfgmod.validate(cfg) == []                       # search is optional
+    cfg["sources"] = [{"type": "osm", "places": []}]
+    assert any("places" in e for e in cfgmod.validate(cfg))
+    cfg["sources"] = [{"type": "osm", "places": ["Pune, India"], "tags": ['amenity=dentist"]']}]
+    assert any("key=value" in e for e in cfgmod.validate(cfg))
+    cfg["sources"] = [{"type": "web", "urls": ["https://a.example/"]}]
     cfg["sources"].append({"type": "search", "queries": []})
     assert any("non-empty queries" in e for e in cfgmod.validate(cfg))
     cfg["sources"][1] = {"type": "search", "queries": ["x"], "provider": "bing"}

@@ -53,7 +53,8 @@ List of entries with a `type`:
 
 | type | keys | Notes |
 |---|---|---|
-| `search` | `queries: [..]`, `max_results` (default 10, max 20), `provider: brave` or `serpapi`, `country` | **Required: at least one.** Open-web discovery through a paid search API. The key goes in `.env` (`BRAVE_SEARCH_API_KEY` or `SERPAPI_API_KEY`), never in the config. Each result is fetched as a page; the search snippet is never evidence. See [sources](sources.md). |
+| `osm` | `places: [..]`, `tags: [key=value, ..]` (default `amenity=dentist`, `amenity=clinic`, `amenity=doctors`), `max_results` (default 50) | Free, no key. OpenStreetMap businesses with a website; each site is then read as a page. See [sources](sources.md). |
+| `search` | `queries: [..]`, `max_results` (default 10, max 20), `provider: brave` or `serpapi`, `country` | Optional (skipped without a key). Open-web discovery through a paid search API. The key goes in `.env` (`BRAVE_SEARCH_API_KEY` or `SERPAPI_API_KEY`), never in the config. Each result is fetched as a page; the search snippet is never evidence. See [sources](sources.md). |
 | `web` | `urls: [..]` or `sitemap: example.com`, `max_pages` | robots.txt respected. Sitemap entries are limited to the same host. |
 | `csv` | `path` | Columns: `company`, `url` or `website`, `email`, `name`, `country`, `phone`, `domain`. Rows without a `url` have no evidence and are dropped. |
 

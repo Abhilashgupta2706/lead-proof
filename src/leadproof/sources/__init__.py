@@ -10,12 +10,13 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
+from .. import osm
 from .. import search_providers as sp
 from ..extract import exclude_hit
 from ..fetch import Blocked, Fetcher, html_to_page
 from ..util import domain_of, normalize_email
 
-TERMS = ("official-api", "public-pages", "user-supplied", "terms-violating")
+TERMS = ("open-data", "official-api", "public-pages", "user-supplied", "terms-violating")
 
 
 @dataclass
@@ -87,6 +88,49 @@ class WebSource:
             email=email, email_origin="published" if email else "none", emails_seen=pg.emails, terms_status="public-pages")])
 
 
+class OsmSource:
+    """Businesses from OpenStreetMap (free, no key). OSM only finds names and websites; the business's own site is then read like any
+    other page, so evidence still has to be a verbatim quote from that page."""
+    name, terms_status = "osm", "open-data"
+
+    def plan(self, spec):
+        return [{"type": "osm_geo", "place": p, "tags": list(spec.get("tags") or osm.DEFAULT_TAGS), "n": int(spec.get("max_results", 50))}
+                for p in spec["places"]]
+
+    def process(self, task, fetcher: Fetcher, cfg) -> Result:
+        t = task["type"]
+        if t == "osm_geo":
+            pg = fetcher.get(osm.nominatim_url(task["place"]), check_robots=False, accept="application/json")
+            if pg.status >= 400:
+                raise RuntimeError(f"Nominatim HTTP {pg.status}")
+            box = osm.parse_bbox(pg.raw)
+            if not box:
+                raise RuntimeError(f"place not found: {task['place']!r}")
+            return Result(new_tasks=[{"type": "osm_query", "bbox": box, "tag": tg, "n": task["n"], "place": task["place"]} for tg in task["tags"]])
+        if t == "osm_query":
+            pg = fetcher.get(osm.overpass_url(task["bbox"], task["tag"], task["n"]), check_robots=False, accept="application/json")
+            if pg.status >= 400:
+                raise RuntimeError(f"Overpass HTTP {pg.status}")
+            excl = _exclusions(cfg, task.get("segment", ""))
+            out, seen = [], set()
+            for b in osm.parse_overpass(pg.raw):
+                host = domain_of(b["website"])
+                if not host or sp.is_platform(host) or host in seen or exclude_hit(" ".join([b["text"], b["website"]]), excl):
+                    continue
+                seen.add(host)
+                out.append({"type": "web", "url": b["website"], "osm_name": b["name"], "osm_email": b["email"], "osm_phone": b["phone"]})
+            return Result(new_tasks=out)
+        res = _WEB.process(task, fetcher, cfg)           # the business's own website
+        for c in res.candidates:
+            c.source, c.terms_status = "osm", "public-pages"
+            if task.get("osm_name"):
+                c.company = task["osm_name"]
+            c.phone = c.phone or task.get("osm_phone", "")
+            if not c.email and task.get("osm_email"):
+                c.email, c.email_origin = normalize_email(task["osm_email"]), "published"
+        return res
+
+
 class CsvSource:
     name, terms_status = "csv", "user-supplied"
 
@@ -111,6 +155,14 @@ class CsvSource:
             source="csv", url=url, text=text, title=title, company=r.get("company", "") or r.get("organization", ""),
             name=r.get("name", ""), email=email, email_origin="provided" if email else "none", country=r.get("country", ""),
             phone=r.get("phone", ""), domain=domain_of(r.get("domain") or url or email), terms_status="user-supplied")])
+
+
+def _exclusions(cfg, segment: str) -> list:
+    excl = list((cfg.get("icp") or {}).get("exclude_keywords") or [])
+    for sg in cfg.get("segments") or []:
+        if sg.get("name") == segment:
+            excl += list(sg.get("exclude_keywords") or [])
+    return excl
 
 
 class SearchSource:
@@ -140,10 +192,7 @@ class SearchSource:
         if pg.status >= 400:
             raise RuntimeError(f"search API HTTP {pg.status}")
         hits = sp.parse_response(task["provider"], pg.raw)
-        excl = list((cfg.get("icp") or {}).get("exclude_keywords") or [])
-        for sg in cfg.get("segments") or []:
-            if sg.get("name") == task.get("segment"):
-                excl += list(sg.get("exclude_keywords") or [])
+        excl = _exclusions(cfg, task.get("segment", ""))
         out, seen = [], set()
         for h in hits:
             u, host = h["url"], domain_of(h["url"])
@@ -159,4 +208,4 @@ class SearchSource:
 _WEB = WebSource()
 
 
-REGISTRY = {"search": SearchSource(), "web": WebSource(), "csv": CsvSource()}
+REGISTRY = {"osm": OsmSource(), "search": SearchSource(), "web": WebSource(), "csv": CsvSource()}
