@@ -21,7 +21,7 @@ segments:
     signals:
       - {name: needs-cto, keywords: ["need a fractional cto", "looking for a technical cofounder"], weight: 40}
     sources:
-      - {type: hn, queries: ["need a fractional cto"], max_results: 20}
+      - {type: search, queries: ["seed stage startup looking for a fractional cto"], max_results: 10}
   - name: clinics
     keywords: [clinic, diagnostics]
     offer_line: I fix slow clinic websites and online booking.
@@ -36,5 +36,5 @@ segments:
     signals:
       - {name: rebuild, keywords: ["rebuilding our platform", "looking for a web developer"], weight: 30}
     sources:
-      - {type: feed, urls: ["https://edtech-blog.example/feed.xml"]}
+      - {type: search, queries: ["edtech startup rebuilding our learning platform"], max_results: 10}
 compliance: {packs: [strict], retention_days: 60, personal_email: review}

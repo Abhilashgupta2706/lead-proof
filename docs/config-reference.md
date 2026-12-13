@@ -26,6 +26,15 @@ File: `leadproof.config.yaml`. Secrets never go in it; they go in `.env`. Unknow
 ## `signals`
 List of `{name, keywords: [..], weight}`. `weight` 1 to 100. A keyword matches whole words, case-insensitive, with flexible spaces. The matching sentence is the quote (at most 400 characters, at most 2 per signal per page).
 
+### Built-in site cues: `signals_builtin`
+`signals_builtin: [phone-only-booking, outdated-site, manual-forms, hiring-tech]` (global or per segment) adds ready-made signals that a business's own site can show as quotable sentences, for example "call to book" or a copyright year before 2019. They are ordinary signals: the sentence must appear verbatim in the fetched page and is re-checked. Absence ("no online booking") cannot be quoted, so it is not detected. Your own signal with the same name wins.
+
+### Decision maker (automatic)
+If the page names an owner or manager in one sentence (for example "Priya Nair, Founder"), the lead gets `name` and `role_title`, plus a verified `decision-maker` evidence row (worth 5 points). Nothing is guessed from outside the page. A named personal email still goes through `compliance.personal_email`.
+
+### `email_check`
+`email_check: {mx: false}`. After each run every lead address is checked for syntax, disposable domains, free providers and role addresses. With `mx: true` the domain (never the address) is looked up through Cloudflare DNS over HTTPS. Invalid addresses (bad syntax, disposable, no MX) are removed from the lead and logged; risky ones (free provider, role address) stay and are logged. "ok" never proves a mailbox exists.
+
 ## `segments` (several audiences in one config)
 
 Each segment is its own audience with its own targeting. Leads are tagged with the segment that found them, and `leadproof report` breaks the funnel down by segment so you can see which audience actually yields.
@@ -38,7 +47,7 @@ segments:
     signals:                       # falls back to the global signals if omitted
       - {name: needs-cto, keywords: ["need a fractional cto"], weight: 40}
     sources:                       # same format as global sources, fetched for this segment only
-      - {type: hn, queries: ["need a fractional cto"]}
+      - {type: search, queries: ["seed startup need a fractional cto"]}
     offer_line: "I act as a fractional CTO for early teams."   # replaces offer.description in drafts
     score_bonus: 20                # added to the score of leads with verified evidence (use it for priority)
     buyer_roles: [founder, ceo]    # who to address; used by agents when drafting
@@ -53,9 +62,9 @@ List of entries with a `type`:
 
 | type | keys | Notes |
 |---|---|---|
+| `osm` | `places: [..]`, `tags: [key=value, ..]` (default `amenity=dentist`, `amenity=clinic`, `amenity=doctors`), `max_results` (default 50) | Free, no key. OpenStreetMap businesses with a website; each site is then read as a page. See [sources](sources.md). |
+| `search` | `queries: [..]`, `max_results` (default 10, max 20), `provider: brave` or `serpapi`, `country` | Optional (skipped without a key). Open-web discovery through a paid search API. The key goes in `.env` (`BRAVE_SEARCH_API_KEY` or `SERPAPI_API_KEY`), never in the config. Each result is fetched as a page; the search snippet is never evidence. See [sources](sources.md). |
 | `web` | `urls: [..]` or `sitemap: example.com`, `max_pages` | robots.txt respected. Sitemap entries are limited to the same host. |
-| `feed` | `urls: [..]` | RSS or Atom. |
-| `hn` | `queries: [..]`, `max_results` | Hacker News through the official Algolia API. Comments only. |
 | `csv` | `path` | Columns: `company`, `url` or `website`, `email`, `name`, `country`, `phone`, `domain`. Rows without a `url` have no evidence and are dropped. |
 
 ## `budget`
@@ -108,8 +117,8 @@ List of entries with a `type`:
 | `mode` | `rules` | `rules`, `ai_assisted` or `ai_full`. See [engine modes](engine-modes.md). The AI modes need `ai.provider` other than `none`. |
 | `min_fit` | 40 | AI modes: leads with an AI fit below this are rejected. |
 | `snapshot_chars` | 6000 | Characters of a page a model sees. More costs more. |
-| `allowed_source_types` | `[hn, feed, web]` | The only source types an AI plan may use. |
-| `allowed_hosts` | `[]` | Hosts an AI plan may point web or feed sources at (https only). Empty means Hacker News queries only. |
+| `allowed_source_types` | `[search, web]` | The only source types an AI plan may use. |
+| `allowed_hosts` | `[]` | Hosts an AI plan may point web or feed sources at (https only). Empty means search queries only. |
 | `use_plan` | false | Use the accepted `leadproof-data/ai-plan.yaml`. |
 
 `ai` also takes `price_in_per_mtok_usd` and `price_out_per_mtok_usd` (your provider's list prices, for the dollar estimate in `run --dry-run`) and `provider: agent` (no key; your agent does the AI).
@@ -119,6 +128,8 @@ List of entries with a `type`:
 Case-insensitive, at the start of a word, with any punctuation or spaces between words. `rfid` also catches `rfids`. Company names are matched on their core: trailing legal suffixes (Pvt, Private, Ltd, Limited, LLP, Inc, Corp, Co, GmbH, LLC, Pte, PLC, and "India" or "(I)" after one of those) are dropped, so `Acme Pvt Ltd`, `Acme Private Limited` and `Acme (I) Ltd` all exclude each other's pages. A short ALL-CAPS acronym such as `ACMX` matches as a whole word only. Domains work too: `example-corp.in` also catches `hr@example-corp.in`. Matching errs toward excluding: a generic core such as `Global Pvt Ltd` excludes every page that says "Global". Use the full distinctive name.
 
 ## sending
+`sending.mode` must be `manual` (the default and the only value accepted): every batch is sent only by a human click in the panel. Automatic sending is not available.
+
 
 Optional and off. See [Sending](sending.md). Credentials are never in the config: `SMTP_USER`, `SMTP_PASSWORD` (and `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM` for custom setups) go in `.env`.
 

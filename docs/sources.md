@@ -4,10 +4,31 @@ Each source declares how it gets data. The gate refuses evidence from a source m
 
 | Source | Terms status | How |
 |---|---|---|
-| `web` | `public-pages` | Public HTML pages, robots.txt respected, polite rate. You are responsible for each site's terms. |
-| `feed` | `public-feed` | RSS or Atom feeds published for syndication (blogs, job boards, subreddit RSS). |
-| `hn` | `official-api` | Hacker News search through the Algolia API. |
-| `csv` | `user-supplied` | Your own list. You confirm you may use it. |
+| `osm` | `open-data` | Free, no key. Businesses with a website tag from OpenStreetMap (Nominatim finds the place, Overpass lists businesses by tag). Each business website is then read like a `web` page. |
+| `search` | `public-pages` | Optional, needs a paid search API key. If the key is missing the source is skipped and the run continues with the others. Each result page is fetched like a `web` page. |
+| `web` | `public-pages` | Optional. Hand-picked public HTML pages or a sitemap, robots.txt respected, polite rate. You are responsible for each site's terms. |
+| `csv` | `user-supplied` | Optional. Your own list. You confirm you may use it. |
+
+Hacker News and RSS/Atom feed sources were removed: they found no usable leads.
+
+## The osm source
+
+`{type: osm, places: ["Pune, India"], tags: ["amenity=dentist", "amenity=clinic"], max_results: 50}`. OSM only supplies a name, a website and sometimes a public email. It tells you nothing about need, so a lead exists only if the business website contains a verbatim quote for one of your signals. Expect many pages with no evidence: that is the filter working, not a bug. Only entries that carry a `website` tag are used.
+
+Policies followed: Nominatim at most one request a second with LeadProof's own User-Agent (no personal data) and one lookup per place; Overpass sequential light queries with a 25 second timeout and a result limit. Do not point this at many places in one run. Data is ODbL: credit "OpenStreetMap contributors" if you republish it. Not tested live from this repository (tests use a fake network).
+
+## The search source
+
+The key is optional. With it, `search` runs next to `osm`; without it `search` sources are skipped and `leadproof doctor` says so. Put the key in `.env`, never in the config.
+
+| Provider | Key | Free allowance (checked Dec 2026 on third-party comparison pages, confirm on the vendor site) | Notes |
+|---|---|---|---|
+| `brave` (default) | `BRAVE_SEARCH_API_KEY` | about $5 credit a month, roughly 1,000 queries; card asked; about $5 per 1,000 after | Brave's own index. Read its terms on storing results before you keep search results; LeadProof stores only the fetched page's quotes, not search results. |
+| `serpapi` | `SERPAPI_API_KEY` | 250 searches a month | Returns Google results through SerpApi. Google's own Custom Search API is closed to new customers. |
+
+What every search result still goes through: platform pages (LinkedIn, Facebook, directories, job boards, marketplaces, forums) are dropped; results whose title, snippet or URL match your exclusions are dropped before any fetch; robots.txt is respected on the fetch; the page text is checked against your exclusions again; evidence quotes must appear verbatim in the fetched page; the stop list, opt-out ledger and compliance gate run as for any lead. A search snippet is never evidence.
+
+Not tested: live calls to either provider from this repository's tests (they use a fake network). Run one small search with your own key before relying on it.
 
 ## What is deliberately missing
 

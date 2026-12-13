@@ -15,7 +15,7 @@ from .util import EMAIL_FIND_RE, now_iso
 
 USER_AGENT = f"LeadProof/{__version__} (+https://github.com/Abhilashgupta2706/lead-proof)"
 MAX_BYTES = 2_000_000
-TEXT_TYPES = ("text/", "application/xhtml", "application/xml", "application/json", "application/rss", "application/atom")
+TEXT_TYPES = ("text/", "application/xhtml", "application/xml", "application/json", "application/dns-json", "application/rss", "application/atom")
 
 
 class Blocked(Exception):
@@ -132,13 +132,14 @@ class Fetcher:
     def allowed(self, url: str) -> bool:
         return self._robots_for(url).can_fetch(USER_AGENT, url)
 
-    def get(self, url: str, *, check_robots: bool = True, accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5") -> Page:
+    def get(self, url: str, *, check_robots: bool = True, accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5",
+            headers: dict | None = None) -> Page:
         if urlparse(url).scheme not in ("http", "https"):
             raise Blocked(f"only http and https are fetched: {url}")
         if check_robots and not self.allowed(url):
             raise Blocked(f"robots.txt disallows {url}")
         self._wait(urlparse(url).netloc)
-        status, headers, body = self.transport(url, {"User-Agent": USER_AGENT, "Accept": accept}, self.timeout)
+        status, headers, body = self.transport(url, {"User-Agent": USER_AGENT, "Accept": accept, **(headers or {})}, self.timeout)
         self.fetch_count += 1
         ctype = (headers.get("Content-Type") or headers.get("content-type") or "").lower()
         if status >= 400:

@@ -6,15 +6,17 @@ Add your own by registering a class in REGISTRY.
 from __future__ import annotations
 
 import csv
-import json
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import urlparse
 
+from .. import osm
+from .. import search_providers as sp
+from ..extract import exclude_hit
 from ..fetch import Blocked, Fetcher, html_to_page
 from ..util import domain_of, normalize_email
 
-TERMS = ("official-api", "public-pages", "public-feed", "user-supplied", "terms-violating")
+TERMS = ("open-data", "official-api", "public-pages", "user-supplied", "terms-violating")
 
 
 @dataclass
@@ -86,6 +88,49 @@ class WebSource:
             email=email, email_origin="published" if email else "none", emails_seen=pg.emails, terms_status="public-pages")])
 
 
+class OsmSource:
+    """Businesses from OpenStreetMap (free, no key). OSM only finds names and websites; the business's own site is then read like any
+    other page, so evidence still has to be a verbatim quote from that page."""
+    name, terms_status = "osm", "open-data"
+
+    def plan(self, spec):
+        return [{"type": "osm_geo", "place": p, "tags": list(spec.get("tags") or osm.DEFAULT_TAGS), "n": int(spec.get("max_results", 50))}
+                for p in spec["places"]]
+
+    def process(self, task, fetcher: Fetcher, cfg) -> Result:
+        t = task["type"]
+        if t == "osm_geo":
+            pg = fetcher.get(osm.nominatim_url(task["place"]), check_robots=False, accept="application/json")
+            if pg.status >= 400:
+                raise RuntimeError(f"Nominatim HTTP {pg.status}")
+            box = osm.parse_bbox(pg.raw)
+            if not box:
+                raise RuntimeError(f"place not found: {task['place']!r}")
+            return Result(new_tasks=[{"type": "osm_query", "bbox": box, "tag": tg, "n": task["n"], "place": task["place"]} for tg in task["tags"]])
+        if t == "osm_query":
+            pg = fetcher.get(osm.overpass_url(task["bbox"], task["tag"], task["n"]), check_robots=False, accept="application/json")
+            if pg.status >= 400:
+                raise RuntimeError(f"Overpass HTTP {pg.status}")
+            excl = _exclusions(cfg, task.get("segment", ""))
+            out, seen = [], set()
+            for b in osm.parse_overpass(pg.raw):
+                host = domain_of(b["website"])
+                if not host or sp.is_platform(host) or host in seen or exclude_hit(" ".join([b["text"], b["website"]]), excl):
+                    continue
+                seen.add(host)
+                out.append({"type": "web", "url": b["website"], "osm_name": b["name"], "osm_email": b["email"], "osm_phone": b["phone"]})
+            return Result(new_tasks=out)
+        res = _WEB.process(task, fetcher, cfg)           # the business's own website
+        for c in res.candidates:
+            c.source, c.terms_status = "osm", "public-pages"
+            if task.get("osm_name"):
+                c.company = task["osm_name"]
+            c.phone = c.phone or task.get("osm_phone", "")
+            if not c.email and task.get("osm_email"):
+                c.email, c.email_origin = normalize_email(task["osm_email"]), "published"
+        return res
+
+
 class CsvSource:
     name, terms_status = "csv", "user-supplied"
 
@@ -112,59 +157,55 @@ class CsvSource:
             phone=r.get("phone", ""), domain=domain_of(r.get("domain") or url or email), terms_status="user-supplied")])
 
 
-class HNSource:
-    """Hacker News through the official Algolia search API (hn.algolia.com/api)."""
-    name, terms_status = "hn", "official-api"
-    BASE = "https://hn.algolia.com/api/v1/search_by_date?tags=comment&hitsPerPage={n}&query={q}"
+def _exclusions(cfg, segment: str) -> list:
+    excl = list((cfg.get("icp") or {}).get("exclude_keywords") or [])
+    for sg in cfg.get("segments") or []:
+        if sg.get("name") == segment:
+            excl += list(sg.get("exclude_keywords") or [])
+    return excl
+
+
+class SearchSource:
+    """Open-web discovery through a paid search API (the key is compulsory). The API only finds URLs.
+    Every result is then fetched like a hand-picked page (robots.txt, exclusions, signals, verified quotes, gate),
+    so a snippet from the search engine is never used as evidence."""
+    name, terms_status = "search", "public-pages"
 
     def plan(self, spec):
-        return [{"type": "hn", "query": q, "n": int(spec.get("max_results", 20))} for q in spec["queries"]]
+        prov = spec.get("provider") or sp.DEFAULT_PROVIDER
+        return [{"type": "search", "query": q, "provider": prov, "n": int(spec.get("max_results", 10)), "country": spec.get("country", "")}
+                for q in spec["queries"]]
 
     def process(self, task, fetcher: Fetcher, cfg) -> Result:
-        pg = fetcher.get(self.BASE.format(n=task["n"], q=quote_plus(task["query"])), check_robots=False, accept="application/json")
-        data = json.loads(pg.raw or "{}")
-        out = []
-        for h in data.get("hits", []):
-            text = html_to_page("", h.get("comment_text") or "").text
-            if not text:
-                continue
-            out.append(Candidate(
-                source="hn", url=f"https://news.ycombinator.com/item?id={h.get('objectID')}", text=text,
-                name=h.get("author") or "", company="", terms_status="official-api", title=h.get("story_title") or ""))
-        return Result(out)
-
-
-class FeedSource:
-    """RSS or Atom feeds: job boards, subreddit RSS, blogs. Public feeds published for syndication."""
-    name, terms_status = "feed", "public-feed"
-
-    def plan(self, spec):
-        return [{"type": "feed", "url": u} for u in spec["urls"]]
-
-    def process(self, task, fetcher: Fetcher, cfg) -> Result:
-        pg = fetcher.get(task["url"], accept="application/rss+xml,application/atom+xml,application/xml,text/xml")
+        if task["type"] == "web":                       # a result URL found by an earlier search task
+            res = _WEB.process(task, fetcher, cfg)
+            for c in res.candidates:
+                c.source = "search"
+            return res
+        key = sp.api_key(cfg, task["provider"])
+        if not key:
+            raise sp.SearchKeyMissing(f"{sp.KEY_ENV[task['provider']]} is not set")
+        url, headers = sp.build_request(task["provider"], task["query"], task["n"], task.get("country", ""), key)
+        pg = fetcher.get(url, check_robots=False, accept="application/json", headers=headers)
+        if pg.status in (401, 403):
+            raise sp.SearchKeyMissing(f"{task['provider']} refused the key (HTTP {pg.status})")
         if pg.status >= 400:
-            raise RuntimeError(f"HTTP {pg.status}")
-        out = []
-        try:
-            root = ET.fromstring(pg.raw)
-        except ET.ParseError as e:
-            raise RuntimeError(f"feed is not valid XML: {e}") from e
-        for it in root.iter():
-            tag = it.tag.split("}")[-1]
-            if tag not in ("item", "entry"):
+            raise RuntimeError(f"search API HTTP {pg.status}")
+        hits = sp.parse_response(task["provider"], pg.raw)
+        excl = _exclusions(cfg, task.get("segment", ""))
+        out, seen = [], set()
+        for h in hits:
+            u, host = h["url"], domain_of(h["url"])
+            if not u.startswith(("http://", "https://")) or sp.is_platform(host) or host in seen:
                 continue
-            def g(n):
-                for c in it:
-                    if c.tag.split("}")[-1] == n:
-                        return (c.text or "").strip() or c.attrib.get("href", "")
-                return ""
-            link = g("link") or g("guid")
-            body = html_to_page("", g("description") or g("summary") or g("content")).text
-            title = g("title")
-            out.append(Candidate(source="feed", url=link, text=(title + ". " + body).strip(), title=title,
-                                 domain=domain_of(link), company="", terms_status="public-feed"))
-        return Result(out)
+            if exclude_hit(" ".join([h["title"], h["snippet"], u]), excl):   # cheap early drop; ingest() checks the full page again
+                continue
+            seen.add(host)
+            out.append({"type": "web", "url": u})
+        return Result(new_tasks=out)
 
 
-REGISTRY = {"web": WebSource(), "csv": CsvSource(), "hn": HNSource(), "feed": FeedSource()}
+_WEB = WebSource()
+
+
+REGISTRY = {"osm": OsmSource(), "search": SearchSource(), "web": WebSource(), "csv": CsvSource()}

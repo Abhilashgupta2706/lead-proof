@@ -12,6 +12,5 @@ signals:
   - {name: manual-reports, keywords: ["monthly reports take", "manual reporting", "building reports by hand"], weight: 40}
   - {name: hiring-analyst, keywords: ["hiring a data analyst", "looking for a reporting analyst"], weight: 30}
 sources:
-  - {type: feed, urls: ["https://agency-blog.example/feed.xml"]}
-  - {type: hn, queries: ["our agency reporting"], max_results: 20}
+  - {type: search, provider: brave, queries: ["marketing agency monthly client reports", "digital agency reporting dashboard"], max_results: 10}
 compliance: {packs: [strict, gdpr], retention_days: 60, personal_email: review}

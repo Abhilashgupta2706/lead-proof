@@ -24,15 +24,24 @@ signals:                                # what counts as a reason to get in touc
     keywords: ["hiring a web developer", "looking for a web developer"]
     weight: 40
 
+signals_builtin: [phone-only-booking, outdated-site]   # ready-made cues from the business's own site, quote-checked. See docs/config-reference.md
+
+email_check:
+  mx: false                             # true: look up each address's domain (never the address) through Cloudflare DNS over HTTPS
+
 sources:
-  - type: web
-    urls: ["https://example.com/about"]
+  - type: osm                           # free, no key: businesses from OpenStreetMap, then each one's own website is read
+    places: ["Sampletown, Exampleland"]
+    tags: ["amenity=dentist", "amenity=clinic"]
+  - type: search                        # OPTIONAL. Used only if BRAVE_SEARCH_API_KEY (or SERPAPI_API_KEY) is in .env; skipped otherwise. See docs/sources.md
+    provider: brave                     # brave | serpapi
+    queries: ["dental clinic website slow booking", "clinic looking for a web developer"]
+    max_results: 10
+  # Optional extras next to search:
+  # - type: web
+  #   urls: ["https://example.com/about"]
   # - type: csv
   #   path: leads-in.csv
-  # - type: hn
-  #   queries: ["looking for a freelance developer"]
-  # - type: feed
-  #   urls: ["https://example.com/jobs.rss"]
 
 budget:
   max_pages_per_run: 50
@@ -44,11 +53,12 @@ budget:
 engine:
   mode: rules                           # rules | ai_assisted | ai_full. AI modes need an ai provider below. See docs/engine-modes.md
   min_fit: 40                           # AI modes: reject leads whose AI fit is lower
-  # allowed_source_types: [hn, feed, web]   # what an AI plan may add
-  # allowed_hosts: []                       # hosts an AI plan may point web/feed sources at (https only)
+  # allowed_source_types: [search, web]   # what an AI plan may add
+  # allowed_hosts: []                       # hosts an AI plan may point web sources at (https only)
   # use_plan: false                         # use the accepted leadproof-data/ai-plan.yaml
 
 sending:                                # OPTIONAL and OFF. LeadProof never sends unless you turn this on AND approve each batch. docs/sending.md
+  mode: manual                          # the only accepted value: sending happens only by a human click in the panel
   enabled: false
   preset: gmail                         # gmail | outlook | custom (custom needs SMTP_HOST). Credentials go in .env only.
   daily_cap: 25                         # hard ceiling per day; a warm-up ramp starts at 5 and adds 2 per day

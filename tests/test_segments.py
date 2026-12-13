@@ -14,6 +14,8 @@ CFG = textwrap.dedent("""
       exclude_keywords: [casino]
       buyer_roles: [founder]
     draft: {tone: warm, language: en}
+    sources:
+      - {type: search, queries: ["startup needs fractional cto"]}
     segments:
       - name: startups
         keywords: [startup]
@@ -89,12 +91,12 @@ def test_segment_score_bonus_offer_line_and_report(seg):
 def test_dry_run_lists_segments_and_same_page_in_two_segments_is_two_tasks(seg):
     cfg, st, f = seg
     d = run_find(cfg, st, f, dry_run=True)
-    assert {t["segment"] for t in d["tasks"]} == {"startups", "clinics"}
+    assert {t["segment"] for t in d["tasks"]} == {"", "startups", "clinics"}
     cfg["segments"][1]["sources"] = [{"type": "web", "urls": ["https://start.example/"]}]
     cfg["segments"][1]["keywords"] = []
     cfg["segments"][1]["signals"] = [{"name": "x", "keywords": ["fractional cto"], "weight": 5}]
     run_find(cfg, st, f)
-    assert st.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 2
+    assert st.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 3
 
 
 def test_segment_validation(tmp_path):

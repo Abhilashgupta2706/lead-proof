@@ -78,6 +78,9 @@ def cmd_doctor(a):
         problems.append("no signals defined: nothing can produce evidence")
     if not cfg["sources"] and not any(sg.get("sources") for sg in cfg.get("segments") or []):
         problems.append("no sources defined (globally or in any segment)")
+    from .search_providers import missing_keys
+    if not errs:
+        notes += [f"search: {k} is not set, so `search` sources are skipped (OpenStreetMap, web and csv sources still run)" for k in missing_keys(cfg)]
     from . import ai as aimod
     ai_s = aimod.settings(cfg)
     notes.append(f"engine.mode: {engine_ai.mode(cfg)}" + ("" if engine_ai.mode(cfg) == "rules" else f" (AI judges fit; quotes still verified by code; provider {ai_s['provider']})"))
@@ -331,6 +334,11 @@ def cmd_send(a):
                     print(f"--- to {e['to']}\nSubject: {e['subject']}\n\n{e['body']}\n")
                 print(f"{len(ents)} messages. Batch {b['id']} hash: {sendmod.batch_hash(ents)}\n"
                       "This command only shows and prepares. To approve and send, open the panel (`leadproof ui`), Send tab, and click. Nothing else can send.")
+        elif a.action == "auto":
+            r = sendmod.auto_run(st, cfg)
+            _out(a, r, json.dumps(r, indent=2))
+        elif a.action == "disarm":
+            sendmod.disarm(st); print("automatic sending disarmed.")
         elif a.action == "stop":
             sendmod.kill(st, a.reason or "stopped by you"); print("kill switch ON. Nothing will send until `send resume`.")
         elif a.action == "resume":
@@ -558,7 +566,7 @@ def build_parser():
     s.add_argument("action", choices=["status", "jobs", "submit", "run", "plan"]); s.add_argument("--job", type=int); s.add_argument("--file")
     s.add_argument("--limit", type=int, default=50); s.add_argument("--site"); s.add_argument("--accept", action="store_true")
     s = add("send", cmd_send, help="sending SETUP only: status | plan | show | stop | resume | bounce | test. Approving and sending happen only by a click in the panel")
-    s.add_argument("action", choices=["status", "plan", "show", "stop", "resume", "bounce", "test"])
+    s.add_argument("action", choices=["status", "plan", "show", "stop", "resume", "bounce", "test", "auto", "disarm"])
     s.add_argument("batch", nargs="?", type=int)
     s.add_argument("--limit", type=int, default=100); s.add_argument("--reason"); s.add_argument("--email")
     s = add("export", cmd_export, help="export leads, evidence and the opt-out ledger"); s.add_argument("--format", choices=["xlsx", "csv"], default="xlsx"); s.add_argument("--out")

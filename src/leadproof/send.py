@@ -196,12 +196,15 @@ def hard_check(cfg, d_subject: str, body: str) -> list[str]:
     return out
 
 
-def plan(store, cfg, limit: int = 100) -> dict:
+def plan(store, cfg, limit: int = 100, only_approved: bool = False) -> dict:
     gate = Gate(store, cfg)
     entries, skipped, seen = [], [], set()
     for d in store.db.execute("SELECT * FROM drafts WHERE status='ready' ORDER BY created_at DESC"):
         lead, e = _entry(store, d)
         if lead is None or lead["id"] in seen:
+            continue
+        if only_approved and lead["status"] != "approved":
+            skipped.append((d["id"][:8], "lead not approved by a person"))
             continue
         if lead["status"] in ("contacted", "rejected", "suppressed") or not e["to"]:
             skipped.append((d["id"][:8], "lead not sendable"))
@@ -243,6 +246,75 @@ def approve(store, batch_id: int, given_hash: str) -> None:
         raise SendError(f"hash does not match the batch as it is now ({now_h}). Run `send show {batch_id}`, read it, and approve that hash.")
     store.db.execute("UPDATE send_batches SET approved_hash=?, approved_at=?, state='approved' WHERE id=?", (now_h, now_iso(), batch_id))
     store.db.commit()
+
+
+# ---------- automatic mode (off unless sending.mode is auto AND a person armed it in the panel)
+ARM_KEY = "auto_armed"
+
+
+def arm_state(store, now: dt.datetime | None = None) -> dict | None:
+    """The live arming, or None. An arming is a time-boxed permission created only by a person in the panel."""
+    raw = store.get_meta(ARM_KEY, "")
+    if not raw:
+        return None
+    try:
+        a = json.loads(raw)
+        until = dt.datetime.strptime(a["until"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=dt.timezone.utc)
+    except (ValueError, KeyError):
+        return None
+    return a if (now or dt.datetime.now(dt.timezone.utc)) < until else None
+
+
+def _issue_arm(store, cfg, days: int, now: dt.datetime | None = None) -> dict:
+    """Called only from panel.py after the CSRF check and a typed phrase. Nothing else can arm automatic sending."""
+    sc = cfg["sending"]
+    if sc.get("mode") != "auto":
+        raise SendError("sending.mode is 'manual'. Set sending.mode: auto in your config first.")
+    days = int(days)
+    if not 1 <= days <= int(sc.get("auto_max_days", 7)):
+        raise SendError(f"arm for 1 to {sc.get('auto_max_days', 7)} days")
+    until = ((now or dt.datetime.now(dt.timezone.utc)) + dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    a = {"until": until, "armed_at": now_iso(), "days": days}
+    store.set_meta(ARM_KEY, json.dumps(a))
+    store.log("", "auto_armed", json.dumps(a))
+    return a
+
+
+def disarm(store) -> None:
+    """Safe from anywhere: it only removes permission."""
+    store.set_meta(ARM_KEY, "")
+    store.log("", "auto_disarmed", "")
+
+
+def auto_run(store, cfg, factory=None, sleep=time.sleep, now=None, rng=random) -> dict:
+    """One automatic pass, for a scheduler. Sends only when ALL hold: sending.mode is auto, sending.enabled, a person armed it in the
+    panel and the arming has not expired, the kill switch is off, and the window and daily cap allow it. It sends only to leads a person
+    approved, re-runs the gate and the opt-out ledger for every message, and stops at sending.auto_max_per_run."""
+    sc = cfg["sending"]
+    if sc.get("mode") != "auto":
+        raise SendError("sending.mode is 'manual': automatic sending is off.")
+    if not sc.get("enabled"):
+        raise SendError("sending is off (sending.enabled: false)")
+    a = arm_state(store, now)
+    if a is None:
+        raise SendError("automatic sending is not armed (or the arming expired). A person arms it in the panel, Send tab.")
+    if killed(store):
+        raise SendError(f"kill switch is on: {killed(store)}")
+    ok, why = in_window(cfg, now)
+    if not ok:
+        raise SendError(why)
+    left = effective_cap(store, cfg, now) - sent_today(store, cfg, now)
+    limit = min(int(sc.get("auto_max_per_run", 10)), left)
+    if limit <= 0:
+        return {"sent": 0, "skipped": 0, "failed": 0, "stopped": "daily cap reached", "auto": True}
+    p = plan(store, cfg, limit=limit, only_approved=True)
+    if not p["batch"]:
+        return {"sent": 0, "skipped": len(p["skipped"]), "failed": 0, "stopped": "nothing approved and ready", "auto": True}
+    approve(store, p["batch"], p["hash"])
+    store.log("", "auto_send_batch", json.dumps({"batch": p["batch"], "count": p["count"], "armed_until": a["until"]}))
+    st = run(store, cfg, p["batch"], factory=factory, sleep=sleep, now=now, rng=rng, ticket=Ticket(p["batch"], p["hash"]))
+    st["auto"] = True
+    return st
 
 
 # ---------- bounces
@@ -303,7 +375,7 @@ def run(store, cfg, batch_id: int, dry_run: bool = False, factory=None, sleep=ti
         raise SendError("a draft changed after approval. Show the batch again and re-approve it.")
     if not dry_run:
         if ticket is None:
-            raise SendError("sending can only be started by a person clicking Send in the panel. There is no command line or agent route.")
+            raise SendError("sending can only be started by a person clicking Send in the panel, or by automatic mode a person armed there. There is no other route.")
         ticket.consume(batch_id, b["approved_hash"])
     gate = Gate(store, cfg)
     cap = effective_cap(store, cfg, now) - sent_today(store, cfg, now)

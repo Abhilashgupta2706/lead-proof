@@ -13,7 +13,7 @@ def test_init_doctor_dry_run(tmp_path, capsys, monkeypatch):
     capsys.readouterr()
     assert main(["--json", "run", "--dry-run"]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["dry_run"] and out["planned_fetches"] == 1 and out["model_calls"] == 0
+    assert out["dry_run"] and out["planned_fetches"] == 3 and out["model_calls"] == 0
 
 
 def test_doctor_flags_problems(tmp_path, capsys, monkeypatch):

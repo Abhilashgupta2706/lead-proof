@@ -219,13 +219,19 @@ async function viewSend(){
  SEND=await api('/api/send');
  const S=SEND,go=(fn,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await fn();if(msg)toast(msg);render()}catch(e){toast(e.message);b.disabled=false}};
  const head=$('div',{class:'card'},$('h3',{},'Sending'),
-  $('p',{class:'sub'},'Nothing is ever sent unless you approve a batch here and click Send. No command, script or assistant can send for you.'),
+  $('p',{class:'sub'},S.mode==='auto'?'Mode: automatic. Nothing is sent unless YOU arm it below, for a limited time, and only to leads you approved.':'Nothing is ever sent unless you approve a batch here and click Send. No command, script or assistant can send for you.'),
   $('dl',{},$('dt',{},'Sending is'),$('dd',{},S.enabled?'enabled':'OFF (sending.enabled is false)'),$('dt',{},'Sent today'),$('dd',{},S.sent_today+' of '+S.cap_today),
    $('dt',{},'Send window'),$('dd',{},S.window),$('dt',{},'Kill switch'),$('dd',{},S.kill_switch||'off')));
  if(S.problems.length)head.append($('p',{class:'why'},S.problems.join(' | ')));
  head.append($('div',{class:'actions'},
   $('button',{class:'btn',type:'button',onclick:go(async()=>{const r=await sapi('/api/send/plan',{});toast(r.batch?('Batch '+r.batch+': '+r.count+' messages'):'No ready drafts to send');if(r.batch)batchOpen=r.batch},null)},'Prepare a batch from ready drafts'),
   S.kill_switch?$('button',{class:'btn',type:'button',onclick:go(()=>sapi('/api/send/resume',{}),'Kill switch cleared')},'Resume'):$('button',{class:'btn danger',type:'button',onclick:go(()=>sapi('/api/send/stop',{}),'Stopped')},'Stop everything')));
+ if(S.mode==='auto'){const days=$('input',{type:'number',min:'1',max:'14',value:'1','aria-label':'Days to arm'}),ph=$('input',{placeholder:'type ARM n DAYS',autocomplete:'off','aria-label':'Type the arming phrase'});
+  head.append($('div',{class:'form',style:'margin-top:12px'},$('h3',{},'Automatic sending'),
+   $('p',{class:'sub'},S.armed?('ARMED until '+S.armed.until+'. A scheduler running `leadproof send auto` may send to leads you approved, within the window and daily cap, re-checking the gate and opt-outs for each message.'):'Not armed. Nothing will be sent automatically.'),
+   $('label',{},'Arm for how many days',days),$('label',{},'To arm, type ARM <days> DAYS',ph),
+   $('div',{class:'actions'},$('button',{class:'btn danger',type:'button',onclick:go(()=>sapi('/api/send/arm',{days:+days.value,phrase:ph.value}),'Armed')},'Arm automatic sending'),
+    S.armed?$('button',{class:'btn',type:'button',onclick:go(()=>sapi('/api/send/disarm',{}),'Disarmed')},'Disarm'):'')))}
  const kids=[$('h2',{},'Send'),head];
  if(S.job&&S.job.running)kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Sending now...'),$('p',{class:'sub'},'Messages go out with random gaps. Keep this panel running. Stop everything above halts it.')));
  if(S.job&&S.job.result)kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Last send'),$('p',{class:'meta'},JSON.stringify(S.job.result))));

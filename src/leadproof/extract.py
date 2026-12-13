@@ -16,6 +16,8 @@ def sentences(text: str):
 
 
 def _kw_re(kw: str):
+    if kw.startswith("re:"):                       # only built-in cues use this; see site_cues.py
+        return re.compile(kw[3:], re.I)
     return re.compile(r"(?<!\w)" + re.escape(kw.strip()).replace(r"\ ", r"\s+") + r"(?!\w)", re.I)
 
 
@@ -33,6 +35,30 @@ def find_signals(text: str, signals: list[dict], limit_per_signal: int = 2):
                 if n >= limit_per_signal:
                     break
     return out
+
+
+ROLES = ("Co-Founder", "Founder", "Owner", "Managing Director", "Managing Partner", "Principal", "CEO", "Chief Executive Officer",
+         "President", "Practice Manager", "Clinic Manager", "General Manager", "Director", "Partner")
+_ROLE_ALT = "|".join(re.escape(r) for r in sorted(ROLES, key=len, reverse=True))
+_NAME = r"((?:Dr\.?\s+|Mr\.?\s+|Ms\.?\s+|Mrs\.?\s+)?[A-Z][a-z]{1,20}(?:\s+[A-Z]\.?)?(?:\s+[A-Z][a-z'\-]{1,20}){1,2})"
+_P1 = re.compile(_NAME + r"\s*[,\-\u2013\u2014|(:]\s*(?:the\s+)?(?:Our\s+)?(" + _ROLE_ALT + r")\b")
+_P2 = re.compile(r"\b(" + _ROLE_ALT + r")\s*[:\-\u2013\u2014|,]\s*" + _NAME)
+_NOT_NAMES = {"our team", "meet the", "contact us", "about us", "read more", "learn more", "privacy policy", "terms and", "the owner", "the founder"}
+
+
+def find_decision_maker(text: str):
+    """(name, role, quote) of the best-ranked owner/manager the page itself names, or None. The quote is the sentence."""
+    best = None
+    for s in sentences(text):
+        for m in list(_P1.finditer(s)) + list(_P2.finditer(s)):
+            name, role = (m.group(1), m.group(2)) if m.re is _P1 else (m.group(2), m.group(1))
+            name = re.sub(r"^(?:(?:Meet|Our|The|Welcome|Hi|Hello|About|With|By|From|And)\s+)+", "", name)
+            if any(b in name.lower() for b in _NOT_NAMES) or len(name.split()) > 4:
+                continue
+            rank = next((i for i, r in enumerate(ROLES) if r.lower() == role.lower()), len(ROLES))
+            if best is None or rank < best[0]:
+                best = (rank, name.strip(), role, s)
+    return best[1:] if best else None
 
 
 def keyword_hit(haystack: str, keywords: list[str]) -> str | None:

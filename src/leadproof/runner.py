@@ -8,9 +8,10 @@ from . import evidence as ev
 from . import ai
 from .compliance import Gate
 from .config import segment_settings
-from .extract import exclude_hit, find_signals, keyword_hit
+from .extract import exclude_hit, find_decision_maker, find_signals, keyword_hit
 from .fetch import Blocked, Fetcher
 from .score import score_all
+from . import search_providers as sp
 from .sources import REGISTRY, Candidate
 from .util import domain_of, normalize_email
 
@@ -22,12 +23,16 @@ def plan_tasks(cfg) -> list:
     for seg, specs in groups:
         for spec in specs:
             src = REGISTRY[spec["type"]]
+            if spec["type"] == "search" and not sp.api_key(cfg, spec.get("provider") or sp.DEFAULT_PROVIDER):
+                continue                      # the search key is optional: without it this source is skipped, OSM and others still run
             for t in src.plan(spec):
                 tasks.append((spec["type"], {**t, "segment": seg}))
     return tasks
 
 
 def _target(t: dict) -> str:
+    if t.get("type") in ("osm_geo", "osm_query"):
+        return f"{t['type']}:{t.get('place', '')}#{t.get('tag', '')}"
     return t.get("url") or t.get("query") or f"{t.get('file', '')}#{t.get('n', '')}"
 
 
@@ -50,7 +55,7 @@ def upsert_lead(store, cfg, c: dict, stats: dict):
             stats["capped"] += 1
             return None
         lid = store.add_lead(
-            {"email": email, "domain": domain, "company": c.get("company", ""), "name": c.get("name", ""), "url": c.get("url", ""),
+            {"email": email, "domain": domain, "company": c.get("company", ""), "name": c.get("name", ""), "role_title": c.get("role_title", ""), "url": c.get("url", ""),
              "country": c.get("country") or cfg["compliance"].get("default_country", ""), "phone": c.get("phone", "")},
             source=c.get("source", ""), segment=c.get("segment", ""), email_origin=origin if email else "none")
         stats["new_leads"] += 1
@@ -95,7 +100,9 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
     if store.is_opted_out(email, domain):
         stats["opted_out_skipped"] += 1
         return
-    lid = upsert_lead(store, cfg, {"email": email, "domain": domain, "company": cand.company, "name": cand.name, "url": cand.url,
+    dm = find_decision_maker(text) if cand.source != "csv" else None     # the page itself names an owner or manager
+    lid = upsert_lead(store, cfg, {"email": email, "domain": domain, "company": cand.company, "name": cand.name or (dm[0] if dm else ""),
+                                   "role_title": dm[1] if dm else "", "url": cand.url,
                                    "country": cand.country, "phone": cand.phone, "source": cand.source, "segment": cand.segment,
                                    "email_origin": cand.email_origin}, stats)
     if lid is None:
@@ -106,6 +113,8 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         ok = int(ev.quote_in_text(quote, text))
         if store.add_evidence(lid, quote, cand.url, h, signal=sig, verified=ok, terms_status=cand.terms_status):
             added += 1
+    if dm and store.add_evidence(lid, dm[2], cand.url, h, signal="decision-maker", verified=int(ev.quote_in_text(dm[2], text)), terms_status=cand.terms_status):
+        stats["decision_makers"] += 1
     stats["evidence_added"] += added
     store.log(lid, "provenance", json.dumps({"source": cand.source, "url": cand.url, "snapshot": h,
                                              "terms": cand.terms_status, "robots": "allowed"}))
@@ -113,10 +122,33 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         store.set_status(lid, "evidenced")
 
 
+def check_emails(store, cfg, fetcher, stats: dict) -> None:
+    """Free checks on every lead address: invalid ones (bad syntax, disposable, no MX) are removed from the lead and logged.
+    Risky ones (free provider, role address) stay and are logged. Nothing is ever sent or probed."""
+    from . import emailcheck
+    use_mx = bool((cfg.get("email_check") or {}).get("mx"))
+    mx_cache: dict = {}
+    for lead in store.all_leads():
+        if not lead["email"] or lead["status"] in ("suppressed", "sent"):
+            continue
+        dom = domain_of(lead["email"])
+        mx = "unknown"
+        if use_mx:
+            mx = mx_cache.setdefault(dom, emailcheck.mx_status(dom, fetcher))
+        verdict, why = emailcheck.check(lead["email"], mx, tuple(cfg["compliance"].get("role_prefixes") or ()) or emailcheck.ROLE_PREFIXES_DEFAULT)
+        store.log(lead["id"], "email_check", json.dumps({"verdict": verdict, "reason": why, "mx": mx}))
+        if verdict == "invalid":
+            store.update_fields(lead["id"], {"email": ""}, email_origin="none")
+            stats["emails_invalid"] += 1
+        elif verdict == "risky":
+            stats["emails_risky"] += 1
+
+
 def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None) -> dict:
     planned = plan_tasks(cfg)
+    skipped = sp.missing_keys(cfg)           # search sources without a key are skipped, not fatal
     if dry_run:
-        return {"dry_run": True, "planned_fetches": len(planned),
+        return {"dry_run": True, "search_skipped_no_key": skipped, "planned_fetches": len(planned),
                 "tasks": [{"source": s, "segment": t.get("segment", ""), "target": _target(t)} for s, t in planned][:200],
                 "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0,
                 "ai_estimate": engine_ai.estimate(cfg, len(planned))}
@@ -124,9 +156,11 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
         ai.preflight(cfg)                    # fail before fetching anything if the key or setting is wrong
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
     run_id = store.start_run("find")
-    stats = {k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
-                            "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued")}
+    stats = {"search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
+                            "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued", "decision_makers", "emails_invalid", "emails_risky")}}
     ok = True
+    if skipped:
+        store.log("", "search_skipped", f"no key for {', '.join(skipped)}: search sources skipped this run")
     try:
         for s, t in planned:
             store.enqueue(s, _task_key(t), t)
@@ -167,6 +201,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
             if engine_ai.mode(cfg) == "ai_assisted":
                 stats["ai_queued"] += engine_ai.enqueue_judges(store, cfg)
             stats["ai"] = engine_ai.process_jobs(store, cfg, ai_transport)
+        check_emails(store, cfg, fetcher, stats)
         ev.reverify(store, cfg.snapshot_dir)
         score_all(store, cfg)
         stats["gate"] = Gate(store, cfg).run_all()

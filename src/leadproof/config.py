@@ -28,9 +28,10 @@ DEFAULTS = {
               "template": ""},
     "ai": {"provider": "anthropic", "model": "", "base_url": "", "max_output_tokens": 400, "timeout_seconds": 60, "gemini_paid_tier_confirmed": False,
            "price_in_per_mtok_usd": 0, "price_out_per_mtok_usd": 0},
-    "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["hn", "feed", "web"],
+    "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["search", "web"],
                "allowed_hosts": [], "use_plan": False},
-    "sending": {"enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
+    "email_check": {"mx": False},
+    "sending": {"mode": "manual", "auto_max_per_run": 10, "auto_max_days": 7, "enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
              "warmup_start": 5, "warmup_step": 2, "max_failures": 3,
              "window": {"timezone": "UTC", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:00", "end": "17:00"}},
     "google": {"backup": False, "spreadsheet_id": ""},
@@ -38,8 +39,14 @@ DEFAULTS = {
     "panel": {"host": "127.0.0.1", "port": 4545},
 }
 
-SOURCE_TYPES = ("web", "csv", "hn", "feed")
+SOURCE_TYPES = ("osm", "search", "web", "csv")
+SEARCH_PROVIDERS = ("brave", "serpapi")
 ENGINE_MODES = ("rules", "ai_assisted", "ai_full")
+
+
+def osm_tag_ok(t) -> bool:
+    from .osm import TAG_RE
+    return isinstance(t, str) and bool(TAG_RE.match(t))
 
 
 def _check_sources(sources, prefix):
@@ -52,10 +59,14 @@ def _check_sources(sources, prefix):
             errs.append(f"{prefix}[{i}] (web) needs urls or sitemap")
         elif t == "csv" and not s.get("path"):
             errs.append(f"{prefix}[{i}] (csv) needs path")
-        elif t == "hn" and not s.get("queries"):
-            errs.append(f"{prefix}[{i}] (hn) needs queries")
-        elif t == "feed" and not s.get("urls"):
-            errs.append(f"{prefix}[{i}] (feed) needs urls")
+        elif t == "search" and not (isinstance(s.get("queries"), list) and s["queries"]):
+            errs.append(f"{prefix}[{i}] (search) needs a non-empty queries list")
+        elif t == "osm" and not (isinstance(s.get("places"), list) and s["places"]):
+            errs.append(f"{prefix}[{i}] (osm) needs a non-empty places list, for example [\"Pune, India\"]")
+        elif t == "osm" and any(not osm_tag_ok(x) for x in s.get("tags") or []):
+            errs.append(f"{prefix}[{i}] (osm) tags must look like key=value, for example amenity=dentist")
+        elif t == "search" and (s.get("provider") or "brave") not in SEARCH_PROVIDERS:
+            errs.append(f"{prefix}[{i}] (search) provider must be one of {SEARCH_PROVIDERS}")
     return errs
 
 
@@ -138,6 +149,17 @@ def validate(cfg: dict) -> list[str]:
             if not isinstance(s, dict) or not s.get("name") or not s.get("keywords"):
                 errs.append(f"segments[{i}].signals[{j}] needs a name and a non-empty keywords list")
         errs += _check_sources(sg.get("sources") or [], f"segments[{i}].sources")
+    from .site_cues import CUES
+    for where, names in [("signals_builtin", cfg.get("signals_builtin"))] + [(f"segments[{i}].signals_builtin", (sg or {}).get("signals_builtin")) for i, sg in enumerate(cfg.get("segments") or [])]:
+        bad = [n for n in names or [] if n not in CUES]
+        if bad:
+            errs.append(f"{where} has unknown cue(s) {bad}; known: {sorted(CUES)}")
+    sdm = cfg.get("sending") or {}
+    if sdm.get("mode", "manual") not in ("manual", "auto"):
+        errs.append("sending.mode must be 'manual' (a human clicks Send on every batch) or 'auto' (see docs/sending.md)")
+    for k, hi in (("auto_max_per_run", 50), ("auto_max_days", 14)):
+        if not isinstance(sdm.get(k, 1), int) or not 1 <= sdm.get(k, 1) <= hi:
+            errs.append(f"sending.{k} must be 1 to {hi}")
     c = cfg.get("compliance", {})
     if c.get("personal_email") not in ("block", "review", "allow"):
         errs.append("compliance.personal_email must be block, review or allow")
@@ -215,6 +237,17 @@ def _apply_plan(cfg) -> None:
             cfg.setdefault("segments", []).append(sg)
 
 
+def _apply_builtin_cues(cfg) -> None:
+    """Turn `signals_builtin: [names]` (global or per segment) into ordinary signals. Unknown names are reported by validate()."""
+    from .site_cues import expand
+    cfg["signals"] = list(cfg.get("signals") or []) + expand(cfg.get("signals"), cfg.get("signals_builtin"))
+    for sg in cfg.get("segments") or []:                 # global cues apply to every segment, next to its own signals
+        names = list(dict.fromkeys(list(cfg.get("signals_builtin") or []) + list(sg.get("signals_builtin") or [])))
+        if names:
+            base = list(sg.get("signals") or cfg.get("signals") or [])
+            sg["signals"] = base + expand(base, names)
+
+
 def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Config:
     p = Path(path) if path else Path.cwd() / CONFIG_NAME
     if p.is_dir():
@@ -231,6 +264,7 @@ def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Confi
     cfg.root = p.parent.resolve()
     apply_env(cfg.root / ".env")
     _apply_plan(cfg)
+    _apply_builtin_cues(cfg)
     if strict:
         errs = validate(cfg)
         if errs:

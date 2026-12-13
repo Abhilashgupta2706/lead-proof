@@ -49,6 +49,18 @@ Honest limit: a program running as you on your own computer that can read the pa
 - **Log:** every attempt (sent, failed, refused, bounce) goes to the `sent_log` table in your local database. The password is never stored or printed.
 - Sent leads become `contacted`, and a lead is never sent a second cold message.
 
+## Automatic mode (opt-in, off by default)
+
+Default is `sending.mode: manual`: you read a batch and click Send. If you want unattended sending, set `sending.mode: auto` and `sending.enabled: true` in your own config, then:
+
+1. Approve the leads you are happy to contact (panel, Leads tab). Auto mode sends only to leads with status `approved`.
+2. Open the panel, Send tab, and **arm** automatic sending for 1 to `sending.auto_max_days` days (default 7, max 14) by typing `ARM <n> DAYS`. Arming cannot be done from the command line, a skill or an agent.
+3. Run `leadproof send auto` from your scheduler (cron, Task Scheduler). Each pass builds a batch of at most `sending.auto_max_per_run` (default 10) approved, gate-passing leads, and sends inside the send window, under the daily cap with warm-up, with random gaps.
+
+Before every message the gate and the opt-out ledger are re-checked. The kill switch, bounce trip and repeated-failure trip stop it. `leadproof send disarm` or the panel's Disarm button removes permission at once.
+
+What auto mode does NOT do: it does not read the drafts for you. You approve leads, not text, so check your draft template and opt-out line first. It is not tested against real mail servers (tests use a loopback fake). Anyone who can write to your database or `.env` on your machine can arm or change it; keep the machine yours.
+
 ## Risks, plainly
 
 **Deliverability.** Cold email from a new or personal address is easily marked as spam. Reputation damage sticks to the domain. Use a **separate domain** (a look-alike of your brand, such as a `.co` or a "get" prefix, with a real website and honest identity), set up SPF, DKIM and DMARC for it, warm it up slowly, and keep volume low. Your main mailbox should never be the sender: if the domain is blocked, your normal email must survive. Free Gmail and Outlook accounts have sending limits and acceptable-use rules that cold outreach can breach; read them, because the account can be suspended. The built-in cap and warm-up help; they do not make a bad list safe.

@@ -13,5 +13,6 @@ signals:
   - {name: slow-site, keywords: ["our website is slow", "site is slow", "website is outdated"], weight: 30}
   - {name: hiring-web, keywords: ["looking for a web developer", "hiring a web developer"], weight: 40}
 sources:
+  - {type: search, queries: ["clinic website slow online booking", "clinic looking for a web developer"], max_results: 10}
   - {type: web, urls: ["https://clinic-one.example/about"]}
 compliance: {packs: [strict], retention_days: 90, personal_email: review}

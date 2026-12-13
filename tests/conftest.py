@@ -26,6 +26,8 @@ CONFIG = textwrap.dedent("""
         keywords: ["looking for a web developer"]
         weight: 40
     sources:
+      - type: search
+        queries: ["clinic website slow"]
       - type: web
         urls: ["https://clinic-one.example/about", "https://clinic-two.example/", "https://noevidence.example/"]
     compliance:
@@ -52,10 +54,19 @@ class FakeNet:
     def __init__(self, pages=None):
         self.pages = dict(PAGES if pages is None else pages)
         self.calls = []
+        self.search_body = b'{"web": {"results": []}}'
 
     def __call__(self, url, headers, timeout):
         self.calls.append(url)
+        if url.startswith("https://api.search.brave.com/"):
+            return 200, {"Content-Type": "application/json"}, self.search_body
         return self.pages.get(url, (404, {}, b""))
+
+
+@pytest.fixture(autouse=True)
+def _search_key(monkeypatch):
+    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "test-key-not-real")
+    monkeypatch.delenv("CI", raising=False)   # gbackup refuses to create a sheet when CI is set; tests that need that set it themselves
 
 
 @pytest.fixture

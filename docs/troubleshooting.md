@@ -10,7 +10,7 @@
 | Drafts blocked: `postal_address` | Missing `offer.postal_address` | Add a real address. |
 | `robots.txt disallows` | Site forbids it | Respect it. Remove the URL. |
 | `HTTP 403` or `429` | Site blocks bots or you are too fast | Raise `request_delay_seconds`, or skip the site. |
-| Page text is empty | JavaScript-rendered page | Not supported. Find a feed or sitemap, or use a CSV with other sources. |
+| Page text is empty | JavaScript-rendered page | Not supported. Find a sitemap, or use a CSV with other sources. |
 | `Import refused: ... newer` | File from a newer LeadProof | Upgrade LeadProof. |
 | `database is locked` | Two runs at once | Wait; use one runner at a time. |
 | Panel: `open the URL printed by leadproof ui` | Missing session cookie | Start `leadproof ui` again and use the new URL. |
