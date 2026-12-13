@@ -8,7 +8,7 @@ sources -> fetch (robots.txt, polite) -> read text -> find signal sentences
 
 ## Fetch
 
-`leadproof run` turns each `sources` entry into tasks in SQLite. A task is a URL (or a query for Hacker News). Tasks survive a crash: run again and only the unfinished ones are fetched. The fetcher:
+`leadproof run` turns each `sources` entry into tasks in SQLite. A task is a URL (or a search query). Tasks survive a crash: run again and only the unfinished ones are fetched. The fetcher:
 
 - identifies itself honestly (`LeadProof/<version> (+repo URL)`),
 - reads `robots.txt` once per host and refuses disallowed paths. A 401 or 403 on robots.txt counts as "disallow everything". A 404 means no rules,
@@ -30,7 +30,7 @@ A signal matches when a keyword appears (whole words) inside a sentence. That wh
 
 ## Leads and matching
 
-One lead per company domain for web pages. A published address on the same domain becomes the lead's email with origin `published`. Feeds and Hacker News comments create leads without an address, reachable only through their public source. CSV rows keep your address with origin `provided`.
+One lead per company domain for web pages. A published address on the same domain becomes the lead's email with origin `published`. Search results are fetched as pages and behave like web pages. CSV rows keep your address with origin `provided`.
 
 If the same domain shows up again, the new evidence is added to the existing lead. A domain-only lead is upgraded when an address is found.
 

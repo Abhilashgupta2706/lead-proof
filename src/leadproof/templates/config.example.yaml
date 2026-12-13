@@ -46,7 +46,7 @@ engine:
   mode: rules                           # rules | ai_assisted | ai_full. AI modes need an ai provider below. See docs/engine-modes.md
   min_fit: 40                           # AI modes: reject leads whose AI fit is lower
   # allowed_source_types: [search, web]   # what an AI plan may add
-  # allowed_hosts: []                       # hosts an AI plan may point web/feed sources at (https only)
+  # allowed_hosts: []                       # hosts an AI plan may point web sources at (https only)
   # use_plan: false                         # use the accepted leadproof-data/ai-plan.yaml
 
 sending:                                # OPTIONAL and OFF. LeadProof never sends unless you turn this on AND approve each batch. docs/sending.md
