@@ -9,7 +9,7 @@ from .extract import keyword_hit
 
 def score_lead(store, cfg, lead) -> float:
     allsig = list(cfg.get("signals", [])) + [x for sg in cfg.get("segments") or [] for x in sg.get("signals") or []]
-    weights = {s["name"]: s.get("weight", 10) for s in allsig}
+    weights = {"decision-maker": 5, **{s["name"]: s.get("weight", 10) for s in allsig}}
     seg = segment_settings(cfg, lead["segment"] if "segment" in lead.keys() else "")
     detail, seen, total = [], set(), 0.0
     ev = [e for e in store.evidence_for(lead["id"]) if e["verified"]]

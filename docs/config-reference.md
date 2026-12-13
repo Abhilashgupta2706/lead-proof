@@ -26,6 +26,15 @@ File: `leadproof.config.yaml`. Secrets never go in it; they go in `.env`. Unknow
 ## `signals`
 List of `{name, keywords: [..], weight}`. `weight` 1 to 100. A keyword matches whole words, case-insensitive, with flexible spaces. The matching sentence is the quote (at most 400 characters, at most 2 per signal per page).
 
+### Built-in site cues: `signals_builtin`
+`signals_builtin: [phone-only-booking, outdated-site, manual-forms, hiring-tech]` (global or per segment) adds ready-made signals that a business's own site can show as quotable sentences, for example "call to book" or a copyright year before 2019. They are ordinary signals: the sentence must appear verbatim in the fetched page and is re-checked. Absence ("no online booking") cannot be quoted, so it is not detected. Your own signal with the same name wins.
+
+### Decision maker (automatic)
+If the page names an owner or manager in one sentence (for example "Priya Nair, Founder"), the lead gets `name` and `role_title`, plus a verified `decision-maker` evidence row (worth 5 points). Nothing is guessed from outside the page. A named personal email still goes through `compliance.personal_email`.
+
+### `email_check`
+`email_check: {mx: false}`. After each run every lead address is checked for syntax, disposable domains, free providers and role addresses. With `mx: true` the domain (never the address) is looked up through Cloudflare DNS over HTTPS. Invalid addresses (bad syntax, disposable, no MX) are removed from the lead and logged; risky ones (free provider, role address) stay and are logged. "ok" never proves a mailbox exists.
+
 ## `segments` (several audiences in one config)
 
 Each segment is its own audience with its own targeting. Leads are tagged with the segment that found them, and `leadproof report` breaks the funnel down by segment so you can see which audience actually yields.
@@ -119,6 +128,8 @@ List of entries with a `type`:
 Case-insensitive, at the start of a word, with any punctuation or spaces between words. `rfid` also catches `rfids`. Company names are matched on their core: trailing legal suffixes (Pvt, Private, Ltd, Limited, LLP, Inc, Corp, Co, GmbH, LLC, Pte, PLC, and "India" or "(I)" after one of those) are dropped, so `Acme Pvt Ltd`, `Acme Private Limited` and `Acme (I) Ltd` all exclude each other's pages. A short ALL-CAPS acronym such as `ACMX` matches as a whole word only. Domains work too: `example-corp.in` also catches `hr@example-corp.in`. Matching errs toward excluding: a generic core such as `Global Pvt Ltd` excludes every page that says "Global". Use the full distinctive name.
 
 ## sending
+`sending.mode` must be `manual` (the default and the only value accepted): every batch is sent only by a human click in the panel. Automatic sending is not available.
+
 
 Optional and off. See [Sending](sending.md). Credentials are never in the config: `SMTP_USER`, `SMTP_PASSWORD` (and `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM` for custom setups) go in `.env`.
 

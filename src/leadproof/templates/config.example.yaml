@@ -24,6 +24,11 @@ signals:                                # what counts as a reason to get in touc
     keywords: ["hiring a web developer", "looking for a web developer"]
     weight: 40
 
+signals_builtin: [phone-only-booking, outdated-site]   # ready-made cues from the business's own site, quote-checked. See docs/config-reference.md
+
+email_check:
+  mx: false                             # true: look up each address's domain (never the address) through Cloudflare DNS over HTTPS
+
 sources:
   - type: osm                           # free, no key: businesses from OpenStreetMap, then each one's own website is read
     places: ["Sampletown, Exampleland"]
@@ -53,6 +58,7 @@ engine:
   # use_plan: false                         # use the accepted leadproof-data/ai-plan.yaml
 
 sending:                                # OPTIONAL and OFF. LeadProof never sends unless you turn this on AND approve each batch. docs/sending.md
+  mode: manual                          # the only accepted value: sending happens only by a human click in the panel
   enabled: false
   preset: gmail                         # gmail | outlook | custom (custom needs SMTP_HOST). Credentials go in .env only.
   daily_cap: 25                         # hard ceiling per day; a warm-up ramp starts at 5 and adds 2 per day

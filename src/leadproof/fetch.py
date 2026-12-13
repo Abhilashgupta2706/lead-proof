@@ -15,7 +15,7 @@ from .util import EMAIL_FIND_RE, now_iso
 
 USER_AGENT = f"LeadProof/{__version__} (+https://github.com/Abhilashgupta2706/lead-proof)"
 MAX_BYTES = 2_000_000
-TEXT_TYPES = ("text/", "application/xhtml", "application/xml", "application/json", "application/rss", "application/atom")
+TEXT_TYPES = ("text/", "application/xhtml", "application/xml", "application/json", "application/dns-json", "application/rss", "application/atom")
 
 
 class Blocked(Exception):

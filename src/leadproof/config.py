@@ -30,7 +30,8 @@ DEFAULTS = {
            "price_in_per_mtok_usd": 0, "price_out_per_mtok_usd": 0},
     "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["search", "web"],
                "allowed_hosts": [], "use_plan": False},
-    "sending": {"enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
+    "email_check": {"mx": False},
+    "sending": {"mode": "manual", "enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
              "warmup_start": 5, "warmup_step": 2, "max_failures": 3,
              "window": {"timezone": "UTC", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:00", "end": "17:00"}},
     "google": {"backup": False, "spreadsheet_id": ""},
@@ -148,6 +149,13 @@ def validate(cfg: dict) -> list[str]:
             if not isinstance(s, dict) or not s.get("name") or not s.get("keywords"):
                 errs.append(f"segments[{i}].signals[{j}] needs a name and a non-empty keywords list")
         errs += _check_sources(sg.get("sources") or [], f"segments[{i}].sources")
+    from .site_cues import CUES
+    for where, names in [("signals_builtin", cfg.get("signals_builtin"))] + [(f"segments[{i}].signals_builtin", (sg or {}).get("signals_builtin")) for i, sg in enumerate(cfg.get("segments") or [])]:
+        bad = [n for n in names or [] if n not in CUES]
+        if bad:
+            errs.append(f"{where} has unknown cue(s) {bad}; known: {sorted(CUES)}")
+    if (cfg.get("sending") or {}).get("mode", "manual") != "manual":
+        errs.append("sending.mode must be 'manual': every batch is sent only by a human click in the panel. Automatic sending is not available (see AGENTS.md).")
     c = cfg.get("compliance", {})
     if c.get("personal_email") not in ("block", "review", "allow"):
         errs.append("compliance.personal_email must be block, review or allow")
@@ -225,6 +233,15 @@ def _apply_plan(cfg) -> None:
             cfg.setdefault("segments", []).append(sg)
 
 
+def _apply_builtin_cues(cfg) -> None:
+    """Turn `signals_builtin: [names]` (global or per segment) into ordinary signals. Unknown names are reported by validate()."""
+    from .site_cues import expand
+    cfg["signals"] = list(cfg.get("signals") or []) + expand(cfg.get("signals"), cfg.get("signals_builtin"))
+    for sg in cfg.get("segments") or []:
+        if sg.get("signals_builtin"):
+            sg["signals"] = list(sg.get("signals") or cfg.get("signals") or []) + expand(sg.get("signals") or cfg.get("signals"), sg["signals_builtin"])
+
+
 def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Config:
     p = Path(path) if path else Path.cwd() / CONFIG_NAME
     if p.is_dir():
@@ -241,6 +258,7 @@ def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Confi
     cfg.root = p.parent.resolve()
     apply_env(cfg.root / ".env")
     _apply_plan(cfg)
+    _apply_builtin_cues(cfg)
     if strict:
         errs = validate(cfg)
         if errs:
