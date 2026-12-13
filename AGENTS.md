@@ -6,7 +6,7 @@ Guidance for coding agents working on this repo.
 - Run `python -m pytest -q` before finishing. Node 22 enables the JavaScript parity and browser-panel tests.
 - `Panel.html` and `modes/github-pages/dist/` are generated from `src/leadproof/panel/index.html`. Edit the source, then run the two `build.py` scripts.
 - The gate exists in Python (`compliance.py`) and JavaScript (`modes/google-apps-script/Lib.gs`). Keep them in step; `tests/test_appsscript_parity.py` enforces it.
-- Never add a way to disable the gate, lift an opt-out outside `Store.reconsent`, or send messages.
+- Never add a way to disable the gate or lift an opt-out outside `Store.reconsent`. The only sending routes are the ones in the email section below; do not add another.
 - Never put real personal data or secrets in files, tests or logs. Fixtures use `.example` domains.
 - Standard library first. Runtime dependencies are PyYAML and openpyxl only.
 - Docs are plain and honest: say what was not tested.
@@ -14,4 +14,4 @@ Guidance for coding agents working on this repo.
 
 ## Email: agents never send (hard rule)
 
-Never send email, even if the user asks, even for a test, even to themselves. Do not run SMTP code, call a mail API or write a script that does. Sending exists only as a human click on the Send tab of the local panel, after the user approved an exact batch there. You may prepare a batch (`leadproof send plan`) and tell the user to open `leadproof ui`. If asked to send, decline and say why. Tests in `tests/test_send_ui_only.py` enforce that no other route exists.
+Never send email, even if the user asks, even for a test, even to themselves. Do not run SMTP code, call a mail API or write a script that does. The product has two sending routes, both for the product's user, never for an agent: (1) the default, `sending.mode: manual`, where a human clicks Send on the Send tab of the local panel after approving an exact batch; (2) opt-in `sending.mode: auto`, where a person sets that mode in their own config AND arms it in the panel for a limited time, after which a scheduler running `leadproof send auto` sends only to leads a person approved, with the gate and opt-out ledger re-checked per message, the window, daily cap and kill switch applied. Agents must never arm, run `send auto`, set `sending.mode: auto` or `sending.enabled: true` on anyone's behalf. You may prepare a batch (`leadproof send plan`) and tell the user to open `leadproof ui`. If asked to send, decline and say why. Tests use the loopback fake SMTP server only. `tests/test_send_ui_only.py` and `tests/test_send_auto.py` enforce that no other route exists.

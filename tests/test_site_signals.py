@@ -43,12 +43,12 @@ def test_modern_page_gives_no_cue(cfg, store, fetcher, net):
     assert store.all_leads() == []
 
 
-def test_unknown_cue_and_manual_only_sending_are_rejected(cfg):
+def test_unknown_cue_and_bad_sending_mode_are_rejected(cfg):
     cfg["signals_builtin"] = ["nope"]
     assert any("unknown cue" in e for e in cfgmod.validate(cfg))
     cfg["signals_builtin"] = []
-    cfg["sending"]["mode"] = "auto"
-    assert any("sending.mode must be 'manual'" in e for e in cfgmod.validate(cfg))
+    cfg["sending"]["mode"] = "whenever"
+    assert any("sending.mode must be" in e for e in cfgmod.validate(cfg))
     cfg["sending"]["mode"] = "manual"
     assert cfgmod.validate(cfg) == []
 

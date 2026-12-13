@@ -31,7 +31,7 @@ DEFAULTS = {
     "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["search", "web"],
                "allowed_hosts": [], "use_plan": False},
     "email_check": {"mx": False},
-    "sending": {"mode": "manual", "enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
+    "sending": {"mode": "manual", "auto_max_per_run": 10, "auto_max_days": 7, "enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
              "warmup_start": 5, "warmup_step": 2, "max_failures": 3,
              "window": {"timezone": "UTC", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:00", "end": "17:00"}},
     "google": {"backup": False, "spreadsheet_id": ""},
@@ -154,8 +154,12 @@ def validate(cfg: dict) -> list[str]:
         bad = [n for n in names or [] if n not in CUES]
         if bad:
             errs.append(f"{where} has unknown cue(s) {bad}; known: {sorted(CUES)}")
-    if (cfg.get("sending") or {}).get("mode", "manual") != "manual":
-        errs.append("sending.mode must be 'manual': every batch is sent only by a human click in the panel. Automatic sending is not available (see AGENTS.md).")
+    sdm = cfg.get("sending") or {}
+    if sdm.get("mode", "manual") not in ("manual", "auto"):
+        errs.append("sending.mode must be 'manual' (a human clicks Send on every batch) or 'auto' (see docs/sending.md)")
+    for k, hi in (("auto_max_per_run", 50), ("auto_max_days", 14)):
+        if not isinstance(sdm.get(k, 1), int) or not 1 <= sdm.get(k, 1) <= hi:
+            errs.append(f"sending.{k} must be 1 to {hi}")
     c = cfg.get("compliance", {})
     if c.get("personal_email") not in ("block", "review", "allow"):
         errs.append("compliance.personal_email must be block, review or allow")

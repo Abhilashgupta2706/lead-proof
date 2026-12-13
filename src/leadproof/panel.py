@@ -137,6 +137,7 @@ def make_handler(state: PanelState):
                     cfg = state.cfg
                     rows = st.db.execute("SELECT id, hash, state, approved_hash, draft_ids, created_at FROM send_batches ORDER BY id DESC LIMIT 10").fetchall()
                     return self._send(200, {
+                        "mode": cfg["sending"].get("mode", "manual"), "armed": sendmod.arm_state(st),
                         "enabled": bool(cfg["sending"]["enabled"]), "kill_switch": sendmod.killed(st) or None,
                         "problems": sendmod.problems(cfg), "sent_today": sendmod.sent_today(st, cfg), "cap_today": sendmod.effective_cap(st, cfg),
                         "window": sendmod.in_window(cfg)[1] or "open now", "job": state.send_job,
@@ -172,6 +173,14 @@ def make_handler(state: PanelState):
                 if act == "plan":
                     r = sendmod.plan(st, cfg)
                     return self._send(200, {k: v for k, v in r.items() if k != "entries"})
+                if act == "arm":
+                    days = int(body.get("days", 0))
+                    if str(body.get("phrase", "")).strip() != f"ARM {days} DAYS":
+                        return self._send(409, {"error": f"type exactly: ARM {days} DAYS"})
+                    return self._send(200, {"ok": True, "armed": sendmod._issue_arm(st, cfg, days)})
+                if act == "disarm":
+                    sendmod.disarm(st)
+                    return self._send(200, {"ok": True})
                 if act in ("stop", "resume"):
                     sendmod.kill(st, "stopped in the panel") if act == "stop" else sendmod.resume(st)
                     return self._send(200, {"ok": True})
