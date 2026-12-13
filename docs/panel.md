@@ -15,3 +15,7 @@ Design: one HTML file, no build step, no external fonts or scripts. Light and da
 ## The same panel elsewhere
 
 The Apps Script and static-site panels are generated from this one file by `modes/google-apps-script/build.py` and `modes/github-pages/build.py`. Only the data layer changes. CI fails if `Panel.html` is stale.
+
+## Send tab
+
+With `sending.enabled: true` the panel shows a Send tab: prepare a batch, read it, approve its exact hash, preview, and click Send after typing `SEND <n>`. If you set `sending.mode: auto`, it also shows an "Automatic sending" card where you arm for 1 to `sending.auto_max_days` days by typing `ARM <n> DAYS`, and disarm at any time. See [Sending](sending.md).
