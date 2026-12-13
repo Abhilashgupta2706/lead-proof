@@ -66,6 +66,7 @@ class FakeNet:
 @pytest.fixture(autouse=True)
 def _search_key(monkeypatch):
     monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "test-key-not-real")
+    monkeypatch.delenv("CI", raising=False)   # gbackup refuses to create a sheet when CI is set; tests that need that set it themselves
 
 
 @pytest.fixture
