@@ -25,7 +25,7 @@ Do not put this folder in a public repository. Your config holds your postal add
 The three parts that matter most:
 
 1. `signals`: phrases a real person would write that mean "this lead has the problem I solve". Example: `"looking for a web developer"`. Vague keywords give vague evidence.
-2. `sources`: where to look. Start with a few `web` URLs you chose by hand.
+2. `sources`: where to look. `osm` (free, no key) lists businesses with a website in a place you name, for example `{type: osm, places: ["Pune, India"], tags: ["amenity=dentist"]}`. `search` (optional) needs a Brave or SerpApi key in `.env` and is skipped without one. `web` takes URLs you chose by hand. See [Sources](sources.md). Also consider `signals_builtin: [phone-only-booking, outdated-site]` for ready-made cues from a business's own site.
 3. `offer` and `compliance`: your name, company and postal address, and the rule packs for the countries you contact. Drafts are blocked until these are filled in.
 
 Full list of keys: [config-reference.md](config-reference.md).
@@ -56,7 +56,7 @@ leadproof draft generate                # template drafts that pass the gate
 leadproof export --format xlsx          # leads, evidence and the opt-out ledger
 ```
 
-By default LeadProof never sends. Copy a ready draft into your own mail account. If you want it to send for you, see [Sending](sending.md): off by default, every batch needs your approval. Honour replies that say stop with `leadproof optout add someone@example.com`.
+By default LeadProof never sends. Copy a ready draft into your own mail account. If you want it to send for you, see [Sending](sending.md): off by default; either you click Send on each batch (`sending.mode: manual`), or you opt in to `sending.mode: auto` and arm it in the panel for a limited time. Honour replies that say stop with `leadproof optout add someone@example.com`.
 
 ## 7. Keep it tidy
 

@@ -128,13 +128,14 @@ List of entries with a `type`:
 Case-insensitive, at the start of a word, with any punctuation or spaces between words. `rfid` also catches `rfids`. Company names are matched on their core: trailing legal suffixes (Pvt, Private, Ltd, Limited, LLP, Inc, Corp, Co, GmbH, LLC, Pte, PLC, and "India" or "(I)" after one of those) are dropped, so `Acme Pvt Ltd`, `Acme Private Limited` and `Acme (I) Ltd` all exclude each other's pages. A short ALL-CAPS acronym such as `ACMX` matches as a whole word only. Domains work too: `example-corp.in` also catches `hr@example-corp.in`. Matching errs toward excluding: a generic core such as `Global Pvt Ltd` excludes every page that says "Global". Use the full distinctive name.
 
 ## sending
-`sending.mode` must be `manual` (the default and the only value accepted): every batch is sent only by a human click in the panel. Automatic sending is not available.
-
 
 Optional and off. See [Sending](sending.md). Credentials are never in the config: `SMTP_USER`, `SMTP_PASSWORD` (and `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM` for custom setups) go in `.env`.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `mode` | `manual` | `manual`: you click Send on each approved batch in the panel. `auto`: opt-in; also needs you to arm it in the panel (typed `ARM <n> DAYS`), then `leadproof send auto` sends to leads you approved. |
+| `auto_max_per_run` | 10 | Auto mode: most messages one `send auto` pass will send (1 to 50). |
+| `auto_max_days` | 7 | Auto mode: longest time one arming can last (1 to 14). |
 | `enabled` | false | Master switch. |
 | `preset` | `gmail` | `gmail`, `outlook` or `custom`. |
 | `daily_cap` | 25 | Hard ceiling per day (1 to 200). |

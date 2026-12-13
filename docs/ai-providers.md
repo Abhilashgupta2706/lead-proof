@@ -16,6 +16,17 @@ Keys live in `.env` only: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY
 
 `agent` means no key at all: your own agent session does the work (see [Engine modes](engine-modes.md)). `engine.mode` decides how much AI is used.
 
+## Which option do I need? (and does it need a key)
+
+| Option | Setting | Key or cost | Use it when |
+|---|---|---|---|
+| **No AI** | `engine.mode: rules`, `ai.provider: none` | none, free | You want the predictable default. Finding, signals, site cues, the gate, export and template drafts all work. |
+| **Your own agent** (Claude Code on a Claude plan, Codex, Gemini CLI...) | `ai.provider: agent` | **no API key**; uses the agent's own plan or login. Not unattended. | You already pay for an agent. LeadProof writes jobs, your agent session answers them (`/leadproof-judge`, `leadproof ai jobs / submit`). Quotes are still code-verified. |
+| **Ollama** (local model) | `ai.provider: ollama`, `ai.model: <name>` | **no key**, no cost, nothing leaves your machine. Needs hardware and a pulled model. | Privacy, or you want AI without a bill. Quality depends on the model. |
+| **API key** (Anthropic, OpenAI, Gemini) | `ai.provider: anthropic` etc. and the key in `.env` | **key required**, billed per token by the vendor. A chat subscription (Claude Pro, ChatGPT Plus, Gemini Pro) is **not** an API key. | You want it unattended (cron, Actions) or the best quality. Set `budget.max_ai_calls_per_run`. |
+
+`engine.mode` says how much AI is used: `rules` (none), `ai_assisted` (a model judges each lead after rules find it), `ai_full` (a model also reads pages and plans targeting). Any AI mode needs one of the providers above; with `ai.provider: none` config validation refuses it. See [Engine modes](engine-modes.md).
+
 ## What needs AI and what does not
 
 | Command | AI? |

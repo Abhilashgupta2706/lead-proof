@@ -2,7 +2,7 @@
 
 **Every lead comes with proof, and the tool says no when it should.**
 
-LeadProof finds potential customers from public pages and feeds, and keeps a lead only if it can show a real sentence from a real page that explains why that person or company is worth contacting. It then runs every lead through a compliance gate before anything is exported or drafted. It does not send email. It runs on your own computer by default, stores data in one SQLite file, and has no server, no account and no telemetry.
+LeadProof finds potential customers from OpenStreetMap, an optional web-search API, and pages you choose, and keeps a lead only if it can show a real sentence from a real page that explains why that person or company is worth contacting. It then runs every lead through a compliance gate before anything is exported or drafted. It does not send email unless you turn that on yourself (off by default, see below). It runs on your own computer by default, stores data in one SQLite file, and has no server, no account and no telemetry.
 
 It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (setup, find, score, draft, export, judge) that work in Claude Code and other agents. Licence: MIT. Unofficial, and not affiliated with Anthropic, Google, Telegram or any lead-data vendor.
 
@@ -15,11 +15,14 @@ It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (
 | Why is this lead on my list? | Each lead stores a quoted sentence, its source URL, the fetch time and a hash of the saved page. `leadproof verify` re-opens the saved page and checks the quote is still there. No quote, no lead. |
 | Can I trust the contact address? | Only addresses published on the source page, or supplied by you, can pass. Guessed addresses never pass. Named personal addresses need your review. |
 | What stops me emailing someone who opted out? | An append-only opt-out ledger, stored as hashes, applied last on every import and every run. An old backup cannot bring someone back. |
-| Does it send for me? | Not unless you turn it on. By default it only writes drafts that quote the evidence and carry your opt-out line and postal address. Optional sending (`sending.enabled`, your own SMTP, an app password in `.env`) can only be started by you clicking Send in the local panel after approving an exact batch: no command, skill or assistant can send. Daily cap, send window, random spacing, kill switch, and a gate re-check before every message. See [Sending](docs/sending.md) and its risks. |
+| Does it send for me? | Not unless you turn it on. By default it only writes drafts that quote the evidence and carry your opt-out line and postal address. Optional sending uses your own SMTP (`sending.enabled`, app password in `.env`) in one of two modes. **`sending.mode: manual` (default):** you click Send in the local panel after approving an exact batch. **`sending.mode: auto` (opt-in):** you set it in your own config AND arm it in the panel for 1 to 14 days; a scheduler running `leadproof send auto` then sends only to leads you approved. No skill or assistant can arm it or send. Both modes: daily cap with warm-up, send window, random spacing, kill switch, and a gate and opt-out re-check before every message. See [Sending](docs/sending.md) and its risks. |
+| Where does it look? | `osm`: free, no key, businesses from OpenStreetMap by place and tag, then each business's own website. `search`: optional open-web search through Brave or SerpApi, used only if you put a key in `.env`, skipped otherwise. `web`: pages or sitemaps you chose. `csv`: your own list. A search result is only a URL: the page is fetched and must contain a quote. See [Sources](docs/sources.md). |
+| How does it spot a need from a website? | Built-in cues (`signals_builtin`, for example "call to book" or a copyright year before 2019) plus your own signal phrases. Each is a quoted sentence from the page, re-checked. If the page names an owner or manager ("Priya Nair, Founder") the lead gets that name and role with its own verified quote. See [Config reference](docs/config-reference.md). |
+| Are addresses checked? | Free checks after each run: syntax, disposable domains, free providers, role addresses, and optional MX lookup (`email_check.mx`, domain only, through Cloudflare DNS over HTTPS). Invalid addresses are dropped from the lead; nothing guesses or probes a mailbox. |
 | Where does my data live? | On your machine, in `leadproof-data/`. Optional mirror to your own Google Sheet, with your own OAuth client. Nothing is hosted by the project. |
 | Can I aim it at several audiences? | Yes. Describe who you sell to (industries, size, region, buyer role, tone, language) and add `segments`, each with its own sources, signals, offer line and score bonus. A global exclusion list keeps anyone out of every segment. The report shows yield per segment. Nothing about a niche is built into the code; `examples/` holds templates for clinics, agencies, SaaS and a three-segment setup. |
 | Can an AI do the finding, like other tools? | Yes, by choice. `engine.mode: ai_assisted` has a model judge each lead and summarise its pain, goal and objection. `ai_full` also reads your site to propose targeting and reads every page. Every AI claim must quote the page and code verifies the quote, so the model can lose leads but cannot invent them. `rules` stays the free, predictable default. With `ai.provider: agent` your own agent session does the AI, no key. See [Engine modes](docs/engine-modes.md). |
-| What does it cost? | Nothing, unless you opt in to AI. Finding, the gate and export never call a model. `draft generate --ai` can use your own key for Anthropic, Gemini, OpenAI or a local Ollama model ([AI providers](docs/ai-providers.md)), billed per token by that vendor. Fetching is free. |
+| What does it cost? | Nothing, unless you opt in to AI or a search key. OpenStreetMap is free. Brave gives about 1,000 queries a month free (card asked), SerpApi 250; check their pages. Finding, the gate and export never call a model. `draft generate --ai` can use your own key for Anthropic, Gemini, OpenAI or a local Ollama model ([AI providers](docs/ai-providers.md)), billed per token by that vendor. Fetching is free. |
 
 ## Install
 
@@ -60,7 +63,7 @@ Details: [docs/modes/overview.md](docs/modes/overview.md). Nothing is hosted und
 
 ## What was tested, and what was not
 
-- 80 automated tests pass: evidence verification, the gate and rule packs, robots.txt handling, opt-out ledger, export and import (xlsx and CSV, formula payloads, newer-wins, schema versions), the Telegram message filter, the Google client against a fake API, the panel's security checks, and parity between the Python gate and the JavaScript gate used in modes 3A and 3B.
+- 193 automated tests pass: evidence verification, the gate and rule packs, robots.txt handling, opt-out ledger, export and import (xlsx and CSV, formula payloads, newer-wins, schema versions), the Telegram message filter, the Google client against a fake API, the panel's security checks, and parity between the Python gate and the JavaScript gate used in modes 3A and 3B.
 - **Not tested live:** real Google OAuth and Sheets, a real Telegram bot, Apps Script inside Google, GitHub Actions and Pages runs, Netlify, and the plugin install paths. These need your accounts. Each mode's guide lists the checks to run the first time.
 - **Yield is unmeasured.** Nobody has yet reported what share of pages in a given niche produce a usable, evidenced lead. Run `leadproof report` on your own data and post the numbers in an issue (there is a template). Treat any figure you read elsewhere, including from other tools, as unproven.
 
@@ -69,7 +72,7 @@ Details: [docs/modes/overview.md](docs/modes/overview.md). Nothing is hosted und
 | | LeadProof | Sellbird | datix-lead-hunter | Lead Finder skill |
 |---|---|---|---|---|
 | Licence | MIT | AGPL-3.0 with a CLA | MIT | a single document, no repo |
-| Sends email | No | Yes, with limits | No | via Instantly |
+| Sends email | Optional, off by default: manual click, or opt-in auto armed by you | Yes, with limits | No | via Instantly |
 | Quote-verified evidence per lead | Yes, re-checkable | No | No | Yes, in drafts |
 | Compliance gate runs locally | Yes, on by default | Partly (opt-out, address, do-not-contact) | No | Checks before a batch |
 | Maturity | New, 0.1.0 | Large, about 10.8k stars | New, 0 stars | Unversioned |
@@ -83,7 +86,7 @@ LeadProof is smaller on purpose. If you want a full find-write-send-reply loop, 
 - [Config reference](docs/config-reference.md)
 - [Sending (optional) and its risks](docs/sending.md)
 - [Engine modes: rules, AI-assisted, AI-full](docs/engine-modes.md)
-- [AI providers: Anthropic, Gemini, OpenAI, Ollama, or none](docs/ai-providers.md)
+- [AI providers: which option needs a key (none, agent, Ollama, API key)](docs/ai-providers.md)
 - [Sources](docs/sources.md)
 - [Compliance and legal notes](docs/compliance.md)
 - [Export and import](docs/export-import.md)

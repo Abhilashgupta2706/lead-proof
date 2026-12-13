@@ -1,6 +1,6 @@
 # Sending (optional, off by default)
 
-LeadProof drafts. Sending exists for people who want it, and it stays off until **you** turn it on, set up an email account and approve each batch. Nothing ever sends on its own.
+LeadProof drafts. Sending exists for people who want it, and it stays off until **you** turn it on and set up an email account. Two modes: `sending.mode: manual` (default) where you approve each batch and click Send, and opt-in `sending.mode: auto` (see "Automatic mode" below) which only runs while you have armed it in the panel. Nothing sends unless you set it up that way; skills and assistants cannot send or arm.
 
 ## Set up
 
@@ -8,6 +8,7 @@ LeadProof drafts. Sending exists for people who want it, and it stays off until 
 2. In `leadproof.config.yaml`:
    ```yaml
    sending:
+     mode: manual             # manual (default) | auto, see "Automatic mode"
      enabled: true
      preset: gmail            # gmail | outlook | custom
      daily_cap: 25
