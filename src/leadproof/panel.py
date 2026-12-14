@@ -217,13 +217,12 @@ def make_handler(state: PanelState):
                     ok = lambda x: isinstance(x, str) and x.startswith("https://")
                     return self._send(200, {"show": a.get("show", True) is not False, "author": str(a.get("author") or ""),
                                             "links": [{"label": str(x.get("label", ""))[:40], "url": x["url"]} for x in (a.get("links") or []) if isinstance(x, dict) and ok(x.get("url"))],
-                                            "credits": [str(c)[:300] for c in (a.get("credits") or [])],
                                             "bio": str(a.get("bio") or "")[:400],
+                                            "used": [{"name": str(x.get("name", ""))[:60], "url": x["url"], "text": str(x.get("text", ""))[:500], "how": str(x.get("how", ""))[:400],
+                                                      "install": [str(i)[:200] for i in (x.get("install") or [])][:6]}
+                                                     for x in (a.get("used") or []) if isinstance(x, dict) and ok(x.get("url"))][:6],
                                             "projects": [{"name": str(x.get("name", ""))[:60], "url": x["url"], "text": str(x.get("text", ""))[:300]}
                                                          for x in (a.get("projects") or []) if isinstance(x, dict) and ok(x.get("url"))][:12],
-                                            "skill": ({"name": str(sk.get("name", ""))[:60], "url": sk["url"], "text": str(sk.get("text", ""))[:500],
-                                                       "install": [str(i)[:200] for i in (sk.get("install") or [])][:6]}
-                                                      if isinstance(sk := a.get("skill"), dict) and ok(sk.get("url")) else None),
                                             "engine": __import__("leadproof").build_info()})
                 if u.path == "/api/rules":
                     return self._send(200, effective_rules(state.cfg["compliance"]["packs"], state.cfg["compliance"]))
