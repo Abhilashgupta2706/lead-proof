@@ -17,9 +17,7 @@ I found this on {source_url}: "{quote}"
 
 {offer_line}
 
-{sender_name}
-{sender_company}
-{postal_address}
+{sender_block}
 
 {opt_out_line}"""
 
@@ -27,13 +25,11 @@ NO_QUOTE_AI_TEMPLATE = """Hi {first_name},
 
 {paragraph}
 
-I came across {company} in a public listing ({source_url}), so this is a plain introduction.
+I found {company} on {source_name} ({source_url}), so this is a plain introduction.
 
 If it is not relevant, no reply is needed.
 
-{sender_name}
-{sender_company}
-{postal_address}
+{sender_block}
 
 {opt_out_line}"""
 
@@ -43,15 +39,13 @@ NO_QUOTE_TEMPLATE = """Hi {first_name},
 
 {placeholder}
 
-I came across {company} in a public listing ({source_url}), so this is a plain introduction.
+I found {company} on {source_name} ({source_url}), so this is a plain introduction.
 
 {offer_line}
 
 If it is not relevant, no reply is needed.
 
-{sender_name}
-{sender_company}
-{postal_address}
+{sender_block}
 
 {opt_out_line}"""
 
@@ -112,6 +106,21 @@ def needs_opening(store, lead_id: str) -> bool:
 DEFAULT_SUBJECT = "A question about {company}"
 
 
+def sender_block(offer) -> str:
+    """Name, trading name and postal address, one per line, each once (a trading name equal to the name is not repeated)."""
+    lines, seen = [], set()
+    for v in (offer.get("sender_name", ""), offer.get("sender_company", ""), offer.get("postal_address", "")):
+        v = (v or "").strip()
+        if v and norm_ws(v).casefold() not in seen:
+            seen.add(norm_ws(v).casefold())
+            lines.append(v)
+    return "\n".join(lines)
+
+
+def source_name(lead) -> str:
+    return "OpenStreetMap, a public map" if (lead["source"] or "").startswith("osm") else "a public listing"
+
+
 def render(cfg, lead, evidence, offer_override: str | None = None, paragraph: str | None = None) -> tuple[str, str]:
     """evidence None = a lead the owner picked by hand with no verified quote: a plain, honest introduction that makes no claim about them."""
     offer, d = cfg["offer"], cfg["draft"]
@@ -124,16 +133,16 @@ def render(cfg, lead, evidence, offer_override: str | None = None, paragraph: st
         "first_name": first, "company": lead["company"] or lead["domain"], "source_url": evidence["source_url"],
         "quote": norm_ws(evidence["quote"]), "offer_line": offer_override or segment_settings(cfg, lead["segment"])["offer_line"] or offer.get("description") or offer.get("name") or "",
         "sender_name": offer.get("sender_name", ""), "sender_company": offer.get("sender_company", ""),
-        "postal_address": offer.get("postal_address", ""), "opt_out_line": d.get("opt_out_line", ""), "placeholder": PLACEHOLDER, "paragraph": paragraph or "",
+        "postal_address": offer.get("postal_address", ""), "sender_block": sender_block(offer), "source_name": source_name(lead), "opt_out_line": d.get("opt_out_line", ""), "placeholder": PLACEHOLDER, "paragraph": paragraph or "",
     }
     return DEFAULT_SUBJECT.format(**vals), tpl.format(**vals)
 
 
-def save_draft(store, gate: Gate, lead, subject: str, body: str, ai: bool = False) -> dict:
+def save_draft(store, gate: Gate, lead, subject: str, body: str, ai: bool = False, note: str = "") -> dict:
     res = gate.check_draft(lead, subject, body)
     did = new_id()
-    store.db.execute("INSERT INTO drafts (id,lead_id,subject,body,status,created_at,gate,ai,reviewed_hash) VALUES (?,?,?,?,?,?,?,?,'')",
-                     (did, lead["id"], subject, body, "ready" if res.passed else "blocked", now_iso(), json.dumps(res.as_dict()), 1 if ai else 0))
+    store.db.execute("INSERT INTO drafts (id,lead_id,subject,body,status,created_at,gate,ai,reviewed_hash,note) VALUES (?,?,?,?,?,?,?,?,'',?)",
+                     (did, lead["id"], subject, body, "ready" if res.passed else "blocked", now_iso(), json.dumps(res.as_dict()), 1 if ai else 0, note[:300]))
     store.log(lead["id"], "draft", "ready" if res.passed else "blocked: " + ",".join(r["rule"] for r in res.reasons))
     store.db.commit()
     return {"id": did, "passed": res.passed, "reasons": res.reasons}
@@ -222,7 +231,7 @@ def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None)
         store.db.execute("UPDATE drafts SET status='superseded' WHERE lead_id=? AND status IN ('ready','blocked')", (lead_id,))
     if para is None:
         subj, body = render(cfg, lead, ev[0] if ev else None)
-        r = save_draft(store, gate, lead, subj, body, ai=False)
+        r = save_draft(store, gate, lead, subj, body, ai=False, note="AI did not write this: " + err if err else "")
         return {"ai": False, "draft": r["id"], "kept": False, "error": err}
     subj, body = render(cfg, lead, ev[0] if ev else None, offer_override=None if not ev else para, paragraph=None if ev else para)
     r = save_draft(store, gate, lead, subject, body, ai=True)

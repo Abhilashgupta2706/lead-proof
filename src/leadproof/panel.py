@@ -28,12 +28,43 @@ from .db import Store, draft_reviewed, optout_key
 
 class PanelState:
     def __init__(self, cfg, pin: str | None = None, lan: bool = False):
-        self.cfg, self.lan, self.pin = cfg, lan, pin
+        self._cfg, self.lan, self.pin = cfg, lan, pin
+        self._stamp = self._stamps()
         self.token = secrets.token_urlsafe(24)
         self.sessions: dict = {}          # session id -> CSRF token for that session
         self.confirms: dict = {}          # one-time confirm token -> (session id, batch id, approved hash, expires)
         self.send_job: dict = {"running": False, "result": None}
         self.fails: list = []
+
+    def _stamps(self):
+        from .config import CONFIG_NAME
+        root = getattr(self._cfg, "root", None)
+        out = []
+        for n in ((CONFIG_NAME,) if root else ()):
+            try:
+                out.append((root / n).stat().st_mtime_ns)
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    @property
+    def cfg(self):
+        """The config as it is on disk now. `lp.py` rewrites the config each time it runs, so a panel started earlier would otherwise keep
+        checking drafts against an old postal address or opt-out line. A broken file keeps the config already in memory."""
+        stamp = self._stamps()
+        if stamp != self._stamp:
+            try:
+                from . import config as cfgmod
+                self._cfg = cfgmod.load(self._cfg.root)
+            except Exception:
+                pass
+            self._stamp = stamp
+        return self._cfg
+
+    @cfg.setter
+    def cfg(self, value):
+        self._cfg = value
+        self._stamp = self._stamps()
 
     def rate_limited(self) -> bool:
         now = time.time()
@@ -41,13 +72,16 @@ class PanelState:
         return len(self.fails) >= 5
 
 
-def _draft_view(st, lead_id):
+def _draft_view(st, lead_id, cfg):
+    """The draft as it stands now. The reasons come from checking the current text against the current config, not from the stored result."""
     d = draftmod.current_draft(st, lead_id)
     if d is None:
         return None
-    g = json.loads(d["gate"] or "{}")
+    lead = st.get_lead(lead_id)
+    res = Gate(st, cfg).check_draft(lead, d["subject"], d["body"])
+    why = [f'{r["rule"]}: {r["detail"]}' for r in res.reasons] + ["send check: " + w for w in sendmod.hard_check(cfg, d["subject"], d["body"])]
     return {"id": d["id"], "subject": d["subject"], "body": d["body"], "status": d["status"], "ai": bool(d["ai"]), "reviewed": draft_reviewed(d),
-            "reasons": [f'{r["rule"]}: {r["detail"]}' for r in g.get("reasons", [])]}
+            "note": d["note"] if "note" in d.keys() else "", "reasons": why}
 
 
 def make_handler(state: PanelState):
@@ -140,7 +174,7 @@ def make_handler(state: PanelState):
                         g = gate.get(l["id"])
                         out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score", "phone", "notes", "url", "source", "manual_use")},
                                     "prospect": not any(e["verified"] for e in st.evidence_for(l["id"])),
-                                    "draft": _draft_view(st, l["id"]),
+                                    "draft": _draft_view(st, l["id"], state.cfg),
                                     "score_detail": json.loads(l["score_detail"] or "[]"),
                                     "gate": {"passed": bool(g["passed"]), "channel": g["channel"], "reasons": json.loads(g["reasons"])} if g else None,
                                     "evidence": [{"quote": e["quote"], "source_url": e["source_url"], "verified": e["verified"]} for e in st.evidence_for(l["id"])]})

@@ -343,7 +343,7 @@ function leadCard(l,reload){
   body.append($('div',{class:'dbox'},
    $('h4',{},'Email draft',dr?$('span',{class:'tag '+(dr.ai&&!dr.reviewed?'warn':'ok')},dr.ai?(dr.reviewed?'AI-written · you read it':'AI-written · read it before sending'):(dr.reviewed?'Your text':'Template')):null),
    dr?[$('p',{class:'sub'},'Edit the subject and the text freely. Your address, opt-out line and the checks still apply. An AI-written draft cannot be sent until you click Save below.'),sub,ta,
-       dr.status==='blocked'?$('p',{class:'why'},dr.reasons.join('\n')):null]:$('p',{class:'sub'},'No draft yet.'),
+       dr.note?$('p',{class:'why'},dr.note):null,dr.reasons.length?$('p',{class:'why'},dr.reasons.join('\n')):null]:$('p',{class:'sub'},'No draft yet.'),
    $('div',{class:'actions'},dr?$('button',{class:'btn primary',type:'button',onclick:save},'Save · I have read this'):null,
      l.status==='approved'?$('button',{class:'btn',type:'button',onclick:dr?(ev=>twoClick(ev.currentTarget,'Confirm: replace this draft',()=>again(ev))):again},dr?'Write again with AI':'Write with AI'):null)))}
  body.append($('div',{class:'actions'},
