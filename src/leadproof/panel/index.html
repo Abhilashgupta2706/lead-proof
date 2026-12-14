@@ -310,6 +310,19 @@ body.noscroll{overflow:hidden}
 }
 @media(min-width:640px){.fsheet[open]{width:min(92vw,460px);border-radius:var(--r)}}
 @media(max-height:480px) and (orientation:landscape){.fsheet[open]{max-height:96dvh}}
+/* bulk select */
+.card.lead:has(.bsel) h3{padding-right:44px}
+.card.lead{position:relative}
+.bsel{position:absolute;top:6px;right:6px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:1}
+.bsel input{width:22px;height:22px;margin:0;cursor:pointer}
+.bsel input:disabled{cursor:not-allowed;opacity:.35}
+.bulkrow{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.bulkrow:empty{display:none}
+.bulkbar{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));z-index:15;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 8px 28px rgba(0,0,0,.22)}
+.bulkbar[hidden]{display:none}
+.bulkbar .bcount{font-weight:700;flex:1 1 180px}
+.bulkbar .btn{min-height:44px}
+@media(min-width:960px){.bulkbar{bottom:12px}}
 </style>
 </head>
 <body>
@@ -381,6 +394,14 @@ const twoClick=(btn,armed,fn)=>{if(btn.dataset.armed){if(heldKey||Date.now()-btn
   delete btn.dataset.armed;clearTimeout(btn._t);return fn()}
  const was=[...btn.childNodes].map(n=>n.cloneNode(true));btn.dataset.armed='1';btn._at=Date.now();btn.replaceChildren(armed);btn.classList.add('confirm');btn.setAttribute('aria-live','polite');
  btn._t=setTimeout(()=>{delete btn.dataset.armed;if(btn.isConnected){btn.replaceChildren(...was);btn.classList.remove('confirm')}},5000)};
+/* Bulk select. The browser loops over the SAME single-lead routes one at a time (no extra server route, no parallel calls), so every
+   per-lead check still runs. Only cards in one state can be ticked together. Nothing here can reach a send route. */
+const sel=new Set(),BULK_CAP={use:25,approve:10},PERSONAL=/@(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|aol|proton|protonmail|rediffmail)\./i;
+let bulkBusy=null,bulkDraw=()=>{};
+const bulkKind=l=>{if(l.status==='rejected'||l.status==='suppressed'||l.status==='contacted')return null;
+ const prospect=!!l.prospect;if(l.manual_use!==undefined&&prospect&&!l.manual_use)return 'use';
+ if(l.status!=='approved'&&(!prospect||l.manual_use)&&l.email&&l.mail_dns!=='nxdomain'&&l.mail_dns!=='no_mail')return 'approve';return null};
+window.addEventListener('beforeunload',e=>{if(bulkBusy){e.preventDefault();e.returnValue=''}});
 function leadCard(l,reload){
  confirming.delete(l.id);
  const closed=l.status==='rejected'||l.status==='suppressed',ok=!closed&&l.gate&&l.gate.passed,name=l.company||l.domain||l.email||l.id.slice(0,8);
@@ -436,6 +457,7 @@ function leadCard(l,reload){
   closed||!l.manual_use?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),
   closed?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/lead/'+l.id+'/reject',null,'Rejected');twoClick(ev.currentTarget,'Confirm: reject',()=>go(ev))}},svg(ICON.x),'Reject'),
   !(l.email||l.domain)?null:$('button',{class:'btn danger',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger');twoClick(ev.currentTarget,'Confirm: opt out (permanent)',()=>go(ev))}},svg(ICON.ban),'Opt out')));
+ const bk=bulkKind(l);if(bk)c.append($('label',{class:'bsel',title:'Select for a bulk action'},$('input',{type:'checkbox','data-id':l.id,'data-kind':bk,checked:sel.has(l.id),'aria-label':'Select '+name,onchange:e=>{e.target.checked?sel.add(l.id):sel.delete(l.id);bulkDraw()}})));
  return c}
 
 async function viewLeads(){
@@ -466,15 +488,35 @@ async function viewLeads(){
  sheet.addEventListener('close',()=>{document.body.classList.remove('noscroll');fbtn.focus()});
  fbtn.onclick=()=>{document.body.classList.add('noscroll');sheet.showModal()};
  const drawFacetsInto=box=>box.replaceChildren(...FGROUPS.map(([g,t,opts])=>$('div',{class:'fgroup',role:'group','aria-label':t},$('span',{class:'flabel'},t),...opts.map(([k,lab])=>$('button',{class:'chip fopt',type:'button','aria-pressed':String(fsel[g].includes(k)),onclick:()=>{fsel[g]=fsel[g].includes(k)?fsel[g].filter(x=>x!==k):[...fsel[g],k];saveSel();drawF()}},lab,$('span',{class:'n'},String(ls.filter(x=>statusOk(x)&&queryOk(x)&&facetOk(x,g)&&x._f[g]===k).length)))))));
- const list=()=>{const v=ls.filter(match);grid.replaceChildren(...(v.length?v.map(l=>leadCard(l,render)):[$('div',{class:'empty'},ls.length?'No leads match these filters.':'No leads yet. Run: leadproof run')]));
+ const list=()=>{const v=ls.filter(match);{const vis=new Set(v.map(x=>x.id)),n=sel.size;for(const id of[...sel])if(!vis.has(id))sel.delete(id);if(sel.size<n)toast('Selection cleared for cards no longer shown')}grid.replaceChildren(...(v.length?v.map(l=>leadCard(l,render)):[$('div',{class:'empty'},ls.length?'No leads match these filters.':'No leads yet. Run: leadproof run')]));
   sum.replaceChildren('Showing '+v.length+' of '+ls.length,nSel()?$('button',{class:'linkbtn',type:'button',onclick:()=>{fsel=Object.fromEntries(FGROUPS.map(([g])=>[g,[]]));saveSel();drawF()}},'Clear filters'):'');
-  fbtn.replaceChildren('Filters',nSel()?$('span',{class:'n'},String(nSel())):'');showBtn.textContent=v.length?('Show '+v.length+(v.length===1?' lead':' leads')):'No leads match'};
+  fbtn.replaceChildren('Filters',nSel()?$('span',{class:'n'},String(nSel())):'');showBtn.textContent=v.length?('Show '+v.length+(v.length===1?' lead':' leads')):'No leads match';
+  const byK=k=>v.filter(x=>bulkKind(x)===k),nU=byK('use').length,nA=byK('approve').length;
+  bulk.replaceChildren(nU?$('button',{class:'btn',type:'button',disabled:!!bulkBusy,onclick:()=>{sel.clear();byK('use').forEach(x=>sel.add(x.id));list()}},'Tick all "Use anyway" ('+nU+')'):null,nA?$('button',{class:'btn',type:'button',disabled:!!bulkBusy,onclick:()=>{sel.clear();byK('approve').forEach(x=>sel.add(x.id));list()}},'Tick all "Approve" ('+nA+')'):null);
+  bulkDraw()};
+ const bulk=$('div',{class:'bulkrow',role:'group','aria-label':'Select many cards'}),bar=$('div',{class:'bulkbar',role:'region','aria-label':'Bulk action',hidden:true});
+ const byId=Object.fromEntries(ls.map(x=>[x.id,x]));
+ const runBulk=async kind=>{const cap=BULK_CAP[kind];let fresh;try{fresh=Object.fromEntries((await api('/api/leads')).map(x=>[x.id,x]))}catch(e){return toast(e.message)}
+  const ids=[...sel].filter(id=>fresh[id]&&bulkKind(fresh[id])===kind),skipped=sel.size-ids.length,todo=ids.slice(0,cap),fails=[];let done=0;bulkBusy={stop:false};
+  for(const id of todo){if(bulkBusy.stop)break;bulkDraw(done,todo.length);
+   try{await api('/api/lead/'+id+'/'+(kind==='use'?'use-anyway':'approve'),{method:'POST',body:'{}'});done++;sel.delete(id)}catch(e){fails.push((fresh[id].company||fresh[id].domain||id.slice(0,8))+': '+e.message);sel.delete(id)}}
+  const stopped=bulkBusy.stop;bulkBusy=null;const left=ids.length-todo.length;
+  toast((kind==='use'?'Marked ':'Approved ')+done+' of '+todo.length+(stopped?' (stopped)':'')+(fails.length?'. '+fails.length+' failed: '+fails.slice(0,3).join(' | ')+(fails.length>3?' ...':''):'')+(skipped?'. '+skipped+' skipped: their state changed':'')+(left>0?'. '+left+' more still ticked: run it again':'')+(kind==='approve'?'. Nothing is sent: read each draft, then use the Send tab.':'.'));
+  await render()};
+ bulkDraw=(prog,total)=>{const kinds=new Set([...sel].map(id=>byId[id]&&bulkKind(byId[id])).filter(Boolean));const k=[...kinds][0]||null;
+  document.querySelectorAll('.bsel input').forEach(cb=>{cb.checked=sel.has(cb.dataset.id);cb.disabled=!!bulkBusy||(!!k&&cb.dataset.kind!==k)});
+  bar.hidden=!sel.size;if(!sel.size)return;const n=sel.size,cap=BULK_CAP[k]||0,pers=[...sel].filter(id=>byId[id]&&PERSONAL.test(byId[id].email||'')).length;
+  if(bulkBusy){bar.replaceChildren($('span',{class:'bcount',role:'status','aria-live':'polite'},(k==='use'?'Marking ':'Approving ')+((prog||0)+1)+' of '+total+'. Keep this page open.'),$('button',{class:'btn',type:'button',onclick:()=>{bulkBusy.stop=true;toast('Stopping after this lead')}},'Stop'));return}
+  const run=Math.min(n,cap);
+  bar.replaceChildren($('span',{class:'bcount'},n+(n===1?' card selected':' cards selected')+(pers?' ('+pers+' personal mail)':'')+(n>cap?' · '+cap+' at a time':'')),
+   $('button',{class:'btn '+(k==='use'?'warn':'primary'),type:'button',onclick:ev=>twoClick(ev.currentTarget,'Confirm: '+(k==='use'?'use anyway for ':'approve ')+run,()=>runBulk(k))},k==='use'?'Use anyway for '+run:'Approve '+run+' (does not send)'),
+   $('button',{class:'btn',type:'button',onclick:()=>{sel.clear();bulkDraw()}},'Clear'))};
  const drawF=()=>{drawFacetsInto(fbar);drawFacetsInto(sheetBody);list()};
  drawF();
  const live=ls.filter(l=>!shut(l)),kp=(n,t,c)=>$('div',{class:'kpi '+c},$('b',{},String(n)),$('span',{},t));
  main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A lead with a verified quote is ready to review; a prospect is a suggestion you can still pick yourself.')),
   $('div',{class:'kpis'},kp(live.length,'Open',''),kp(live.filter(l=>!l.prospect).length,'Evidenced','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'Gate pass','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'Blocked','k-bad')),
-  $('div',{class:'toolbar'},search,chips,statusel,fbtn),fbar,sum,sheet,grid)}
+  $('div',{class:'toolbar'},search,chips,statusel,fbtn),fbar,sum,bulk,sheet,grid,bar)}
 
 async function viewCompliance(){
  const [o,r]=await Promise.all([api('/api/optouts'),api('/api/rules')]);
@@ -539,7 +581,7 @@ async function viewSend(){
     $('details',{class:'why-score'},$('summary',{},'Preview the email'),$('pre',{style:'white-space:pre-wrap;margin:6px 0 0;font:inherit'},r.body)))});
   kids.push(sec('ready','Ready to send',O.ready.length,O.ready.length?'Nothing is ticked by default. Tick what you want in this batch (at most '+cap+' today).':'No draft is ready. Approve leads, then read their drafts.',
    ...rows,O.ready.length?$('div',{class:'actions'},
-    $('button',{class:'btn',type:'button',disabled:!cap,onclick:()=>{picked=new Set(O.ready.slice(0,cap).map(r=>r.draft_id));render()}},'Tick the first '+Math.min(cap,O.ready.length)),
+    $('button',{class:'btn',type:'button',disabled:!cap,onclick:()=>{picked=new Set(O.ready.slice(0,cap).map(r=>r.draft_id));render()}},'Tick all ready ('+Math.min(cap,O.ready.length)+')'),
     $('button',{class:'btn',type:'button',disabled:!n,onclick:()=>{picked=new Set();render()}},'Clear'),
     $('button',{class:'btn primary',type:'button',disabled:!n||over||!S.enabled,onclick:go(async()=>{const r=await sapi('/api/send/plan',{drafts:[...picked]});toast(r.batch?('Batch '+r.batch+' prepared: '+r.count+' messages. Nothing is sent yet.'):'Nothing could be prepared');if(r.batch){batchOpen=r.batch;picked=new Set()}},null)},(n?'Prepare a batch of '+n:'Prepare a batch'))):null))}
  {const box=sec('batch','Batch',S.batches.length,'A prepared batch is a frozen list. Read it, approve that exact text, then send. If a draft changes after you approve, the batch stops and must be approved again.');
