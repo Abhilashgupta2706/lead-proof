@@ -21,6 +21,7 @@ from . import exchange, report as repmod
 from .db import Store
 from .runner import run_find
 from .score import score_all
+from .util import restrict_to_owner
 
 
 def _out(args, obj, text=None):
@@ -47,7 +48,7 @@ def cmd_init(a):
     envp = target / ".env"
     if not envp.exists():
         envp.write_text(resources.files("leadproof").joinpath("templates/env.example").read_text(), encoding="utf-8")
-        os.chmod(envp, 0o600)
+        restrict_to_owner(envp)
     gi = target / ".gitignore"
     lines = gi.read_text().splitlines() if gi.exists() else []
     add = [x for x in (".env", "leadproof-data/", "*.xlsx", "exports/") if x not in lines]
@@ -368,7 +369,7 @@ def cmd_export(a):
     paths = exchange.export(st, out, a.format)
     paths = paths if isinstance(paths, list) else [paths]
     for p in paths:
-        os.chmod(p, 0o600)
+        restrict_to_owner(p)
     print("Exported (CONTAINS PERSONAL DATA):\n  " + "\n  ".join(map(str, paths)))
     return 0
 

@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import subprocess
+import sys
 import re
 import uuid
 from datetime import datetime, timezone
@@ -85,3 +88,15 @@ def http_url(value: str) -> bool:
     except ValueError:
         return False
     return p.scheme in ("http", "https") and bool(p.netloc)
+
+
+
+def restrict_to_owner(path) -> None:
+    """Make a file readable by its owner only. chmod cannot do that on Windows, so set the access list there."""
+    os.chmod(path, 0o600)
+    if os.name != "nt":
+        return
+    who = subprocess.run(["whoami"], capture_output=True, text=True).stdout.strip()
+    done = who and subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"{who}:F"], capture_output=True).returncode == 0
+    if not done:
+        print(f"WARNING: could not restrict {path}; other accounts on this computer may be able to read it", file=sys.stderr)
