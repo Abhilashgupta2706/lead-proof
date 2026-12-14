@@ -44,6 +44,21 @@ def settings(cfg) -> dict:
             "gemini_paid": bool(a.get("gemini_paid_tier_confirmed"))}
 
 
+def draft_cfg(cfg):
+    """A config view for the Approve-time draft: ai.draft_provider (and ai.draft_model / ai.draft_base_url) override ai.provider for that one call.
+    This lets finding and judging stay on the free 'agent' provider while drafts use a paid API key."""
+    a = dict(cfg.get("ai") or {})
+    dp = (a.get("draft_provider") or "").lower()
+    if not dp:
+        return cfg
+    a.update(provider=dp, model=a.get("draft_model") or "", base_url=a.get("draft_base_url") or "")
+    view = type(cfg)(cfg) if isinstance(cfg, dict) else dict(cfg)
+    view["ai"] = a
+    if hasattr(cfg, "root"):
+        view.root = cfg.root
+    return view
+
+
 def check(cfg) -> list[str]:
     """Problems that stop AI use. Used by validate() and doctor."""
     s = settings(cfg)

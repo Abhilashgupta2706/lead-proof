@@ -136,3 +136,18 @@ def test_only_panel_paths_mark_a_draft_as_read():
     assert callers == {"panel.py", "draft.py"}
     writers = {p.name for p in src.rglob("*.py") if re.search(r"reviewed_hash\s*=", p.read_text(encoding="utf-8"))}
     assert writers == {"db.py"}
+
+
+def test_draft_provider_overrides_only_the_draft_call(osm_run, monkeypatch):
+    cfg, store, _ = osm_run
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    cfg["ai"].update(provider="agent", draft_provider="anthropic", draft_model="claude-haiku-5-5")
+    q = by_name(store)["Quiet Clinic"]
+    store.set_manual_use(q["id"], True, "t"); comp.Gate(store, cfg).run_all()
+    seen = []
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply(), seen))
+    assert r["ai"] and seen[0]["model"] == "claude-haiku-5-5"
+    assert cfg["ai"]["provider"] == "agent"                     # judging stays on the free provider
+    from leadproof import config as cfgmod
+    cfg["ai"]["draft_provider"] = "nonsense"
+    assert any("draft_provider" in e for e in cfgmod.validate(cfg))
