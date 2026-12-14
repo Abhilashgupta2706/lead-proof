@@ -261,6 +261,18 @@ html{scroll-padding:72px 0 calc(110px + env(safe-area-inset-bottom))}
 .scoretxt b{color:var(--primary);font-size:var(--fs-md)}
 .lead.prospect .scoretxt b{color:var(--accent)}
 }
+/* ---- Leads filters: chips by group on wide screens, a sheet behind a Filters button on phones ---- */
+.facets{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s4);margin:0 0 var(--s3)}
+.fgroup{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.flabel{font:600 var(--fs-xs) var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin-right:2px}
+.fopt[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--on-primary,#fff)}
+.fsum{display:flex;gap:var(--s3);align-items:center;font-size:var(--fs-sm);color:var(--text-2);margin:0 0 var(--s3)}
+.linkbtn{background:none;border:0;padding:4px;color:var(--primary);text-decoration:underline;cursor:pointer;font:inherit;min-height:32px}
+.fbtn{display:none}.fbtn .n{margin-left:6px;background:var(--primary);color:var(--on-primary,#fff);border-radius:99px;padding:0 7px;font-size:var(--fs-xs)}
+.fsheet{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--text);padding:var(--s4);width:min(92vw,460px);max-height:86dvh;overflow:auto}
+.fsheet::backdrop{background:rgba(0,0,0,.5)}.fsheet h3{margin:0 0 var(--s2)}.fsheet .facets{flex-direction:column;gap:var(--s3)}
+@media(max-width:639px){.facets:not(.sheet-facets){display:none}.fbtn{display:inline-flex;align-items:center}}
+@media(min-width:640px){.fsheet{display:none}}
 </style>
 </head>
 <body>
@@ -296,6 +308,15 @@ const ICON={leads:'<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx
  check:'<path d="M20 6L9 17l-5-5"/>',x:'<path d="M18 6L6 18M6 6l12 12"/>',ban:'<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>'};
 const api=(p,o={})=>new Promise((res,rej)=>{let b={};try{b=o.body?JSON.parse(o.body):{}}catch(e){}google.script.run.withSuccessHandler(res).withFailureHandler(e=>rej(new Error((e&&e.message)||String(e)))).route(p,o.method||'GET',b)});
 let tab='leads',filter='all',query='';
+/* Multi-select filters on the Leads tab: OR inside a group, AND across groups. Kept in localStorage so a reload keeps them. */
+const FGROUPS=[['score','Score',[['best','Best 60+'],['medium','Medium 30\u201359'],['weak','Weak under 30']]],
+ ['contact','Contact',[['email','Email only'],['phone','Phone only'],['both','Email and phone']]],['site','Website',[['yes','Has website'],['no','No website']]]];
+const loadSel=()=>{let o={};try{o=JSON.parse(localStorage.getItem('lp-filters')||'{}')||{}}catch(e){}return Object.fromEntries(FGROUPS.map(([g,,opts])=>[g,(Array.isArray(o[g])?o[g]:[]).filter(k=>opts.some(x=>x[0]===k))]))};
+let fsel=loadSel();const saveSel=()=>{try{localStorage.setItem('lp-filters',JSON.stringify(fsel))}catch(e){}};
+const FREE_HOST=/^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|aol|proton|protonmail|rediffmail)\./i,HOST_RE=/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+/* A dead mail domain counts as no email: it cannot be reached by email. */
+const facets=l=>{const dead=l.mail_dns==='nxdomain'||l.mail_dns==='no_mail',em=!!l.email&&!dead,ph=!!(l.phone||'').trim();
+ return{score:l.score>=60?'best':l.score>=30?'medium':'weak',contact:em&&ph?'both':em?'email':ph?'phone':'none',site:l.domain&&HOST_RE.test(l.domain)&&!FREE_HOST.test(l.domain)?'yes':'no'}};
 const label=k=>({evidence:'No verified quote',personal_email:'Personal address'}[k]||String(k).replace(/_/g,' '));
 const main=document.getElementById('main'),toastEl=document.getElementById('toast');
 function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>toastEl.classList.remove('show'),3500)}
@@ -378,19 +399,28 @@ async function viewLeads(){
  const ls=await api('/api/leads');
  const shut=l=>l.status==='rejected'||l.status==='suppressed';   // closed leads are not waiting on anyone
  const match0=(l,k)=>k==='all'||(k==='evidenced'&&!l.prospect)||(k==='prospect'&&l.prospect)||(k==='mine'&&l.manual_use)||(k==='pass'&&!shut(l)&&l.gate&&l.gate.passed)||(k==='blocked'&&!shut(l)&&l.gate&&!l.gate.passed)||(k==='approved'&&l.status==='approved');
- const match=l=>(filter==='all'||(filter==='evidenced'&&!l.prospect)||(filter==='prospect'&&l.prospect)||(filter==='mine'&&l.manual_use)||(filter==='pass'&&!shut(l)&&l.gate&&l.gate.passed)||(filter==='blocked'&&!shut(l)&&l.gate&&!l.gate.passed)||(filter==='approved'&&l.status==='approved'))
-  &&(!query||[l.company,l.domain,l.email,l.name].join(' ').toLowerCase().includes(query));
+ ls.forEach(l=>{l._f=facets(l)});
+ const statusOk=l=>match0(l,filter),queryOk=l=>!query||[l.company,l.domain,l.email,l.name].join(' ').toLowerCase().includes(query);
+ const facetOk=(l,skip)=>FGROUPS.every(([g])=>g===skip||!fsel[g].length||fsel[g].includes(l._f[g]));
+ const match=l=>statusOk(l)&&queryOk(l)&&facetOk(l);
  const search=$('input',{class:'search',type:'search',id:'q',placeholder:'Search company, domain or email','aria-label':'Search leads',value:query,oninput:e=>{query=e.target.value.toLowerCase();list()}});
  const chips=$('div',{class:'chips',role:'group','aria-label':'Filter'});
  const drawChips=()=>chips.replaceChildren(...[['all','All'],['evidenced','Evidenced'],['prospect','Prospects'],['mine','My picks'],['pass','Gate pass'],['blocked','Blocked'],['approved','Approved']].map(([k,t])=>$('button',{class:'chip',type:'button','aria-pressed':String(filter===k),onclick:()=>{filter=k;drawChips();chips.querySelector('[aria-pressed="true"]').focus();list()}},t,$('span',{class:'n'},String(ls.filter(x=>match0(x,k)).length)))));
  drawChips();
- const grid=$('div',{class:'grid leads'});
- const list=()=>{const v=ls.filter(match);grid.replaceChildren(...(v.length?v.map(l=>leadCard(l,render)):[$('div',{class:'empty'},ls.length?'No leads match this filter.':'No leads yet. Run: leadproof run')]))};
- list();
+ const grid=$('div',{class:'grid leads'}),sum=$('div',{class:'fsum','aria-live':'polite'}),fbar=$('div',{class:'facets',role:'group','aria-label':'Filter by score, contact and website'}),sheetBody=$('div',{class:'facets sheet-facets'});
+ const nSel=()=>FGROUPS.reduce((n,[g])=>n+fsel[g].length,0);
+ const fbtn=$('button',{class:'btn fbtn',type:'button',onclick:()=>sheet.showModal()});
+ const sheet=$('dialog',{class:'fsheet','aria-label':'Filters'},$('h3',{},'Filters'),$('p',{class:'sub'},'Pick several. Inside a group any match counts; across groups all must match.'),sheetBody,$('div',{class:'actions'},$('button',{class:'btn',type:'button',onclick:()=>{fsel=Object.fromEntries(FGROUPS.map(([g])=>[g,[]]));saveSel();drawF()}},'Clear'),$('button',{class:'btn primary',type:'button',onclick:()=>sheet.close()},'Show leads')));
+ const drawFacetsInto=box=>box.replaceChildren(...FGROUPS.map(([g,t,opts])=>$('div',{class:'fgroup',role:'group','aria-label':t},$('span',{class:'flabel'},t),...opts.map(([k,lab])=>$('button',{class:'chip fopt',type:'button','aria-pressed':String(fsel[g].includes(k)),onclick:()=>{fsel[g]=fsel[g].includes(k)?fsel[g].filter(x=>x!==k):[...fsel[g],k];saveSel();drawF()}},lab,$('span',{class:'n'},String(ls.filter(x=>statusOk(x)&&queryOk(x)&&facetOk(x,g)&&x._f[g]===k).length)))))));
+ const list=()=>{const v=ls.filter(match);grid.replaceChildren(...(v.length?v.map(l=>leadCard(l,render)):[$('div',{class:'empty'},ls.length?'No leads match these filters.':'No leads yet. Run: leadproof run')]));
+  sum.replaceChildren('Showing '+v.length+' of '+ls.length,nSel()?$('button',{class:'linkbtn',type:'button',onclick:()=>{fsel=Object.fromEntries(FGROUPS.map(([g])=>[g,[]]));saveSel();drawF()}},'Clear filters'):'');
+  fbtn.replaceChildren('Filters',nSel()?$('span',{class:'n'},String(nSel())):'')};
+ const drawF=()=>{drawFacetsInto(fbar);drawFacetsInto(sheetBody);list()};
+ drawF();
  const live=ls.filter(l=>!shut(l)),kp=(n,t,c)=>$('div',{class:'kpi '+c},$('b',{},String(n)),$('span',{},t));
  main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A lead with a verified quote is ready to review; a prospect is a suggestion you can still pick yourself.')),
   $('div',{class:'kpis'},kp(live.length,'Open',''),kp(live.filter(l=>!l.prospect).length,'Evidenced','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'Gate pass','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'Blocked','k-bad')),
-  $('div',{class:'toolbar'},search,chips),grid)}
+  $('div',{class:'toolbar'},search,chips,fbtn),fbar,sum,sheet,grid)}
 
 async function viewCompliance(){
  const [o,r]=await Promise.all([api('/api/optouts'),api('/api/rules')]);
