@@ -23,6 +23,20 @@ I found this on {source_url}: "{quote}"
 
 {opt_out_line}"""
 
+NO_QUOTE_AI_TEMPLATE = """Hi {first_name},
+
+{paragraph}
+
+I came across {company} in a public listing ({source_url}), so this is a plain introduction.
+
+If it is not relevant, no reply is needed.
+
+{sender_name}
+{sender_company}
+{postal_address}
+
+{opt_out_line}"""
+
 PLACEHOLDER = "[[WRITE YOUR OWN OPENING LINE]]"
 
 NO_QUOTE_TEMPLATE = """Hi {first_name},
@@ -98,28 +112,28 @@ def needs_opening(store, lead_id: str) -> bool:
 DEFAULT_SUBJECT = "A question about {company}"
 
 
-def render(cfg, lead, evidence, offer_override: str | None = None) -> tuple[str, str]:
+def render(cfg, lead, evidence, offer_override: str | None = None, paragraph: str | None = None) -> tuple[str, str]:
     """evidence None = a lead the owner picked by hand with no verified quote: a plain, honest introduction that makes no claim about them."""
     offer, d = cfg["offer"], cfg["draft"]
     if evidence is None and not waived(lead):
         raise ValueError("no verified quote and no 'Use anyway' pick: a draft would have nothing to stand on")
-    tpl = NO_QUOTE_TEMPLATE if evidence is None else (d.get("template") or DEFAULT_TEMPLATE)
+    tpl = (NO_QUOTE_AI_TEMPLATE if paragraph else NO_QUOTE_TEMPLATE) if evidence is None else (d.get("template") or DEFAULT_TEMPLATE)
     evidence = evidence or {"source_url": lead["url"] or lead["domain"], "quote": ""}
     first = (lead["name"] or "").split(" ")[0] if lead["name"] else "there"
     vals = {
         "first_name": first, "company": lead["company"] or lead["domain"], "source_url": evidence["source_url"],
         "quote": norm_ws(evidence["quote"]), "offer_line": offer_override or segment_settings(cfg, lead["segment"])["offer_line"] or offer.get("description") or offer.get("name") or "",
         "sender_name": offer.get("sender_name", ""), "sender_company": offer.get("sender_company", ""),
-        "postal_address": offer.get("postal_address", ""), "opt_out_line": d.get("opt_out_line", ""), "placeholder": PLACEHOLDER,
+        "postal_address": offer.get("postal_address", ""), "opt_out_line": d.get("opt_out_line", ""), "placeholder": PLACEHOLDER, "paragraph": paragraph or "",
     }
     return DEFAULT_SUBJECT.format(**vals), tpl.format(**vals)
 
 
-def save_draft(store, gate: Gate, lead, subject: str, body: str) -> dict:
+def save_draft(store, gate: Gate, lead, subject: str, body: str, ai: bool = False) -> dict:
     res = gate.check_draft(lead, subject, body)
     did = new_id()
-    store.db.execute("INSERT INTO drafts (id,lead_id,subject,body,status,created_at,gate) VALUES (?,?,?,?,?,?,?)",
-                     (did, lead["id"], subject, body, "ready" if res.passed else "blocked", now_iso(), json.dumps(res.as_dict())))
+    store.db.execute("INSERT INTO drafts (id,lead_id,subject,body,status,created_at,gate,ai,reviewed_hash) VALUES (?,?,?,?,?,?,?,?,'')",
+                     (did, lead["id"], subject, body, "ready" if res.passed else "blocked", now_iso(), json.dumps(res.as_dict()), 1 if ai else 0))
     store.log(lead["id"], "draft", "ready" if res.passed else "blocked: " + ",".join(r["rule"] for r in res.reasons))
     store.db.commit()
     return {"id": did, "passed": res.passed, "reasons": res.reasons}
@@ -159,6 +173,82 @@ def generate_all(store, cfg, limit: int = 50, use_ai: bool = False, transport=No
                 stats["ai_failed"] += 1
                 stats["last_ai_error"] = str(e)
         subj, body = render(cfg, lead, ev[0] if ev else None, override)
-        r = save_draft(store, gate, lead, subj, body)
+        r = save_draft(store, gate, lead, subj, body, ai=override is not None)
         stats["ready" if r["passed"] else "blocked"] += 1
     return stats
+
+
+OPEN_STATUSES = ("ready", "blocked")
+
+
+def current_draft(store, lead_id: str):
+    return store.db.execute("SELECT * FROM drafts WHERE lead_id=? AND status IN ('ready','blocked') ORDER BY created_at DESC, rowid DESC LIMIT 1", (lead_id,)).fetchone()
+
+
+def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None) -> dict:
+    """The panel's step after Approve (or its 'Write with AI' button): the model writes the subject and one paragraph, the engine wraps
+    them in the fixed template (greeting, source line, sender block, address, opt-out line) and the gate checks the result. The draft is
+    marked AI-written and unreadable-by-send until a person has read it. Any AI problem falls back to the plain template and says why.
+    Never sends. Without force an existing unsent draft is left alone."""
+    from . import ai
+    lead = store.get_lead(lead_id)
+    if lead is None:
+        raise KeyError(lead_id)
+    if lead["status"] in ("rejected", "suppressed", "contacted"):
+        raise ValueError(f"this lead is {lead['status']}")
+    gate = Gate(store, cfg)
+    base = gate.evaluate(lead)
+    if not base.passed:
+        raise ValueError("the gate blocks this lead: " + ", ".join(r["rule"] for r in base.reasons))
+    ev = [e for e in store.evidence_for(lead_id) if e["verified"] and e["signal"] not in BOOSTERS]
+    if not ev and not waived(lead):
+        raise ValueError("no verified quote and no 'Use anyway' pick")
+    cur = current_draft(store, lead_id)
+    if cur is not None and not force:
+        return {"ai": bool(cur["ai"]), "draft": cur["id"], "kept": True, "error": ""}
+    seg = segment_settings(cfg, lead["segment"])
+    offer_line = seg["offer_line"] or cfg["offer"].get("description") or cfg["offer"].get("name") or ""
+    subject = para = None
+    err = ""
+    try:
+        ai.preflight(cfg)
+        subject, para = ai.compose(cfg, lead, ev[0] if ev else None, offer_line, seg["tone"], cfg["draft"].get("language", "en"), transport)
+    except ai.AIError as e:
+        err = str(e)
+    if cur is not None:
+        if para is None:
+            return {"ai": bool(cur["ai"]), "draft": cur["id"], "kept": True, "error": err}      # keep what is there; nothing replaced
+        store.db.execute("UPDATE drafts SET status='superseded' WHERE lead_id=? AND status IN ('ready','blocked')", (lead_id,))
+    if para is None:
+        subj, body = render(cfg, lead, ev[0] if ev else None)
+        r = save_draft(store, gate, lead, subj, body, ai=False)
+        return {"ai": False, "draft": r["id"], "kept": False, "error": err}
+    subj, body = render(cfg, lead, ev[0] if ev else None, offer_override=None if not ev else para, paragraph=None if ev else para)
+    r = save_draft(store, gate, lead, subject, body, ai=True)
+    return {"ai": True, "draft": r["id"], "kept": False, "error": "", "passed": r["passed"]}
+
+
+def edit_draft(store, cfg, draft_id: str, subject: str, body: str) -> dict:
+    """A person's edit of a draft's subject and body, from the panel. Re-runs the gate and the send-time checks on the new text. The
+    person has just read it, so the text is marked reviewed (bound to exactly this subject and body)."""
+    from .send import hard_check
+    d = store.db.execute("SELECT * FROM drafts WHERE id=?", (draft_id,)).fetchone()
+    if d is None:
+        raise KeyError(draft_id)
+    if d["status"] not in OPEN_STATUSES:
+        raise ValueError(f"this draft is {d['status']} and can no longer be edited")
+    lead = store.get_lead(d["lead_id"])
+    subject = re.sub(r"\s+", " ", subject or "").strip()
+    body = (body or "").replace("\r\n", "\n").strip()
+    if not subject or len(subject) > 150:
+        raise ValueError("the subject needs 1 to 150 characters")
+    if not body or len(body) > 6000:
+        raise ValueError("the body needs 1 to 6000 characters")
+    res = Gate(store, cfg).check_draft(lead, subject, body)
+    why = hard_check(cfg, subject, body)
+    ok = res.passed and not why
+    store.db.execute("UPDATE drafts SET subject=?, body=?, status=?, gate=? WHERE id=?",
+                     (subject, body, "ready" if ok else "blocked", json.dumps(res.as_dict()), d["id"]))
+    store.db.commit()
+    store.mark_reviewed(d["id"], "panel edit")
+    return {"id": d["id"], "passed": ok, "reasons": res.reasons + [{"rule": "send_check", "detail": w} for w in why]}

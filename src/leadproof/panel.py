@@ -23,7 +23,7 @@ from . import draft as draftmod
 from . import report
 from . import send as sendmod
 from .compliance import Gate, effective_rules
-from .db import Store, optout_key
+from .db import Store, draft_reviewed, optout_key
 
 
 class PanelState:
@@ -39,6 +39,15 @@ class PanelState:
         now = time.time()
         self.fails = [t for t in self.fails if now - t < 60]
         return len(self.fails) >= 5
+
+
+def _draft_view(st, lead_id):
+    d = draftmod.current_draft(st, lead_id)
+    if d is None:
+        return None
+    g = json.loads(d["gate"] or "{}")
+    return {"id": d["id"], "subject": d["subject"], "body": d["body"], "status": d["status"], "ai": bool(d["ai"]), "reviewed": draft_reviewed(d),
+            "reasons": [f'{r["rule"]}: {r["detail"]}' for r in g.get("reasons", [])]}
 
 
 def make_handler(state: PanelState):
@@ -131,7 +140,7 @@ def make_handler(state: PanelState):
                         g = gate.get(l["id"])
                         out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score", "phone", "notes", "url", "source", "manual_use")},
                                     "prospect": not any(e["verified"] for e in st.evidence_for(l["id"])),
-                                    "needs_opening": draftmod.needs_opening(st, l["id"]),
+                                    "draft": _draft_view(st, l["id"]),
                                     "score_detail": json.loads(l["score_detail"] or "[]"),
                                     "gate": {"passed": bool(g["passed"]), "channel": g["channel"], "reasons": json.loads(g["reasons"])} if g else None,
                                     "evidence": [{"quote": e["quote"], "source_url": e["source_url"], "verified": e["verified"]} for e in st.evidence_for(l["id"])]})
@@ -233,6 +242,17 @@ def make_handler(state: PanelState):
             except sendmod.SendError as e:
                 return self._send(409, {"error": str(e)})
 
+        def _ai_draft(self, st, lead_id, force, raise_errors=False):
+            """AI step after Approve: never blocks or undoes the approval; any problem is reported and the plain template is used."""
+            try:
+                return draftmod.write_with_ai(st, state.cfg, lead_id, force=force)
+            except (ValueError, KeyError) as e:
+                if raise_errors:
+                    raise ValueError(str(e))
+                return {"ai": False, "error": str(e)}
+            except Exception as e:                      # a provider or network problem must never break the click
+                return {"ai": False, "error": f"AI step failed: {type(e).__name__}"}
+
         def do_POST(self):
             if not self._host_ok() or not self._origin_ok():
                 return self._send(403, {"error": "forbidden origin"})
@@ -269,6 +289,27 @@ def make_handler(state: PanelState):
                         st.set_status(lead["id"], "new", "no-evidence waiver withdrawn")
                     Gate(st, state.cfg).run_all()
                     return self._send(200, {"ok": True})
+                m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/ai-draft", self.path)
+                if m:                       # the owner asks for a (new) AI-written draft; it replaces an unsent one and needs reading again
+                    lead = st.get_lead(m.group(1))
+                    if lead is None:
+                        return self._send(404, {"error": "no such lead"})
+                    try:
+                        return self._send(200, {"ok": True, "draft": self._ai_draft(st, lead["id"], force=True, raise_errors=True)})
+                    except ValueError as e:
+                        return self._send(409, {"error": str(e)})
+                m = re.fullmatch(r"/api/draft/([0-9a-f]{6,32})/(edit|review)", self.path)
+                if m:                       # a person's own edit or "I have read this": the only writers of a draft's reviewed mark
+                    try:
+                        if m.group(2) == "review":
+                            st.mark_reviewed(m.group(1), "panel")
+                            return self._send(200, {"ok": True})
+                        r = draftmod.edit_draft(st, state.cfg, m.group(1), str(body.get("subject", "")), str(body.get("body", "")))
+                        return self._send(200, {"ok": True, **r})
+                    except KeyError:
+                        return self._send(404, {"error": "no such draft"})
+                    except ValueError as e:
+                        return self._send(409, {"error": str(e)})
                 m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/opening", self.path)
                 if m:                       # the owner's own words for a 'Use anyway' draft; only this route fills the slot
                     lead = st.get_lead(m.group(1))
@@ -293,7 +334,10 @@ def make_handler(state: PanelState):
                     res = Gate(st, state.cfg).evaluate(st.get_lead(lead["id"]))
                     if res.passed:
                         st.set_status(lead["id"], "approved", "panel")
-                        return self._send(200, {"ok": True})
+                        out = {"ok": True}
+                        if (state.cfg.get("ai") or {}).get("draft_on_approve", True):
+                            out["draft"] = self._ai_draft(st, lead["id"], force=False)
+                        return self._send(200, out)
                     return self._send(409, {"error": "reviewed, but the gate still blocks it: " + ", ".join(r["rule"] for r in res.reasons)})
                 if self.path.startswith("/api/send/"):
                     return self._post_send(st, body)

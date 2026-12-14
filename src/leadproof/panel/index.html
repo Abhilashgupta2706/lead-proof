@@ -139,7 +139,8 @@ blockquote{margin:var(--s2) 0 0;padding:var(--s2) var(--s3);border-left:3px soli
 .why{font-size:var(--fs-sm);color:var(--bad);margin:var(--s2) 0 0;white-space:pre-line}
 .note{display:flex;gap:var(--s2);align-items:flex-start;font-size:var(--fs-sm);color:var(--text-2);margin:var(--s2) 0 0}
 .note svg{width:16px;height:16px;margin-top:2px}
-textarea{font:inherit;color:inherit;width:100%;margin-top:var(--s2);padding:var(--s2) var(--s3);border:1px solid var(--field);background:var(--bg);border-radius:10px;resize:vertical}
+.dbox{margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--field)}.dbox h4{display:flex;gap:var(--s2);align-items:center;margin:0 0 var(--s2)}.dbox textarea{min-height:16rem;line-height:1.5}
+input.dsub,textarea{font:inherit;color:inherit;width:100%;margin-top:var(--s2);padding:var(--s2) var(--s3);border:1px solid var(--field);background:var(--bg);border-radius:10px;resize:vertical}
 details.why-score{margin:var(--s2) 0 0;font-size:var(--fs-sm);color:var(--text-2)}
 details.why-score summary{cursor:pointer;display:list-item;width:fit-content;padding:var(--s2) 0;color:var(--primary);font-weight:600}
 details.why-score ul{margin:var(--s1) 0 0;padding-left:var(--s5)}
@@ -314,7 +315,7 @@ function leadCard(l,reload){
  const closed=l.status==='rejected'||l.status==='suppressed',ok=!closed&&l.gate&&l.gate.passed,name=l.company||l.domain||l.email||l.id.slice(0,8);
  const prospect=!!l.prospect,local=l.manual_use!==undefined,done=l.status==='approved'||l.status==='contacted',hid='h-'+l.id;
  const state={approved:'Approved',contacted:'Contacted',exported:'Exported',rejected:'Rejected',suppressed:'Opted out'}[l.status];
- const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(msg);await reload();main.focus({preventScroll:true})}catch(e){toast(e.message);b.disabled=false}};
+ const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{const r=await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(typeof msg==='function'?msg(r):msg);await reload();main.focus({preventScroll:true})}catch(e){toast(e.message);b.disabled=false}};
  const use=ev=>{const b=ev.currentTarget;if(confirming.has(l.id)&&(heldKey||Date.now()-use.at<700))return;if(!confirming.has(l.id)){confirming.add(l.id);use.at=Date.now();b.textContent='Confirm: use, no evidence';b.classList.add('confirm');setTimeout(()=>{confirming.delete(l.id);if(b.isConnected){b.textContent='Use anyway';b.classList.remove('confirm')}},5000);return}
   confirming.delete(l.id);act('/api/lead/'+l.id+'/use-anyway',null,'Marked as your choice. The gate still checks everything else.')(ev)};
  const facts=[l.phone?['Phone',l.phone]:null,l.email?['Email',l.email]:null,l.notes?['Address',l.notes]:null,l.domain?['Site',l.domain]:(prospect?['Site','no website listed']:null),l.country?['Country',l.country]:null].filter(Boolean);
@@ -334,11 +335,19 @@ function leadCard(l,reload){
  if(prospect&&l.manual_use)body.append($('div',{class:'note'},svg(ICON.check),$('span',{},'You chose this one. Opt-outs, the stop list, address and opt-out line still apply to any message.')));
  if(l.score_detail&&l.score_detail.length)body.append($('details',{class:'why-score'},$('summary',{},'Why this score'),$('ul',{},...l.score_detail.map(d=>$('li',{},d.reason.replace(/^prospect:/,'').replace(/:/g,': ').replace(/_/g,' ')+' (+'+d.points+')')))));
  if(!closed&&l.gate&&!l.gate.passed&&!(prospect&&!l.manual_use))body.append($('p',{class:'why'},l.gate.reasons.map(r=>label(r.rule)+': '+r.detail).join('\n')));
- if(!closed&&local&&l.needs_opening){const ta=$('textarea',{id:'op-'+l.id,rows:3,maxlength:400,'aria-label':'Your own opening line for '+name,placeholder:'One or two sentences in your own words: why you are writing to them. No links.'});
-  const save=ev=>act('/api/lead/'+l.id+'/opening',{text:ta.value},'Opening line saved. Check the draft on the Send tab.')(ev);
-  body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'Its email draft is blocked until you write your own opening line. LeadProof will not invent one, because there is no verified quote about this business.')),ta,$('div',{class:'actions'},$('button',{class:'btn primary',type:'button',onclick:save},'Save opening line')))}
+ if(!closed&&local&&(l.draft||l.status==='approved')){const dr=l.draft;
+  const sub=dr?$('input',{type:'text',class:'dsub',maxlength:150,value:dr.subject,'aria-label':'Subject for '+name}):null;
+  const ta=dr?$('textarea',{class:'dbody',rows:14,maxlength:6000,'aria-label':'Email body for '+name}):null;if(ta)ta.value=dr.body;
+  const save=ev=>act('/api/draft/'+dr.id+'/edit',{subject:sub.value,body:ta.value},r=>r.passed?'Saved. Marked as read by you. Go to the Send tab.':'Saved, but still blocked: '+r.reasons.map(x=>x.detail).join('; '))(ev);
+  const again=ev=>act('/api/lead/'+l.id+'/ai-draft',null,r=>r.draft.error?('AI could not write it: '+r.draft.error+(r.draft.kept?' Your draft is unchanged.':' Plain template used.')):'AI wrote a new draft. Read it, then save.')(ev);
+  body.append($('div',{class:'dbox'},
+   $('h4',{},'Email draft',dr?$('span',{class:'tag '+(dr.ai&&!dr.reviewed?'warn':'ok')},dr.ai?(dr.reviewed?'AI-written · you read it':'AI-written · read it before sending'):(dr.reviewed?'Your text':'Template')):null),
+   dr?[$('p',{class:'sub'},'Edit the subject and the text freely. Your address, opt-out line and the checks still apply. An AI-written draft cannot be sent until you click Save below.'),sub,ta,
+       dr.status==='blocked'?$('p',{class:'why'},dr.reasons.join('\n')):null]:$('p',{class:'sub'},'No draft yet.'),
+   $('div',{class:'actions'},dr?$('button',{class:'btn primary',type:'button',onclick:save},'Save · I have read this'):null,
+     l.status==='approved'?$('button',{class:'btn',type:'button',onclick:dr?(ev=>twoClick(ev.currentTarget,'Confirm: replace this draft',()=>again(ev))):again},dr?'Write again with AI':'Write with AI'):null)))}
  body.append($('div',{class:'actions'},
-  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,'Reviewed and approved')},svg(ICON.check),'Approve'),
+  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. AI wrote the draft: read it on this card, then save.')},svg(ICON.check),'Approve'),
   closed||!l.manual_use?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),
   closed?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/lead/'+l.id+'/reject',null,'Rejected');twoClick(ev.currentTarget,'Confirm: reject',()=>go(ev))}},svg(ICON.x),'Reject'),
   !(l.email||l.domain)?null:$('button',{class:'btn danger',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger');twoClick(ev.currentTarget,'Confirm: opt out (permanent)',()=>go(ev))}},svg(ICON.ban),'Opt out')));

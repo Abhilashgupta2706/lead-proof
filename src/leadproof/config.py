@@ -26,7 +26,7 @@ DEFAULTS = {
                    "default_country": ""},
     "draft": {"warning": "", "tone": "plain and direct", "language": "en", "opt_out_line": "If you would rather not hear from me, reply \"stop\" and I will not contact you again.",
               "template": ""},
-    "ai": {"provider": "anthropic", "model": "", "base_url": "", "max_output_tokens": 400, "timeout_seconds": 60, "gemini_paid_tier_confirmed": False,
+    "ai": {"provider": "anthropic", "model": "", "base_url": "", "max_output_tokens": 400, "timeout_seconds": 60, "draft_on_approve": True, "gemini_paid_tier_confirmed": False,
            "price_in_per_mtok_usd": 0, "price_out_per_mtok_usd": 0},
     "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["search", "web"],
                "allowed_hosts": [], "use_plan": False},

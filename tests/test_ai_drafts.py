@@ -1,0 +1,138 @@
+"""AI writes the subject and paragraph when a person approves a lead; the engine wraps it, the gate checks it, and sending waits for a person to read it."""
+import json
+import pytest
+
+from leadproof import ai, compliance as comp, draft as draftmod, send as sendmod
+from leadproof.db import draft_reviewed
+from test_prospects import osm_run, by_name  # noqa: F401  (fixture)
+
+
+def reply(subject="A quick hello from a Pune web studio", para="I build simple, fast websites for small clinics. If that could be useful, a short reply is welcome."):
+    return {"content": [{"type": "text", "text": f"SUBJECT: {subject}\nPARAGRAPH: {para}"}]}
+
+
+@pytest.fixture
+def approved(osm_run, monkeypatch):
+    cfg, store, _ = osm_run
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    cfg["ai"]["provider"] = "anthropic"
+    q = by_name(store)["Quiet Clinic"]
+    store.set_manual_use(q["id"], True, "test")
+    comp.Gate(store, cfg).run_all()
+    store.set_status(q["id"], "approved", "panel")
+    return cfg, store, q
+
+
+def tr(out, seen=None):
+    def f(url, headers, payload):
+        if seen is not None:
+            seen.append(payload)
+        return out
+    return f
+
+
+def test_ai_writes_subject_and_body_and_send_waits_for_a_person(approved):
+    cfg, store, q = approved
+    seen = []
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply(), seen))
+    assert r["ai"] and r["passed"]
+    d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    assert d["ai"] == 1 and d["subject"] == "A quick hello from a Pune web studio"
+    assert "simple, fast websites" in d["body"] and "[[" not in d["body"] and "Sam Example" in d["body"] and "openstreetmap.org/node" in d["body"]
+    assert not draft_reviewed(d)
+    p = sendmod.plan(store, cfg)
+    assert p["count"] == 0 and "not yet read" in str(p["skipped"])
+    # the prompt carries business facts only: no person name, email or phone
+    prompt = json.dumps(seen[0])
+    assert "Quiet Clinic" in prompt and "quiet.example" not in prompt and "info@" not in prompt and "+00" not in prompt
+
+
+def test_reading_it_unlocks_send_and_any_change_locks_it_again(approved):
+    cfg, store, q = approved
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    store.mark_reviewed(d["id"])
+    assert sendmod.plan(store, cfg)["count"] == 1
+    store.db.execute("UPDATE drafts SET body=body||' x' WHERE id=?", (d["id"],)); store.db.commit()       # text changed behind the reviewed mark
+    assert sendmod.plan(store, cfg)["count"] == 0
+
+
+def test_person_edit_is_gated_and_marks_the_new_text_read(approved):
+    cfg, store, q = approved
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    row = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    out = draftmod.edit_draft(store, cfg, row["id"], "My own subject", row["body"].replace("simple, fast", "plain, quick"))
+    assert out["passed"] and draft_reviewed(store.db.execute("SELECT * FROM drafts WHERE id=?", (row["id"],)).fetchone())
+    bad = draftmod.edit_draft(store, cfg, row["id"], "Hi", "No opt out here, Sam Example")          # lost the address and opt-out line
+    assert not bad["passed"] and any(x["rule"] in ("opt_out_line", "postal_address") for x in bad["reasons"])
+    assert store.db.execute("SELECT status FROM drafts WHERE id=?", (row["id"],)).fetchone()[0] == "blocked"
+
+
+@pytest.mark.parametrize("bad", [
+    reply(para="See https://example.com for more about us and what we build for clinics."),
+    reply(para="I noticed your clinic could use a better website so I wrote this note to you."),
+    reply(para="We build sites [[for you]] and small clinics in many places around town."),
+    reply(para="We have helped 120 clinics grow their bookings by a lot over the years."),
+    reply(para="We make websites for small clinics.​ Reply if useful."),
+    reply(subject="Re: our call", para="We build websites for small clinics. A short reply is welcome."),
+    reply(subject="URGENT offer", para="We build websites for small clinics. A short reply is welcome."),
+    {"content": [{"type": "text", "text": "Here is an email for you."}]},
+])
+def test_unsafe_model_output_is_discarded_and_the_template_is_used(approved, bad):
+    cfg, store, q = approved
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(bad))
+    assert not r["ai"] and r["error"]
+    d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    assert d["ai"] == 0 and draftmod.PLACEHOLDER in d["body"] and d["status"] == "blocked"
+
+
+def test_sender_block_and_opt_out_cannot_be_repeated_by_the_model(approved):
+    cfg, store, q = approved
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply(para="Sam Example builds websites for small clinics. A reply is welcome.")))
+    assert not r["ai"] and "sender block" in r["error"]
+
+
+def test_no_key_or_agent_provider_gives_a_clear_reason_and_the_plain_template(approved):
+    cfg, store, q = approved
+    cfg["ai"]["provider"] = "agent"
+    r = draftmod.write_with_ai(store, cfg, q["id"])
+    assert not r["ai"] and "agent" in r["error"]
+    cfg["ai"]["provider"] = "anthropic"
+    store.db.execute("DELETE FROM drafts"); store.db.commit()
+    import os
+    os.environ.pop("ANTHROPIC_API_KEY", None)
+    cfg.root  # noqa
+    r = draftmod.write_with_ai(store, cfg, q["id"])
+    assert not r["ai"] and "ANTHROPIC_API_KEY" in r["error"]
+
+
+def test_existing_draft_is_kept_unless_forced_and_a_new_one_supersedes(approved):
+    cfg, store, q = approved
+    first = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    again = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply("Another subject here")))
+    assert again["kept"] and again["draft"] == first["draft"]
+    new = draftmod.write_with_ai(store, cfg, q["id"], force=True, transport=tr(reply("Another subject here")))
+    assert new["draft"] != first["draft"]
+    assert store.db.execute("SELECT status FROM drafts WHERE id=?", (first["draft"],)).fetchone()[0] == "superseded"
+    assert not draft_reviewed(store.db.execute("SELECT * FROM drafts WHERE id=?", (new["draft"],)).fetchone())
+
+
+def test_ai_is_not_called_for_blocked_leads(osm_run, monkeypatch):
+    cfg, store, _ = osm_run
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    cfg["ai"]["provider"] = "anthropic"
+    q = by_name(store)["Quiet Clinic"]                                   # no Use anyway: the gate blocks it
+    with pytest.raises(ValueError):
+        draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    store.set_manual_use(q["id"], True, "t"); store.add_optout("domain", "quiet.example")
+    with pytest.raises(ValueError):
+        draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+
+
+def test_only_panel_paths_mark_a_draft_as_read():
+    import pathlib, re
+    src = pathlib.Path(__file__).resolve().parents[1] / "src"
+    callers = {p.name for p in src.rglob("*.py") if re.search(r"\.mark_reviewed\(", p.read_text(encoding="utf-8"))}
+    assert callers == {"panel.py", "draft.py"}
+    writers = {p.name for p in src.rglob("*.py") if re.search(r"reviewed_hash\s*=", p.read_text(encoding="utf-8"))}
+    assert writers == {"db.py"}
