@@ -466,7 +466,7 @@ def cmd_purge(a):
 
 
 def cmd_reset(a):
-    """Wipe test data: leads, evidence, drafts, queues, saved pages and exports. Always backs up first. Never touches the opt-out ledger."""
+    """Wipe test data: leads, evidence, drafts, queues, saved pages and exports. Always backs up first. Never touches the opt-out ledger or the sent log."""
     import datetime
     import shutil
     import zipfile
@@ -474,10 +474,9 @@ def cmd_reset(a):
     try:
         counts = st.reset_counts()
         print("This will delete:", json.dumps({k: v for k, v in counts.items() if k not in ("optouts_kept", "sent_log")}))
-        print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries, your config and .env" + ("" if a.include_sent_log else f", and {counts['sent_log']} sent-message records"))
-        if counts["sent_log"] and not a.include_sent_log:
-            print(f"Stopped: {counts['sent_log']} sent messages are on record. Reset refuses so nobody is contacted twice. Pass --include-sent-log to delete that record too.", file=sys.stderr)
-            return 2
+        print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries, {counts['sent_log']} sent-message records, your config and .env")
+        if a.include_sent_log:
+            print("Note: --include-sent-log is no longer supported. The sent log is always kept so nobody is contacted twice.", file=sys.stderr)
         if not a.yes and (not sys.stdin.isatty() or input("Type RESET to continue: ").strip() != "RESET"):
             print("Nothing changed. Re-run with --yes, or type RESET at the prompt.", file=sys.stderr)
             return 1
@@ -504,7 +503,7 @@ def cmd_reset(a):
         except OSError:
             pass
         print(f"Backup written: {zpath} (contains personal data; keep it private or delete it)")
-        done = st.reset_all(include_sent_log=a.include_sent_log)
+        done = st.reset_all()
         for d in (cfg.snapshot_dir, cfg.export_dir):
             if d.is_dir():
                 shutil.rmtree(d)
@@ -665,7 +664,7 @@ def build_parser():
     s = add("erase", cmd_erase, help="erase one person's data and keep only an opt-out hash"); s.add_argument("lead"); s.add_argument("--no-optout", action="store_true")
     s = add("reset", cmd_reset, help="wipe test data (leads, evidence, drafts, queues, saved pages, exports) after a backup; keeps the opt-out ledger")
     s.add_argument("--yes", action="store_true", help="skip the typed confirmation"); s.add_argument("--backup-dir", help="where the dated zip goes (default ~/leadproof-backups; must be outside the data folder)")
-    s.add_argument("--include-sent-log", action="store_true", help="also delete the record of sent messages (refused otherwise)")
+    s.add_argument("--include-sent-log", action="store_true", help="no longer supported: the sent log is always kept")
     add("purge", cmd_purge, help="delete leads older than the retention window")
     add("verify", cmd_verify, help="re-open saved snapshots and re-check every quote")
     s = add("backup", cmd_backup, help="back up to your own Google Sheet"); s.add_argument("action", choices=["login", "push", "pull", "sync", "token"])

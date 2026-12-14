@@ -49,12 +49,15 @@ def test_reset_refuses_without_confirmation(cfg, store, tmp_path):
     assert not (tmp_path / "b").exists()
 
 
-def test_reset_refuses_when_messages_were_sent(cfg, store, tmp_path):
+def test_reset_keeps_sent_log_and_does_not_refuse(cfg, store, tmp_path):
     seed(store, cfg, sent=True)
     store.close()
-    assert run(cfg, "--yes", "--backup-dir", str(tmp_path / "b")) == 2
-    assert Store(cfg.db_path).db.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 1
+    assert run(cfg, "--yes", "--backup-dir", str(tmp_path / "b")) == 0
+    s2 = Store(cfg.db_path)
+    assert s2.db.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 0
+    assert s2.db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0] == 1
     assert run(cfg, "--yes", "--include-sent-log", "--backup-dir", str(tmp_path / "b")) == 0
+    assert Store(cfg.db_path).db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0] == 1
 
 
 def test_backup_folder_inside_the_data_folder_is_refused(cfg, store):
