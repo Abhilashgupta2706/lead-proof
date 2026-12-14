@@ -18,6 +18,10 @@ Design: one HTML file, no build step, no external fonts or scripts. Light and da
 
 The Apps Script and static-site panels are generated from this one file by `modes/google-apps-script/build.py` and `modes/github-pages/build.py`. Only the data layer changes. CI fails if `Panel.html` is stale.
 
+## Small screens
+
+Under 640 px the status chips become one select, Filters opens a bottom sheet (X, Escape or a tap outside closes it and keeps your choices) and card buttons are full width. `tests/test_responsive.py` checks 320 to 1300 px in Chromium.
+
 ## Send tab
 
 With `sending.enabled: true` the panel shows a Send tab. Approve on the Leads tab never sends. Top to bottom: a four-step strip; **Needs your read** (AI drafts not yet saved as read); **Ready to send** (tick drafts, nothing ticked by default, at most today's remaining cap); **Batch** (prepare from the ticked drafts, read it, approve that exact text, type `SEND <n>`, click Send); **Cannot be sent** (with reasons); **Sent** (time, recipient, subject, manual or auto, bounce) and **Failed or refused**. A failed send is marked as unknown outcome: check your Sent folder before trying again. With sending off there is no Send button. If you set `sending.mode: auto`, it also shows an "Automatic sending" card where you arm for 1 to `sending.auto_max_days` days by typing `ARM <n> DAYS`, and disarm at any time. See [Sending](sending.md).
