@@ -39,8 +39,23 @@ def _target(t: dict) -> str:
     return t.get("url") or t.get("query") or f"{t.get('file', '')}#{t.get('n', '')}"
 
 
+def _describe(t: dict) -> str:
+    k = t.get("type", "")
+    seg = f" [{t['segment']}]" if t.get("segment") else ""
+    if k == "osm_geo":
+        return f"Finding the place on the map: {t.get('place', '')}{seg}"
+    if k == "osm_query":
+        return f"Listing businesses on the map: {t.get('tag', '')} in {t.get('place', '')}{seg}"
+    if k == "search":
+        return f"Web search: {t.get('query', '')[:60]}{seg}"
+    return f"Reading page: {(t.get('url') or t.get('file') or '')[:80]}{seg}"
+
+
 def _note_failure(stats: dict, task: dict, why: str) -> None:
     """Keep the first few failures so a run can say WHICH search or page failed and why (never page contents)."""
+    if "Overpass" in why:
+        stats["notice"] = ("The map search failed on every server (see failures). Nothing was lost: run again later, with --refetch to retry those searches. "
+                           "You can add more servers under overpass_servers in the osm source.")
     f = stats.setdefault("failures", [])
     if len(f) < 15:
         f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "error": why[:160]})
@@ -164,7 +179,7 @@ def check_emails(store, cfg, fetcher, stats: dict) -> None:
             stats["emails_risky"] += 1
 
 
-def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None, only_segments=None) -> dict:
+def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None, only_segments=None, progress=None) -> dict:
     planned = plan_tasks(cfg, only_segments)
     skipped = sp.missing_keys(cfg)           # search sources without a key are skipped, not fatal
     if dry_run:
@@ -175,6 +190,9 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     if engine_ai.uses_ai(cfg) and ai.settings(cfg)["provider"] != "agent":
         ai.preflight(cfg)                    # fail before fetching anything if the key or setting is wrong
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
+    say = progress or (lambda m: None)
+    fetcher.progress = say
+    say(f"Starting: {len(planned)} search/fetch tasks planned, up to {cfg['budget']['max_pages_per_run']} pages this run.")
     run_id = store.start_run("find")
     stats = {"search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
                             "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued", "decision_makers", "emails_invalid", "emails_risky")}}
@@ -197,6 +215,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                     break
                 task, src = json.loads(row["payload"]), REGISTRY[row["source"]]
                 stats["pages"] += 1
+                say(f"[{stats['pages']}/{cap}] {_describe(task)}")
                 try:
                     res = src.process(task, fetcher, cfg)
                 except Blocked as e:
@@ -219,6 +238,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                     cand.segment = task.get("segment", "")
                     ingest(store, cfg, cand, stats)
                 store.finish_task(row["id"], "done")
+        say("Fetching done. Checking addresses, scoring and running the compliance gate...")
         if engine_ai.uses_ai(cfg):
             if engine_ai.mode(cfg) == "ai_assisted":
                 stats["ai_queued"] += engine_ai.enqueue_judges(store, cfg)

@@ -130,7 +130,8 @@ def cmd_run(a):
         if bad:
             print(f"unknown segment(s): {', '.join(bad)}. Known: {', '.join(sorted(names)) or 'none'}", file=sys.stderr)
             return 2
-        stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch, only_segments=set(a.segment or []))
+        stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch, only_segments=set(a.segment or []),
+                         progress=None if a.quiet else (lambda m: print(m, file=sys.stderr, flush=True)))
         _out(a, stats, None if a.json else json.dumps(stats, indent=2))
         if cfg["telegram"]["enabled"] and not a.dry_run and not a.no_notify:
             _try_tg(cfg, st, lambda b: b.run_summary(stats))
@@ -621,6 +622,7 @@ def build_parser():
     s = add("run", cmd_run, help="find leads: fetch, extract, verify evidence, score, gate")
     s.add_argument("--dry-run", action="store_true", help="show what would be fetched and spent, fetch nothing")
     s.add_argument("--refetch", action="store_true", help="fetch every source again now, not only stale ones")
+    s.add_argument("--quiet", action="store_true", help="no progress lines on stderr (the result is still printed)")
     s.add_argument("--segment", action="append", help="run only this segment's sources (repeatable); default is every segment")
     s.add_argument("--no-notify", action="store_true"); s.add_argument("--no-backup", action="store_true")
     add("score", cmd_score, help="re-verify evidence, re-score, re-run the gate")

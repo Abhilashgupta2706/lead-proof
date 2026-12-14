@@ -101,6 +101,7 @@ class Fetcher:
         self._robots: dict = {}
         self._last: dict = {}
         self.fetch_count = 0
+        self.progress = lambda msg: None      # the runner replaces this so slow fetches can tell the user what they are waiting for
 
     def _wait(self, host: str):
         last = self._last.get(host)
