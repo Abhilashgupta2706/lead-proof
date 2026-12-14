@@ -208,8 +208,10 @@ def hard_check(cfg, d_subject: str, body: str) -> list[str]:
 
 
 def plan(store, cfg, limit: int = 100, only_approved: bool = False) -> dict:
+    from . import dnscheck
     gate = Gate(store, cfg)
     entries, skipped, seen = [], [], set()
+    dns_cache: dict = {}
     for d in store.db.execute("SELECT * FROM drafts WHERE status='ready' ORDER BY created_at DESC"):
         lead, e = _entry(store, d)
         if lead is None or lead["id"] in seen:
@@ -220,6 +222,8 @@ def plan(store, cfg, limit: int = 100, only_approved: bool = False) -> dict:
         if lead["status"] in ("contacted", "rejected", "suppressed") or not e["to"]:
             skipped.append((d["id"][:8], "lead not sendable"))
             continue
+        dnscheck.refresh_lead(store, cfg, lead["id"], dns_cache)        # a domain can die or recover since approval: look again now
+        lead = store.get_lead(lead["id"])
         why = hard_check(cfg, d["subject"], d["body"])
         if not draft_reviewed(d):
             why.append("AI-written text not yet read by a person")
@@ -367,6 +371,7 @@ def build_message(cfg, to: str, subject: str, body: str) -> EmailMessage:
 
 def run(store, cfg, batch_id: int, dry_run: bool = False, factory=None, sleep=time.sleep, now=None, rng=random, ticket: Ticket | None = None) -> dict:
     stats = {"sent": 0, "skipped": 0, "failed": 0, "stopped": ""}
+    dns_run_cache: dict = {}
     sc = cfg["sending"]
     if not sc.get("enabled"):
         raise SendError("sending is off (sending.enabled: false)")
@@ -412,7 +417,10 @@ def run(store, cfg, batch_id: int, dry_run: bool = False, factory=None, sleep=ti
             if stats["sent"] >= cap:
                 stats["stopped"] = "daily cap reached"
                 break
-            # re-check everything right before the message leaves
+            # re-check everything right before the message leaves, the domain included
+            from . import dnscheck
+            dnscheck.refresh_lead(store, cfg, lead["id"], dns_run_cache)
+            lead = store.get_lead(lead["id"])
             why = hard_check(cfg, d["subject"], d["body"])
             if not draft_reviewed(d):
                 why.append("AI-written text not yet read by a person")

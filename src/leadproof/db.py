@@ -10,7 +10,7 @@ from .util import domain_of, new_id, normalize_email, now_iso, sha256
 
 MERGEABLE = ("email", "domain", "company", "name", "role_title", "url", "country", "phone", "notes")
 LISTING_HOSTS = ("openstreetmap.org",)
-PROTECTED_COLUMNS = ("manual_use", "manual_use_email")
+PROTECTED_COLUMNS = ("manual_use", "manual_use_email", "mail_dns", "site_dns", "dns_checked_at")
 STATUSES = ("new", "evidenced", "gated", "approved", "rejected", "exported", "contacted", "suppressed")
 
 DDL = """
@@ -106,7 +106,8 @@ class Store:
         self.db.executescript(DDL)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
         lcols = {r[1] for r in self.db.execute("PRAGMA table_info(leads)")}
-        for col, ddl in (("manual_use", "INTEGER DEFAULT 0"), ("manual_use_email", "TEXT DEFAULT ''")):
+        for col, ddl in (("manual_use", "INTEGER DEFAULT 0"), ("manual_use_email", "TEXT DEFAULT ''"), ("mail_dns", "TEXT DEFAULT ''"),
+                         ("site_dns", "TEXT DEFAULT ''"), ("dns_checked_at", "TEXT DEFAULT ''")):
             if col not in lcols:
                 self.db.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
         dcols = {r[1] for r in self.db.execute("PRAGMA table_info(drafts)")}
@@ -224,6 +225,16 @@ class Store:
         self.db.execute("UPDATE leads SET manual_use=?, manual_use_email=?, updated_at=? WHERE id=?",
                         (1 if on else 0, (r["email"] or "") if on else "", now_iso(), r["id"]))
         self.log(r["id"], "manual_use", f"{'on' if on else 'off'} by {actor}; no-evidence waiver, other gate rules still apply")
+        self.db.commit()
+
+    def set_dns(self, lead_id: str, mail: str, site: str) -> None:
+        """The only writer of the domain-check columns. A confirmed dead domain also goes in the lead's log, so a change is visible."""
+        r = self.get_lead(lead_id)
+        if r is None:
+            raise KeyError(lead_id)
+        if (r["mail_dns"] or "") != mail:
+            self.log(r["id"], "dns_check", f"mail domain: {r['mail_dns'] or 'unchecked'} -> {mail or 'n/a'}")
+        self.db.execute("UPDATE leads SET mail_dns=?, site_dns=?, dns_checked_at=? WHERE id=?", (mail, site, now_iso(), r["id"]))
         self.db.commit()
 
     def mark_reviewed(self, draft_id: str, actor: str = "panel") -> None:

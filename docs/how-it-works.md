@@ -63,3 +63,6 @@ Passing the gate means the lead is eligible, not that you should contact it. You
 ## Storage
 
 All tables live in `leadproof-data/leadproof.db`: leads, evidence, provenance log, opt-outs, drafts, gate results, tasks, runs. `provenance` records every create, status change, exclusion, blocked fetch and erase. Erasing a person blanks their provenance detail and keeps a hashed opt-out.
+
+## Dead email domains
+`email_check.dns` (default true) looks up each lead's email domain with DNS-over-HTTPS (Cloudflare, then Google; the domain only) and the website domain with your own resolver. A domain that does not exist (both providers agree) or has no mail server blocks email for that lead (gate rule `email_domain`); the address stays on the lead and the phone stays usable. The check is repeated at Approve and before every batch and message. Turn it off with `email_check.dns: false` if you do not want business domains sent to those two providers.

@@ -9,6 +9,8 @@ from leadproof.fetch import Fetcher
 
 CONFIG = textwrap.dedent("""
     version: 1
+    email_check:
+      dns: false                # tests never touch the network
     offer:
       name: Example audit
       description: I write short website audits for small clinics.

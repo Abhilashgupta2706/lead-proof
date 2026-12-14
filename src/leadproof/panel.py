@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlparse
 
 import threading
 
+from . import dnscheck
 from . import draft as draftmod
 from . import report
 from . import send as sendmod
@@ -172,7 +173,7 @@ def make_handler(state: PanelState):
                     out = []
                     for l in st.all_leads():
                         g = gate.get(l["id"])
-                        out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score", "phone", "notes", "url", "source", "manual_use")},
+                        out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score", "phone", "notes", "url", "source", "manual_use", "mail_dns", "site_dns")},
                                     "prospect": not any(e["verified"] for e in st.evidence_for(l["id"])),
                                     "draft": _draft_view(st, l["id"], state.cfg),
                                     "score_detail": json.loads(l["score_detail"] or "[]"),
@@ -323,6 +324,14 @@ def make_handler(state: PanelState):
                         st.set_status(lead["id"], "new", "no-evidence waiver withdrawn")
                     Gate(st, state.cfg).run_all()
                     return self._send(200, {"ok": True})
+                m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/recheck-domain", self.path)
+                if m:
+                    lead = st.get_lead(m.group(1))
+                    if lead is None:
+                        return self._send(404, {"error": "no such lead"})
+                    r = dnscheck.refresh_lead(st, state.cfg, lead["id"])
+                    Gate(st, state.cfg).run_all()
+                    return self._send(200, {"ok": True, **r})
                 m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/ai-draft", self.path)
                 if m:                       # the owner asks for a (new) AI-written draft; it replaces an unsent one and needs reading again
                     lead = st.get_lead(m.group(1))
@@ -367,6 +376,7 @@ def make_handler(state: PanelState):
                     if lead["status"] == "rejected":
                         return self._send(409, {"error": "this lead was rejected; it cannot be approved"})
                     st.db.execute("UPDATE leads SET reviewed=1 WHERE id=?", (lead["id"],)); st.db.commit()
+                    dnscheck.refresh_lead(st, state.cfg, lead["id"])            # look at the domain again at the moment of approval
                     res = Gate(st, state.cfg).evaluate(st.get_lead(lead["id"]))
                     if res.passed:
                         st.set_status(lead["id"], "approved", "panel")

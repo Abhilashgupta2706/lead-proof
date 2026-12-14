@@ -103,6 +103,8 @@ class Gate:
         if any(e["terms_status"] == "terms-violating" for e in good) and not self.comp.get("allow_terms_violating_sources"):
             fail("source_terms", "evidence came from a source marked as breaching its terms")
         email = lead["email"]
+        if email and "mail_dns" in lead.keys() and lead["mail_dns"] in ("nxdomain", "no_mail"):
+            fail("email_domain", "domain does not exist: email will bounce" if lead["mail_dns"] == "nxdomain" else "the domain has no mail server: email will bounce")
         if email:
             if lead["email_origin"] == "guess":
                 fail("guessed_email", "guessed addresses never pass")

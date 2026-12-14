@@ -30,7 +30,7 @@ DEFAULTS = {
            "price_in_per_mtok_usd": 0, "price_out_per_mtok_usd": 0},
     "engine": {"mode": "rules", "min_fit": 40, "snapshot_chars": 6000, "allowed_source_types": ["search", "web"],
                "allowed_hosts": [], "use_plan": False},
-    "email_check": {"mx": False},
+    "email_check": {"mx": False, "dns": True},
     "sending": {"mode": "manual", "auto_max_per_run": 10, "auto_max_days": 7, "enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
              "warmup_start": 5, "warmup_step": 2, "max_failures": 3,
              "timezone": "UTC", "window": None},

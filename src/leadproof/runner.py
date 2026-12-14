@@ -161,15 +161,10 @@ def check_emails(store, cfg, fetcher, stats: dict) -> None:
     """Free checks on every lead address: invalid ones (bad syntax, disposable, no MX) are removed from the lead and logged.
     Risky ones (free provider, role address) stay and are logged. Nothing is ever sent or probed."""
     from . import emailcheck
-    use_mx = bool((cfg.get("email_check") or {}).get("mx"))
-    mx_cache: dict = {}
     for lead in store.all_leads():
         if not lead["email"] or lead["status"] in ("suppressed", "sent"):
             continue
-        dom = domain_of(lead["email"])
-        mx = "unknown"
-        if use_mx:
-            mx = mx_cache.setdefault(dom, emailcheck.mx_status(dom, fetcher))
+        mx = "unknown"                       # DNS is handled by dnscheck (check_domains): it never deletes an address, the gate blocks instead
         verdict, why = emailcheck.check(lead["email"], mx, tuple(cfg["compliance"].get("role_prefixes") or ()) or emailcheck.ROLE_PREFIXES_DEFAULT)
         store.log(lead["id"], "email_check", json.dumps({"verdict": verdict, "reason": why, "mx": mx}))
         if verdict == "invalid":
@@ -177,6 +172,14 @@ def check_emails(store, cfg, fetcher, stats: dict) -> None:
             stats["emails_invalid"] += 1
         elif verdict == "risky":
             stats["emails_risky"] += 1
+
+
+def check_domains(store, cfg, stats: dict) -> None:
+    """Mail and site domain checks for every lead (see dnscheck). Never removes an address; the gate blocks dead domains instead."""
+    from . import dnscheck
+    if dnscheck.enabled(cfg):
+        r = dnscheck.refresh_all(store, cfg)
+        stats["domains_checked"], stats["dead_mail_domains"] = r["checked"], r["blocked"]
 
 
 def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None, only_segments=None, progress=None) -> dict:
@@ -244,6 +247,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                 stats["ai_queued"] += engine_ai.enqueue_judges(store, cfg)
             stats["ai"] = engine_ai.process_jobs(store, cfg, ai_transport)
         check_emails(store, cfg, fetcher, stats)
+        check_domains(store, cfg, stats)
         ev.reverify(store, cfg.snapshot_dir)
         score_all(store, cfg)
         stats["gate"] = Gate(store, cfg).run_all()
