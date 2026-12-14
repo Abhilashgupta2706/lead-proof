@@ -234,18 +234,21 @@ details.why-score summary{padding:6px 0;font-size:var(--fs-xs);text-transform:up
 .fun .bar-row{grid-template-columns:minmax(110px,190px) 1fr 3.5ch}
 .fun .bar-track{height:14px;border-radius:6px}.fun .bar-fill{border-radius:6px}
 .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:720px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:720px){.tiles{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
 
 /* ---- pass 3: phone space, stronger light theme ---- */
 html{scroll-padding:72px 0 calc(110px + env(safe-area-inset-bottom))}
 [data-theme="light"]{--glow1:rgba(14,116,144,.24);--glow2:rgba(91,63,209,.20);--grid:rgba(14,116,144,.12)}
 [data-theme="dark"]{--glow1:rgba(34,211,238,.18);--glow2:rgba(139,92,246,.22)}
 .page-h h2{background:linear-gradient(90deg,var(--text),var(--primary));-webkit-background-clip:text;background-clip:text;color:transparent}
-[data-theme="light"] .kpi,[data-theme="light"] .tile,[data-theme="light"] .card{border-color:color-mix(in srgb,var(--primary) 22%,var(--line))}
+[data-theme="light"] .kpi,[data-theme="light"] .tile,[data-theme="light"] .card:not(.lead){border-color:color-mix(in srgb,var(--primary) 22%,var(--line))}
 @media(max-width:959px){header{position:static}.toolbar{top:env(safe-area-inset-top)}
  nav.bottom{padding-top:2px;padding-bottom:calc(2px + env(safe-area-inset-bottom))}nav.bottom button{min-height:44px}nav.bottom button svg{width:18px;height:18px}}
-@media(max-width:560px){.kpi span{font-size:.625rem}.facts{display:grid;grid-template-columns:1fr 1fr}.facts span:nth-child(odd):last-child{grid-column:1/-1}
+@media(max-width:560px){.kpi span{font-size:.625rem}.f-c{display:none}.actions{flex-wrap:nowrap}.actions .btn{min-height:40px;padding:0 8px;font-size:var(--fs-xs);gap:4px}.actions .btn.danger{margin-left:0}
  .tags{margin:4px 0}.card{padding:10px 12px}}
+[data-theme="light"] header{background:linear-gradient(180deg,#F3FAFC,#EEF0FB)}
+[data-theme="light"] .lead{background-image:linear-gradient(135deg,color-mix(in srgb,var(--primary) 9%,#fff),#fff 55%)}
+[data-theme="light"] .toolbar{background:color-mix(in srgb,var(--bg) 88%,var(--primary))}
 </style>
 </head>
 <body>
@@ -300,7 +303,8 @@ const ring=sc=>{const f=Math.max(0,Math.min(100,+sc||0))/100,n='http://www.w3.or
  for(const[c,st]of[['trk',''],['arc','stroke-dashoffset:'+(157*(1-f)).toFixed(1)]]){const e=document.createElementNS(n,'circle');e.setAttribute('class',c);e.setAttribute('cx',30);e.setAttribute('cy',30);e.setAttribute('r',25);e.setAttribute('fill','none');if(c==='arc'){e.setAttribute('stroke-linecap','round');e.setAttribute('style',st)}v.append(e)}return v};
 const confirming=new Set();
 /* One click arms, a second click within 5 s does it. Used for every action that cannot be undone. */
-const twoClick=(btn,armed,fn)=>{if(btn.dataset.armed){if(Date.now()-btn._at<700)return;   // a double-click or a held key must not confirm
+let heldKey=false;document.addEventListener('keydown',e=>{if(e.repeat)heldKey=true},true);document.addEventListener('keyup',()=>{heldKey=false},true);
+const twoClick=(btn,armed,fn)=>{if(btn.dataset.armed){if(heldKey||Date.now()-btn._at<700)return;   // a held key must not confirm either   // a double-click or a held key must not confirm
   delete btn.dataset.armed;clearTimeout(btn._t);return fn()}
  const was=[...btn.childNodes].map(n=>n.cloneNode(true));btn.dataset.armed='1';btn._at=Date.now();btn.replaceChildren(armed);btn.classList.add('confirm');btn.setAttribute('aria-live','polite');
  btn._t=setTimeout(()=>{delete btn.dataset.armed;if(btn.isConnected){btn.replaceChildren(...was);btn.classList.remove('confirm')}},5000)};
@@ -310,14 +314,14 @@ function leadCard(l,reload){
  const prospect=!!l.prospect,local=l.manual_use!==undefined,done=l.status==='approved'||l.status==='contacted',hid='h-'+l.id;
  const state={approved:'Approved',contacted:'Contacted',exported:'Exported',rejected:'Rejected',suppressed:'Opted out'}[l.status];
  const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(msg);await reload();main.focus({preventScroll:true})}catch(e){toast(e.message);b.disabled=false}};
- const use=ev=>{const b=ev.currentTarget;if(confirming.has(l.id)&&Date.now()-use.at<700)return;if(!confirming.has(l.id)){confirming.add(l.id);use.at=Date.now();b.textContent='Confirm: use, no evidence';b.classList.add('confirm');setTimeout(()=>{confirming.delete(l.id);if(b.isConnected){b.textContent='Use anyway';b.classList.remove('confirm')}},5000);return}
+ const use=ev=>{const b=ev.currentTarget;if(confirming.has(l.id)&&(heldKey||Date.now()-use.at<700))return;if(!confirming.has(l.id)){confirming.add(l.id);use.at=Date.now();b.textContent='Confirm: use, no evidence';b.classList.add('confirm');setTimeout(()=>{confirming.delete(l.id);if(b.isConnected){b.textContent='Use anyway';b.classList.remove('confirm')}},5000);return}
   confirming.delete(l.id);act('/api/lead/'+l.id+'/use-anyway',null,'Marked as your choice. The gate still checks everything else.')(ev)};
  const facts=[l.phone?['Phone',l.phone]:null,l.email?['Email',l.email]:null,l.notes?['Address',l.notes]:null,l.domain?['Site',l.domain]:(prospect?['Site','no website listed']:null),l.country?['Country',l.country]:null].filter(Boolean);
  const c=$('article',{class:'card lead'+(prospect?' prospect':ok?' pass':l.gate&&!closed?' blocked':'')+(done?' done':'')},
   $('div',{class:'ring',role:'img','aria-label':'score '+Math.round(l.score)},ring(l.score),$('b',{},Math.round(l.score)),$('small',{},'score')),
   $('div',{},
    $('h3',{id:hid},name),
-   $('div',{class:'facts'},...facts.map(([k,v])=>$('span',{},$('b',{},k+' '),v))),
+   $('div',{class:'facts'},...facts.map(([k,v])=>$('span',{class:k==='Country'?'f-c':''},$('b',{},k+' '),v))),
    $('div',{class:'tags'},
     l.segment?$('span',{class:'tag warn'},l.segment):null,
     prospect?$('span',{class:'tag '+(l.manual_use?'warn':'')},l.manual_use?'No evidence · your choice':'No evidence'):$('span',{class:'tag ok'},svg(ICON.check),'Evidence verified'),
