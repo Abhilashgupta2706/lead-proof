@@ -39,6 +39,13 @@ def _target(t: dict) -> str:
     return t.get("url") or t.get("query") or f"{t.get('file', '')}#{t.get('n', '')}"
 
 
+def _note_failure(stats: dict, task: dict, why: str) -> None:
+    """Keep the first few failures so a run can say WHICH search or page failed and why (never page contents)."""
+    f = stats.setdefault("failures", [])
+    if len(f) < 15:
+        f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "error": why[:160]})
+
+
 def _task_key(t: dict) -> str:
     return f"{t.get('segment', '')}|{_target(t)}"
 
@@ -177,11 +184,11 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     try:
         for s, t in planned:
             store.enqueue(s, _task_key(t), t)
-        stats["requeued"] = store.requeue_stale(float(cfg["budget"].get("refetch_after_days", 7)), force=refetch)
+        stats["requeued"] = store.requeue_stale(float(cfg["budget"].get("refetch_after_days", 7)), force=refetch, segments=only_segments)
         cap = cfg["budget"]["max_pages_per_run"]
         tried: set = set()
         while stats["pages"] < cap:
-            batch = [r for r in store.pending_tasks(50) if r["id"] not in tried][: cap - stats["pages"]]
+            batch = [r for r in store.pending_tasks(50, only_segments) if r["id"] not in tried][: cap - stats["pages"]]
             if not batch:
                 break
             tried.update(r["id"] for r in batch)
@@ -194,11 +201,13 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                     res = src.process(task, fetcher, cfg)
                 except Blocked as e:
                     stats["blocked"] += 1
+                    _note_failure(stats, task, "blocked: " + str(e))
                     store.log("", "fetch_blocked", f"{_task_key(task)}: {e}")
                     store.finish_task(row["id"], "blocked", str(e))
                     continue
                 except Exception as e:  # network or parse error: retry up to 3 times across runs
                     stats["errors"] += 1
+                    _note_failure(stats, task, str(e))
                     store.log("", "fetch_error", f"{_task_key(task)}: {e}")
                     store.db.execute("UPDATE tasks SET attempts=attempts+1, error=?, done_at=? WHERE id=?", (str(e)[:300], now_iso(), row["id"]))
                     store.db.commit()

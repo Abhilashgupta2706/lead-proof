@@ -343,19 +343,34 @@ class Store:
         self.db.commit()
         return cur.rowcount == 1
 
-    def pending_tasks(self, limit: int):
-        return self.db.execute("SELECT * FROM tasks WHERE state='pending' AND attempts<3 ORDER BY id LIMIT ?", (limit,)).fetchall()
+    @staticmethod
+    def _seg_clause(segments):
+        """Task keys start with 'segment|'. With a segment filter only those tasks are touched; without one, all of them."""
+        if not segments:
+            return "", ()
+        return " AND (" + " OR ".join("key LIKE ? ESCAPE '\\'" for _ in segments) + ")", tuple(
+            str(sg).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "|%" for sg in segments)
+
+    def pending_tasks(self, limit: int, segments=None):
+        """Discovery searches (map and web search) come before page reads, so a fresh search is never starved by an old page queue."""
+        clause, args = self._seg_clause(segments)
+        return self.db.execute(
+            "SELECT * FROM tasks WHERE state='pending' AND attempts<3" + clause +
+            " ORDER BY CASE WHEN payload LIKE '%\"type\": \"osm_%' OR payload LIKE '%\"type\": \"search\"%' THEN 0 ELSE 1 END, id LIMIT ?",
+            args + (limit,)).fetchall()
 
     def finish_task(self, task_id: int, state: str, error: str = ""):
         self.db.execute("UPDATE tasks SET state=?, error=?, attempts=attempts+1, done_at=? WHERE id=?", (state, error, now_iso(), task_id))
         self.db.commit()
 
-    def requeue_stale(self, older_than_days: float, force: bool = False) -> int:
+    def requeue_stale(self, older_than_days: float, force: bool = False, segments=None) -> int:
         """Fetched pages go stale: put finished tasks, and ones that used up their three attempts, back in the queue
         after N days (or all of them with force)."""
         from datetime import datetime, timedelta, timezone
         cutoff = (datetime.now(timezone.utc) - timedelta(days=older_than_days)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         q = "UPDATE tasks SET state='pending', attempts=0 WHERE (state IN ('done','blocked','error') OR attempts>=3)"
-        cur = self.db.execute(q if force else q + " AND done_at < ?", () if force else (cutoff,))
+        clause, args = self._seg_clause(segments)
+        q += clause
+        cur = self.db.execute(q if force else q + " AND done_at < ?", args if force else args + (cutoff,))
         self.db.commit()
         return cur.rowcount
