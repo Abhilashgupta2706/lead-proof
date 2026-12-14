@@ -1,8 +1,10 @@
 # Panel
 
-`leadproof ui` opens a local page with three sections: **Leads** (each with its quoted evidence, source link, verified flag, gate result and reasons; Approve, Reject, Opt out), **Compliance** (opt-out ledger count, add an opt-out, the active rules) and **Report** (measured funnel, why leads were blocked, last successful run).
+`leadproof ui` opens a local page with three sections: **Leads** (each with its score and "Why this score", quoted evidence, source link, verified flag, gate result and reasons; filters for Evidenced, Prospects, My picks, Gate pass, Blocked and Approved, each with a count; Approve, Reject, Opt out, and for a prospect **Use anyway** and **Undo**), **Compliance** (opt-out ledger count, add an opt-out, the active rules) and **Report** (measured funnel, why leads were blocked, last successful run).
 
-Design: one HTML file, no build step, no external fonts or scripts. Light and dark themes with a toggle in the top bar (saved on the device, first visit follows the system setting). Layout is mobile first: one column and a bottom tab bar on phones, top tabs from 720 px and two columns from 900 px. Touch targets are 44 px, focus is visible, reduced-motion is respected, text meets 4.5:1 contrast in both themes, and the page never scrolls sideways. A red banner appears when no run has succeeded for 48 hours.
+A footer shows the engine version, commit and how it was installed. A **prospect** has no verified quote: the gate blocks it and Approve is hidden until you click **Use anyway** (second click confirms). That waives only the quote rule for that business; opt-outs, the stop list, source terms and your address and opt-out line still apply. It is local-panel only (the Google and static panels have no button) and is cleared if you re-consent an opt-out.
+
+Design: one HTML file, no build step, no external fonts or scripts. Light and dark themes with a toggle in the top bar (saved on the device, first visit follows the system setting). Layout is mobile first: one column and a bottom tab bar on phones, top tabs from 720 px. Touch targets are 44 px, focus is visible, reduced-motion is respected, text meets 4.5:1 contrast in both themes, and the page never scrolls sideways. A red banner appears when no run has succeeded for 48 hours.
 
 ## Security
 
@@ -10,7 +12,7 @@ Design: one HTML file, no build step, no external fonts or scripts. Light and da
 - The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>` (blocks DNS rebinding). POST requests with a foreign `Origin` are refused. No CORS headers are sent.
 - All text from leads is rendered with `textContent`, never as HTML. A content-security-policy allows only the page's own inline script and style.
 - `--lan` listens on all interfaces, requires `LEADPROOF_PANEL_PIN` (6 or more characters), allows five wrong PINs a minute, and is plain HTTP. Use only on a trusted network, or put your own HTTPS tunnel in front.
-- Approve runs the gate again. The panel cannot approve a lead the gate blocks.
+- Approve runs the gate again. The panel cannot approve a lead the gate blocks. **Use anyway** is a separate POST route that needs the same session and CSRF protections and changes one column; it is the only code that can set it.
 
 ## The same panel elsewhere
 

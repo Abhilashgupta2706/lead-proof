@@ -4,7 +4,7 @@ Each source declares how it gets data. The gate refuses evidence from a source m
 
 | Source | Terms status | How |
 |---|---|---|
-| `osm` | `open-data` | Free, no key. Businesses with a website tag from OpenStreetMap (Nominatim finds the place, Overpass lists businesses by tag). Each business website is then read like a `web` page. |
+| `osm` | `open-data` | Free, no key. Businesses from OpenStreetMap, with or without a website tag. Those with a website are read like any page; those without become prospects (listing only, no evidence) (Nominatim finds the place, Overpass lists businesses by tag). Each business website is then read like a `web` page. |
 | `search` | `public-pages` | Optional, needs a paid search API key. If the key is missing the source is skipped and the run continues with the others. Each result page is fetched like a `web` page. |
 | `web` | `public-pages` | Optional. Hand-picked public HTML pages or a sitemap, robots.txt respected, polite rate. You are responsible for each site's terms. |
 | `csv` | `user-supplied` | Optional. Your own list. You confirm you may use it. |

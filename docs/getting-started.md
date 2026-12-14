@@ -25,7 +25,7 @@ Do not put this folder in a public repository. Your config holds your postal add
 The three parts that matter most:
 
 1. `signals`: phrases a real person would write that mean "this lead has the problem I solve". Example: `"looking for a web developer"`. Vague keywords give vague evidence.
-2. `sources`: where to look. `osm` (free, no key) lists businesses with a website in a place you name, for example `{type: osm, places: ["Pune, India"], tags: ["amenity=dentist"]}`. `search` (optional) needs a Brave or SerpApi key in `.env` and is skipped without one. `web` takes URLs you chose by hand. See [Sources](sources.md). Also consider `signals_builtin: [phone-only-booking, outdated-site]` for ready-made cues from a business's own site.
+2. `sources`: where to look. `osm` (free, no key) lists businesses in a place you name (those without a website are kept as prospects with no evidence), for example `{type: osm, places: ["Pune, India"], tags: ["amenity=dentist"]}`. `search` (optional) needs a Brave or SerpApi key in `.env` and is skipped without one. `web` takes URLs you chose by hand. See [Sources](sources.md). Also consider `signals_builtin: [phone-only-booking, outdated-site]` for ready-made cues from a business's own site.
 3. `offer` and `compliance`: your name, company and postal address, and the rule packs for the countries you contact. Drafts are blocked until these are filled in.
 
 Full list of keys: [config-reference.md](config-reference.md).
