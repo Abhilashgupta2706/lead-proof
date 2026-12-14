@@ -400,7 +400,10 @@ def make_handler(state: PanelState):
                     kind, val = body.get("kind"), (body.get("value") or "").strip()
                     if kind not in ("email", "domain") or not val:
                         return self._send(400, {"error": "need kind (email|domain) and value"})
-                    st.add_optout(kind, val, source="panel")
+                    try:
+                        st.add_optout(kind, val, source="panel")
+                    except ValueError as e:
+                        return self._send(400, {"error": str(e)})
                     st.apply_optouts()
                     return self._send(200, {"ok": True})
                 return self._send(404, {"error": "not found"})

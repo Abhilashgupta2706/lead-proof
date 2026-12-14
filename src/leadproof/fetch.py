@@ -67,6 +67,17 @@ class Page:
     fetched_at: str = ""
 
 
+def decode_cfemail(hexstr: str) -> str:
+    """Decode a Cloudflare-protected address (first byte is the XOR key)."""
+    try:
+        b = bytes.fromhex(hexstr.strip())
+        if len(b) < 2:
+            return ""
+        return "".join(chr(c ^ b[0]) for c in b[1:])
+    except ValueError:
+        return ""
+
+
 class _TextParser(HTMLParser):
     SKIP = {"script", "style", "noscript", "template", "svg"}
     BLOCK = {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article", "blockquote"}
@@ -84,9 +95,18 @@ class _TextParser(HTMLParser):
             self._in_title = True
         if tag in self.BLOCK:
             self.parts.append("\n")
+        cf = a.get("data-cfemail")
+        if cf:
+            addr = decode_cfemail(cf)
+            if EMAIL_FIND_RE.fullmatch(addr):
+                self.emails.append(addr.lower())
         if tag == "a" and a.get("href"):
             href = a["href"].strip()
-            if href.lower().startswith("mailto:"):
+            if "email-protection#" in href:
+                addr = decode_cfemail(href.split("email-protection#", 1)[1])
+                if EMAIL_FIND_RE.fullmatch(addr):
+                    self.emails.append(addr.lower())
+            elif href.lower().startswith("mailto:"):
                 addr = href[7:].split("?", 1)[0].strip()
                 if EMAIL_FIND_RE.fullmatch(addr):
                     self.emails.append(addr.lower())
