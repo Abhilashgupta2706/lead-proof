@@ -292,3 +292,15 @@ def test_only_the_panel_route_fills_the_opening():
     src = pathlib.Path(__file__).resolve().parents[1] / "src"
     callers = {p.name for p in src.rglob("*.py") if re.search(r"\bset_opening\(", p.read_text(encoding="utf-8")) and p.name != "draft.py"}
     assert callers == {"panel.py"}
+
+
+def test_second_panel_cannot_share_the_port(osm_run):
+    cfg, store, _ = osm_run
+    from leadproof import panel
+    srv, _st = panel.serve(cfg, port=0)
+    port = srv.server_address[1]
+    try:
+        with pytest.raises(SystemExit, match="older panel"):
+            panel.serve(cfg, port=port)
+    finally:
+        srv.server_close()

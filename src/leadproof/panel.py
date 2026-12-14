@@ -11,6 +11,7 @@ import json
 import re
 import secrets
 import socketserver
+import sys
 import time
 from http import cookies
 from importlib import resources
@@ -312,6 +313,9 @@ def make_handler(state: PanelState):
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    # On Windows SO_REUSEADDR lets a second panel bind the same port while the first keeps answering, so the browser reaches the
+    # OLD process (old code, old token) and a fresh start looks like it changed nothing. Off there: a second start fails loudly.
+    allow_reuse_address = sys.platform != "win32"
 
 
 def serve(cfg, *, lan: bool = False, pin: str | None = None, host: str | None = None, port: int | None = None):
@@ -322,5 +326,9 @@ def serve(cfg, *, lan: bool = False, pin: str | None = None, host: str | None = 
     if not lan and host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("The panel only binds to localhost unless you pass --lan with a PIN.")
     port = port if port is not None else cfg["panel"]["port"]
-    srv = Server((host, port), make_handler(state))
+    try:
+        srv = Server((host, port), make_handler(state))
+    except OSError as e:
+        raise SystemExit(f"Cannot start the panel on port {port}: {e}. An older panel is probably still running. Close its PowerShell window "
+                         "(or press Ctrl+C there), then start again.") from None
     return srv, state
