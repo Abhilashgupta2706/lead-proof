@@ -252,13 +252,15 @@ html{scroll-padding:72px 0 calc(110px + env(safe-area-inset-bottom))}
 [data-theme="light"] header{background:linear-gradient(180deg,#F3FAFC,#EEF0FB)}
 [data-theme="light"] .lead{background-image:linear-gradient(135deg,color-mix(in srgb,var(--primary) 9%,#fff),#fff 55%)}
 [data-theme="light"] .toolbar{background:color-mix(in srgb,var(--bg) 88%,var(--primary))}
-/* ---- pass 4: the score ring sits inline in the card header; everything else uses the full card width ---- */
-.lead{row-gap:var(--s2);align-items:start;align-content:start}
-.lead>div:last-child{display:contents}
-.lead>.ring{grid-column:1;grid-row:1;align-self:center}
-.lead>div:last-child>h3{grid-column:2;grid-row:1;align-self:center}
-.lead>div:last-child>:not(h3){grid-column:1/-1}
-.lead .ring small{display:none}
+/* ---- narrow screens only: no score column. "Score N/100" is a line at the top of the card, everything else uses the full width ---- */
+.scoretxt{display:none}
+@media(max-width:959px){
+.lead{grid-template-columns:minmax(0,1fr);row-gap:var(--s2)}
+.lead>.ring{display:none}
+.scoretxt{display:block;font:600 var(--fs-sm) var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--text-2);margin-bottom:var(--s1)}
+.scoretxt b{color:var(--primary);font-size:var(--fs-md)}
+.lead.prospect .scoretxt b{color:var(--accent)}
+}
 </style>
 </head>
 <body>
@@ -332,6 +334,7 @@ function leadCard(l,reload){
  const c=$('article',{class:'card lead'+(prospect?' prospect':ok?' pass':l.gate&&!closed?' blocked':'')+(done?' done':'')},
   $('div',{class:'ring',role:'img','aria-label':'score '+Math.round(l.score)},ring(l.score),$('b',{},Math.round(l.score)),$('small',{},'score')),
   $('div',{},
+   $('div',{class:'scoretxt'},'Score ',$('b',{},String(Math.round(l.score))),'/100'),
    $('h3',{id:hid},name),
    $('div',{class:'facts'},...facts.map(([k,v])=>$('span',{class:k==='Country'?'f-c':''},$('b',{},k+' '),v))),
    $('div',{class:'tags'},
