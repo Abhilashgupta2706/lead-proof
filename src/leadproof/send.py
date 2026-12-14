@@ -23,6 +23,7 @@ from email.utils import formataddr, make_msgid
 
 from .compliance import Gate
 from .config import load_env
+from .db import draft_reviewed
 from .util import normalize_email, now_iso, norm_ws
 
 PRESETS = {
@@ -220,6 +221,8 @@ def plan(store, cfg, limit: int = 100, only_approved: bool = False) -> dict:
             skipped.append((d["id"][:8], "lead not sendable"))
             continue
         why = hard_check(cfg, d["subject"], d["body"])
+        if not draft_reviewed(d):
+            why.append("AI-written text not yet read by a person")
         res = gate.check_draft(lead, d["subject"], d["body"])
         if why or not res.passed:
             skipped.append((d["id"][:8], ", ".join(why + [r["rule"] for r in res.reasons])))
@@ -411,6 +414,8 @@ def run(store, cfg, batch_id: int, dry_run: bool = False, factory=None, sleep=ti
                 break
             # re-check everything right before the message leaves
             why = hard_check(cfg, d["subject"], d["body"])
+            if not draft_reviewed(d):
+                why.append("AI-written text not yet read by a person")
             res = gate.check_draft(lead, d["subject"], d["body"])
             if store.is_opted_out(e["to"], lead["domain"]) or why or not res.passed:
                 stats["skipped"] += 1

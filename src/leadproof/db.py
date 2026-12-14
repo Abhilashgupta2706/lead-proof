@@ -85,6 +85,16 @@ def optout_key(kind: str, value: str) -> str:
     return sha256(f"{kind}:{v}")
 
 
+def draft_hash(subject: str, body: str) -> str:
+    return sha256(f"{subject or ''}\n--\n{body or ''}")
+
+
+def draft_reviewed(d) -> bool:
+    """True when the draft is the owner's own text (not AI-written), or a person has read this exact subject and body."""
+    k = d.keys()
+    return "ai" not in k or not d["ai"] or (bool(d["reviewed_hash"]) and d["reviewed_hash"] == draft_hash(d["subject"], d["body"]))
+
+
 class Store:
     def __init__(self, path: str | Path):
         self.path = str(path)
@@ -99,6 +109,10 @@ class Store:
         for col, ddl in (("manual_use", "INTEGER DEFAULT 0"), ("manual_use_email", "TEXT DEFAULT ''")):
             if col not in lcols:
                 self.db.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
+        dcols = {r[1] for r in self.db.execute("PRAGMA table_info(drafts)")}
+        for col, ddl in (("ai", "INTEGER DEFAULT 0"), ("reviewed_hash", "TEXT DEFAULT ''")):
+            if col not in dcols:
+                self.db.execute(f"ALTER TABLE drafts ADD COLUMN {col} {ddl}")     # old rows: ai=0, never reviewed
         if "segment" not in lcols:
             self.db.execute("ALTER TABLE leads ADD COLUMN segment TEXT DEFAULT ''")
         if "done_at" not in cols:  # additive migration for databases made before this column existed
@@ -210,6 +224,16 @@ class Store:
         self.db.execute("UPDATE leads SET manual_use=?, manual_use_email=?, updated_at=? WHERE id=?",
                         (1 if on else 0, (r["email"] or "") if on else "", now_iso(), r["id"]))
         self.log(r["id"], "manual_use", f"{'on' if on else 'off'} by {actor}; no-evidence waiver, other gate rules still apply")
+        self.db.commit()
+
+    def mark_reviewed(self, draft_id: str, actor: str = "panel") -> None:
+        """The one writer of a draft's 'a person read this text' mark. It is bound to the exact subject and body: any change to either
+        makes it stale. Only the panel routes for a person's click call it; no import, CLI command, skill or AI job does."""
+        d = self.db.execute("SELECT * FROM drafts WHERE id=?", (draft_id,)).fetchone()
+        if d is None:
+            raise KeyError(draft_id)
+        self.db.execute("UPDATE drafts SET reviewed_hash=? WHERE id=?", (draft_hash(d["subject"], d["body"]), d["id"]))
+        self.log(d["lead_id"], "draft", f"text reviewed by {actor}")
         self.db.commit()
 
     def set_status(self, lead_id: str, status: str, note: str = ""):

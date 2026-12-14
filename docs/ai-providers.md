@@ -67,3 +67,6 @@ Default models were checked in December 2026 (`claude-haiku-5-5`, `gemini-3.6-fl
 ## Check it
 
 `leadproof doctor` shows the provider, whether the key is set and any Gemini warning. A key you put in `.env` is never printed. Error messages from providers are trimmed to a short line.
+
+## Draft on approve (0.4.0)
+The panel's Approve step calls the provider for a subject and one paragraph (25 s timeout, one call). Use a provider whose paid terms do not train on your data: Anthropic, OpenAI or Gemini with billing on the key's project (`ai.gemini_paid_tier_confirmed: true` is your own statement of that). The prompt holds business data only, never a person's name, email or phone. `ai.draft_on_approve: false` turns it off.
