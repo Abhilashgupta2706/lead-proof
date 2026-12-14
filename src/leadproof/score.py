@@ -7,6 +7,24 @@ from .config import segment_settings
 from .extract import keyword_hit
 
 
+PROSPECT_CAP = 40.0
+
+
+def _prospect_score(lead, seg, icp):
+    """Rank a lead that has NO verified quote. These points are plain facts about the listing, not evidence of need, they are
+    not tied to an evidence row, and they are capped below what any evidenced lead scores."""
+    d = []
+    if lead["email"] and lead["email_origin"] in ("published", "provided"):
+        d.append({"reason": "prospect:published_email", "points": 15.0, "evidence_id": ""})
+    if lead["phone"]:
+        d.append({"reason": "prospect:phone", "points": 10.0, "evidence_id": ""})
+    if not lead["domain"]:
+        d.append({"reason": "prospect:no_website_listed", "points": 10.0, "evidence_id": ""})
+    if icp and keyword_hit(" ".join([lead["company"] or "", lead["notes"] or ""]), icp):
+        d.append({"reason": "prospect:segment_match", "points": 5.0, "evidence_id": ""})
+    return min(sum(x["points"] for x in d), PROSPECT_CAP), d
+
+
 def score_lead(store, cfg, lead) -> float:
     allsig = list(cfg.get("signals", [])) + [x for sg in cfg.get("segments") or [] for x in sg.get("signals") or []]
     weights = {"decision-maker": 5, **{s["name"]: s.get("weight", 10) for s in allsig}}
@@ -34,6 +52,8 @@ def score_lead(store, cfg, lead) -> float:
     if seg["score_bonus"] and ev:
         total += seg["score_bonus"]
         detail.append({"reason": f"segment:{seg['name']}", "points": seg["score_bonus"], "evidence_id": ev[0]["id"]})
+    if not ev:
+        total, detail = _prospect_score(lead, seg, icp)
     total = min(total, 100.0)
     r = store.db.execute("SELECT fit FROM ai_results WHERE lead_id=?", (lead["id"],)).fetchone()
     if r is not None:

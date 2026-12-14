@@ -37,6 +37,8 @@ class Candidate:
     terms_status: str = "public-pages"
     emails_seen: list = field(default_factory=list)
     segment: str = ""
+    notes_addr: str = ""
+    listing: bool = False         # a directory record with no website of its own: its URL is not the business's domain
 
 
 @dataclass
@@ -131,14 +133,23 @@ class OsmSource:
             if pg.status >= 400:
                 raise RuntimeError(f"Overpass HTTP {pg.status}")
             excl = _exclusions(cfg, task.get("segment", ""))
-            out, seen = [], set()
+            out, seen, listed = [], set(), []
             for b in osm.parse_overpass(pg.raw):
                 host = domain_of(b["website"])
-                if not host or sp.is_platform(host) or host in seen or exclude_hit(" ".join([b["text"], b["website"]]), excl):
+                if exclude_hit(" ".join([b["text"], b["website"], b["name"]]), excl):
+                    continue
+                if not host or sp.is_platform(host):
+                    # No website of its own: keep the listing itself as a prospect (no page to read, so no evidence).
+                    if b["name"] and b["id"]:
+                        listed.append(Candidate(source="osm", url=f"https://www.openstreetmap.org/{b['id']}", text="", title=b["text"], company=b["name"],
+                                                email=normalize_email(b["email"]), email_origin="published" if b["email"] else "none",
+                                                phone=b["phone"], terms_status="open-data", notes_addr=b["address"], listing=True))
+                    continue
+                if host in seen:
                     continue
                 seen.add(host)
                 out.append({"type": "web", "url": b["website"], "osm_name": b["name"], "osm_email": b["email"], "osm_phone": b["phone"]})
-            return Result(new_tasks=out)
+            return Result(listed, out)
         res = _WEB.process(task, fetcher, cfg)           # the business's own website
         for c in res.candidates:
             c.source, c.terms_status = "osm", "public-pages"

@@ -1,0 +1,123 @@
+"""Prospects: businesses kept without a verified quote, ranked below evidenced leads, blocked by the gate
+unless the owner clicks 'use anyway' (which waives only the quote rule)."""
+import json
+
+import pytest
+
+from leadproof import compliance as comp, draft as draftmod, osm, send as sendmod
+from leadproof.runner import run_find
+
+NOMI = json.dumps([{"boundingbox": ["18.4", "18.6", "73.7", "74.0"]}]).encode()
+H = {"Content-Type": "application/json"}
+
+
+def overpass(*els):
+    return json.dumps({"elements": [{"type": "node", "id": 100 + i, "tags": t} for i, t in enumerate(els)]}).encode()
+
+
+@pytest.fixture
+def osm_run(cfg, store, fetcher, net):
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50)] = (200, H, overpass(
+        {"name": "Quiet Clinic", "amenity": "clinic", "phone": "+00 000 0000", "addr:street": "Example Road", "email": "info@quiet.example"},
+        {"name": "Phone Only Clinic", "amenity": "clinic", "phone": "+00 111 1111"},
+        {"name": "Social Clinic", "amenity": "clinic", "website": "https://www.facebook.com/socialclinic"},
+        {"name": "Casino Clinic", "amenity": "clinic"}))   # excluded by keyword below
+    cfg["icp"]["exclude_keywords"] = ["casino"]
+    cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
+    stats = run_find(cfg, store, fetcher)
+    return cfg, store, stats
+
+
+def by_name(store):
+    return {l["company"]: l for l in store.all_leads()}
+
+
+def test_listings_without_a_website_are_kept_as_prospects(osm_run):
+    cfg, store, stats = osm_run
+    leads = by_name(store)
+    assert set(leads) == {"Quiet Clinic", "Phone Only Clinic", "Social Clinic"} and stats["prospects"] == 3
+    q = leads["Quiet Clinic"]
+    assert not store.evidence_for(q["id"]) and q["notes"] == "Example Road" and q["email_origin"] == "published"
+    assert 0 < q["score"] <= 40 and leads["Phone Only Clinic"]["score"] < q["score"]
+    assert q["url"].startswith("https://www.openstreetmap.org/node/")
+
+
+def test_rerun_does_not_duplicate_prospects(osm_run, fetcher, store):
+    cfg, _s, _ = osm_run
+    run_find(cfg, store, fetcher, refetch=True)
+    assert len(store.all_leads()) == 3
+
+
+def test_a_prospect_is_blocked_by_the_gate_and_never_planned(osm_run):
+    cfg, store, _ = osm_run
+    q = by_name(store)["Quiet Clinic"]
+    res = comp.Gate(store, cfg).evaluate(q)
+    assert not res.passed and "evidence" in {r["rule"] for r in res.reasons}
+    assert draftmod.generate_all(store, cfg)["ready"] == 0
+    store.db.execute("INSERT INTO drafts (id,lead_id,subject,body,status,created_at) VALUES ('d1',?, 'Hi','x','ready','2026-12-14T00:00:00.000Z')", (q["id"],))
+    store.db.commit()
+    assert sendmod.plan(store, cfg)["count"] == 0
+
+
+def test_use_anyway_waives_only_the_quote_rule(osm_run):
+    cfg, store, _ = osm_run
+    q = by_name(store)["Quiet Clinic"]
+    store.set_manual_use(q["id"], True, "test")
+    gate = comp.Gate(store, cfg)
+    assert gate.evaluate(store.get_lead(q["id"])).passed
+    stats = gate.run_all()
+    assert stats["passed_manual"] == 1
+    assert draftmod.generate_all(store, cfg)["ready"] == 1
+    d = store.db.execute("SELECT * FROM drafts").fetchone()
+    assert "no reason to think" not in d["body"] and "openstreetmap.org/node" in d["body"] and "Sam Example" in d["body"]
+    assert "I have not read anything of yours that shows you need help" in d["body"]
+
+
+def test_waiver_does_not_lift_opt_out_stoplist_or_guessed_email(osm_run):
+    cfg, store, _ = osm_run
+    q = by_name(store)["Quiet Clinic"]
+    store.set_manual_use(q["id"], True, "test")
+    gate = comp.Gate(store, cfg)
+    store.db.execute("UPDATE leads SET email_origin='guess' WHERE id=?", (q["id"],)); store.db.commit()
+    assert "guessed_email" in {r["rule"] for r in gate.evaluate(store.get_lead(q["id"])).reasons}
+    store.db.execute("UPDATE leads SET email_origin='published' WHERE id=?", (q["id"],)); store.db.commit()
+    store.add_optout("domain", "quiet.example")
+    assert "opt_out" in {r["rule"] for r in gate.evaluate(store.get_lead(q["id"])).reasons}
+
+
+def test_waiver_is_tied_to_the_address_and_reset_by_reconsent(osm_run):
+    cfg, store, _ = osm_run
+    q = by_name(store)["Quiet Clinic"]
+    store.set_manual_use(q["id"], True, "test")
+    store.db.execute("UPDATE leads SET email='other@quiet.example' WHERE id=?", (q["id"],)); store.db.commit()
+    assert not comp.Gate(store, cfg).evaluate(store.get_lead(q["id"])).passed       # address changed after the owner's click
+    store.set_manual_use(q["id"], True, "test")
+    store.add_optout("domain", "quiet.example")
+    store.reconsent("domain", "quiet.example", "owner confirmed in writing")
+    assert store.get_lead(q["id"])["manual_use"] == 0
+
+
+def test_manual_use_has_one_writer(osm_run):
+    cfg, store, _ = osm_run
+    q = by_name(store)["Quiet Clinic"]
+    with pytest.raises(ValueError):
+        store.update_fields(q["id"], {}, manual_use=1)
+    from leadproof import exchange
+    assert "manual_use" not in exchange.LEAD_COLS
+
+
+def test_draft_with_a_quote_still_needs_the_quote_for_a_waived_lead(osm_run):
+    cfg, store, _ = osm_run
+    q = by_name(store)["Quiet Clinic"]
+    store.set_manual_use(q["id"], True, "test")
+    store.add_evidence(q["id"], "our website is slow", q["url"], "h", signal="slow-site", verified=1)
+    r = comp.Gate(store, cfg).check_draft(store.get_lead(q["id"]), "Hello", "Sam Example")
+    assert "quote" in {x["rule"] for x in r.reasons}
+
+
+def test_only_the_panel_route_calls_set_manual_use():
+    import pathlib, re
+    src = pathlib.Path(__file__).resolve().parents[1] / "src"
+    callers = {p.name for p in src.rglob("*.py") if re.search(r"\.set_manual_use\(", p.read_text(encoding="utf-8"))}
+    assert callers == {"panel.py"}

@@ -127,7 +127,9 @@ def make_handler(state: PanelState):
                     out = []
                     for l in st.all_leads():
                         g = gate.get(l["id"])
-                        out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score")},
+                        out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score", "phone", "notes", "url", "source", "manual_use")},
+                                    "prospect": not any(e["verified"] for e in st.evidence_for(l["id"])),
+                                    "score_detail": json.loads(l["score_detail"] or "[]"),
                                     "gate": {"passed": bool(g["passed"]), "channel": g["channel"], "reasons": json.loads(g["reasons"])} if g else None,
                                     "evidence": [{"quote": e["quote"], "source_url": e["source_url"], "verified": e["verified"]} for e in st.evidence_for(l["id"])]})
                     return self._send(200, out)
@@ -251,6 +253,19 @@ def make_handler(state: PanelState):
                 return self._send(400, {"error": "bad json"})
             st = self._store()
             try:
+                m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/(use-anyway|undo-use-anyway)", self.path)
+                if m:                       # the owner's own click: waives only the 'verified quote' rule for this one lead
+                    lead = st.get_lead(m.group(1))
+                    if lead is None:
+                        return self._send(404, {"error": "no such lead"})
+                    if lead["status"] in ("rejected", "suppressed", "contacted"):
+                        return self._send(409, {"error": f"this lead is {lead['status']}"})
+                    on = m.group(2) == "use-anyway"
+                    st.set_manual_use(lead["id"], on, "panel")
+                    if not on and lead["status"] in ("gated", "approved"):
+                        st.set_status(lead["id"], "new", "no-evidence waiver withdrawn")
+                    Gate(st, state.cfg).run_all()
+                    return self._send(200, {"ok": True})
                 m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/(approve|reject)", self.path)
                 if m:
                     lead = st.get_lead(m.group(1))

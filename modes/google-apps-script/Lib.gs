@@ -119,7 +119,7 @@ var LP = (function () {
     var fail = function (rule, detail) { reasons.push({ rule: rule, detail: detail }); };
     if (isOptedOut(lead) || lead.status === 'suppressed') fail('opt_out', 'on the opt-out ledger');
     var good = evidence.filter(function (e) { return String(e.verified) === '1' || e.verified === true; });
-    if (!good.length) fail('evidence', 'no verified quote with a source URL');
+    if (!good.length && !(String(lead.manual_use) === '1' && (lead.manual_use_email || '') === (lead.email || ''))) fail('evidence', 'no verified quote with a source URL');
     if (good.some(function (e) { return e.terms_status === 'terms-violating'; }) && String(comp.allow_terms_violating_sources) !== 'true') fail('source_terms', 'evidence came from a source marked as breaching its terms');
     if (lead.email) {
       if (lead.email_origin === 'guess') fail('guessed_email', 'guessed addresses never pass');

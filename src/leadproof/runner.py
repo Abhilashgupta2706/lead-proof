@@ -47,7 +47,7 @@ def upsert_lead(store, cfg, c: dict, stats: dict):
     """Find or create the lead for a candidate (dict). Returns its id, or None when the new-lead cap is hit."""
     email, domain = c.get("email", ""), c.get("domain", "")
     origin = c.get("email_origin", "none")
-    lead = store.find_match(email=email, domain=domain)
+    lead = store.find_match(email=email, domain=domain, url=c.get("url", ""))
     if lead is None and email:
         up = store.find_match(domain=domain)  # upgrade a domain-only lead that had no address yet
         if up is not None:
@@ -59,7 +59,7 @@ def upsert_lead(store, cfg, c: dict, stats: dict):
             return None
         lid = store.add_lead(
             {"email": email, "domain": domain, "company": c.get("company", ""), "name": c.get("name", ""), "role_title": c.get("role_title", ""), "url": c.get("url", ""),
-             "country": c.get("country") or cfg["compliance"].get("default_country", ""), "phone": c.get("phone", "")},
+             "country": c.get("country") or cfg["compliance"].get("default_country", ""), "phone": c.get("phone", ""), "notes": c.get("notes", "")},
             source=c.get("source", ""), segment=c.get("segment", ""), email_origin=origin if email else "none")
         stats["new_leads"] += 1
         return lid
@@ -68,7 +68,7 @@ def upsert_lead(store, cfg, c: dict, stats: dict):
 
 def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
     text = cand.text or ""
-    domain = cand.domain or domain_of(cand.url or cand.email)
+    domain = "" if cand.listing else (cand.domain or domain_of(cand.url or cand.email))
     seg = segment_settings(cfg, cand.segment)
     hay = " ".join([text, cand.title, cand.company, domain])
     ex = exclude_hit(hay, seg["exclude"])
@@ -97,21 +97,28 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
             stats["ai_queued"] += 1
         return
     found = find_signals(text, seg["signals"]) if text else []
-    if not found:
-        stats["dropped_no_evidence"] += 1
-        return
-    if all(sig in BOOSTERS for sig, _w, _q in found):             # a footer year alone is not a reason to contact anyone
+    if found and all(sig in BOOSTERS for sig, _w, _q in found):   # a footer year alone is not a reason to contact anyone
         stats["dropped_weak_evidence"] = stats.get("dropped_weak_evidence", 0) + 1
+        found = []
+    prospect = not found
+    if prospect and cand.source != "osm":
+        stats["dropped_no_evidence"] += 1                          # only map listings are kept without evidence; random pages are not
         return
     if store.is_opted_out(email, domain):
         stats["opted_out_skipped"] += 1
         return
-    dm = find_decision_maker(text) if cand.source != "csv" else None     # the page itself names an owner or manager
-    lid = upsert_lead(store, cfg, {"email": email, "domain": domain, "company": cand.company, "name": cand.name or (dm[0] if dm else ""),
+    dm = find_decision_maker(text) if text and cand.source != "csv" else None     # the page itself names an owner or manager
+    lid = upsert_lead(store, cfg, {"email": email, "domain": domain, "company": cand.company, "name": cand.name or (dm[0] if dm else ""), "notes": cand.notes_addr,
                                    "role_title": dm[1] if dm else "", "url": cand.url,
                                    "country": cand.country, "phone": cand.phone, "source": cand.source, "segment": cand.segment,
                                    "email_origin": cand.email_origin}, stats)
     if lid is None:
+        return
+    if prospect:
+        # Kept without evidence: shown in the panel as "no evidence", ranked below evidenced leads, and still blocked by the gate
+        # unless the owner clicks 'use anyway' for it. No evidence row is ever invented for it.
+        stats["prospects"] = stats.get("prospects", 0) + 1
+        store.log(lid, "prospect", json.dumps({"source": cand.source, "url": cand.url, "terms": cand.terms_status}))
         return
     h = ev.save_snapshot(cfg.snapshot_dir, text)
     added = 0

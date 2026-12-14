@@ -100,6 +100,17 @@ def test_gate_parity_on_core_cases():
     assert js("gate", {**base, "country": "CA", "email_origin": "provided"}, ev, comp_cfg)["reasons"][0]["rule"] == "published_email"
 
 
+def test_manual_use_waiver_parity():
+    """The owner's 'use anyway' waives only the quote rule, tied to the address chosen, in both implementations."""
+    comp_cfg = {"packs": "strict", "personal_email": "review", "retention_days": 90}
+    base = {"email": "info@x.example", "email_origin": "published", "status": "new", "reviewed": 0, "created_at": "2026-12-01T00:00:00.000Z", "country": ""}
+    w = {**base, "manual_use": 1, "manual_use_email": "info@x.example"}
+    assert js("gate", w, [], comp_cfg)["passed"] is True
+    assert "evidence" in [r["rule"] for r in js("gate", {**w, "manual_use_email": "old@x.example"}, [], comp_cfg)["reasons"]]
+    assert [r["rule"] for r in js("gate", {**w, "email_origin": "guess"}, [], comp_cfg)["reasons"]] == ["guessed_email"]
+    assert "evidence" in [r["rule"] for r in js("gate", base, [], comp_cfg)["reasons"]]
+
+
 def test_panel_html_is_generated_from_single_source():
     import subprocess as sp, sys
     sp.run([sys.executable, str(LIB.parent / "build.py")], check=True, capture_output=True)
