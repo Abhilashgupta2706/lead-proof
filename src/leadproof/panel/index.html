@@ -138,7 +138,7 @@ dt{color:var(--text-2)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 'use strict';
-const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x==='class')e.className=y;else if(x.startsWith('on'))e.addEventListener(x.slice(2),y);else if(y===true)e.setAttribute(x,'');else if(y!==false&&y!=null)e.setAttribute(x,y)}for(const c of k.flat())if(c!=null&&c!==false)e.append(c instanceof Node?c:document.createTextNode(String(c)));return e};
+const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x==='class')e.className=y;else if(x.startsWith('on'))e.addEventListener(x.slice(2),y);else if(y===true)e.setAttribute(x,'');else if(y!==false&&y!=null)e.setAttribute(x,y)}for(const c of k.flat(Infinity))if(c!=null&&c!==false)e.append(c instanceof Node?c:document.createTextNode(String(c)));return e};
 const svg=(d,c)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');if(c)s.setAttribute('class',c);s.innerHTML=d;return s};
 const ICON={leads:'<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8"/>',
  shield:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/>',chart:'<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',
@@ -160,20 +160,20 @@ async function banner(){const r=await api('/api/report');const b=document.getEle
  if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}return r}
 
 function leadCard(l,reload){
- const ok=l.gate&&l.gate.passed,name=l.company||l.domain||l.email||l.id.slice(0,8);
+ const closed=l.status==='rejected',ok=!closed&&l.gate&&l.gate.passed,name=l.company||l.domain||l.email||l.id.slice(0,8);
  const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(msg);reload()}catch(e){toast(e.message);b.disabled=false}};
  const c=$('article',{class:'card'},
   $('div',{class:'head'},$('div',{},$('h3',{},name),$('div',{class:'meta'},[l.email,l.name,l.country].filter(Boolean).join(' · ')||l.id.slice(0,8))),
    $('div',{class:'score'},Math.round(l.score),$('small',{},'score'))),
   $('div',{class:'tags'},
    l.segment?$('span',{class:'tag warn'},l.segment):null,$('span',{class:'tag '+(l.status==='suppressed'?'bad':l.status==='approved'?'ok':'')},l.status),
-   l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet')));
+   closed?null:l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet')));
  for(const e of l.evidence)c.append($('blockquote',{},'“'+e.quote+'”',$('span',{class:'src'},e.source_url+' · '+(e.verified?'quote verified':'NOT verified'))));
  if(!l.evidence.length)c.append($('p',{class:'why'},'No evidence. This lead cannot pass.'));
- if(l.gate&&!l.gate.passed)c.append($('p',{class:'why'},l.gate.reasons.map(r=>r.rule+': '+r.detail).join(' | ')));
+ if(!closed&&l.gate&&!l.gate.passed)c.append($('p',{class:'why'},l.gate.reasons.map(r=>r.rule+': '+r.detail).join(' | ')));
  c.append($('div',{class:'actions'},
-  $('button',{class:'btn primary',type:'button',onclick:act('/api/lead/'+l.id+'/approve',null,'Reviewed and approved')},svg(ICON.check),'Approve'),
-  $('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/reject',null,'Rejected')},svg(ICON.x),'Reject'),
+  closed?null:$('button',{class:'btn primary',type:'button',onclick:act('/api/lead/'+l.id+'/approve',null,'Reviewed and approved')},svg(ICON.check),'Approve'),
+  closed?null:$('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/reject',null,'Rejected')},svg(ICON.x),'Reject'),
   $('button',{class:'btn danger',type:'button',onclick:act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger')},svg(ICON.ban),'Opt out')));
  return c}
 
