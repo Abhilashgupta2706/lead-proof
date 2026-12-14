@@ -121,3 +121,22 @@ def test_only_the_panel_route_calls_set_manual_use():
     src = pathlib.Path(__file__).resolve().parents[1] / "src"
     callers = {p.name for p in src.rglob("*.py") if re.search(r"\.set_manual_use\(", p.read_text(encoding="utf-8"))}
     assert callers == {"panel.py"}
+
+
+def test_a_task_that_failed_three_times_is_retried_by_refetch_and_after_the_stale_period(cfg, store, fetcher, net):
+    """A map query that timed out three times was stuck for ever, so the upgrade showed no prospects on an old database."""
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    url = osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50)
+    net.pages[url] = (504, H, b"")
+    cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
+    for _ in range(4):
+        run_find(cfg, store, fetcher)
+    assert net.calls.count(url) == 3                      # the cap still holds between runs
+    net.pages[url] = (200, H, overpass({"name": "Quiet Clinic", "amenity": "clinic"}))
+    assert run_find(cfg, store, fetcher, refetch=True)["prospects"] == 1
+
+    store.db.execute("UPDATE tasks SET state='pending', attempts=3, done_at='' WHERE state='done'")   # as older versions left them
+    store.db.commit()
+    before = net.calls.count(url)
+    run_find(cfg, store, fetcher)
+    assert net.calls.count(url) == before + 1
