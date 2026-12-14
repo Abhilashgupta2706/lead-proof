@@ -61,6 +61,12 @@ class GateResult:
         return {"passed": self.passed, "channel": self.channel, "reasons": self.reasons}
 
 
+def waived(lead) -> bool:
+    """True when the owner clicked 'use anyway' for this lead AND its address is still the one they chose."""
+    k = lead.keys()
+    return "manual_use" in k and bool(lead["manual_use"]) and (lead["manual_use_email"] or "") == (lead["email"] or "")
+
+
 class Gate:
     def __init__(self, store, cfg):
         self.store, self.cfg = store, cfg
@@ -90,7 +96,10 @@ class Gate:
         ev = self.store.evidence_for(lead["id"])
         good = [e for e in ev if e["verified"]]
         if rules["require_verified_evidence"] and not good:
-            fail("evidence", "no verified quote with a source URL")
+            if waived(lead):
+                pass                      # the owner chose this lead by hand; every other rule below still applies
+            else:
+                fail("evidence", "no verified quote with a source URL")
         if any(e["terms_status"] == "terms-violating" for e in good) and not self.comp.get("allow_terms_violating_sources"):
             fail("source_terms", "evidence came from a source marked as breaching its terms")
         email = lead["email"]
@@ -118,7 +127,7 @@ class Gate:
         return GateResult(passed, channel, reasons)
 
     def run_all(self) -> dict:
-        stats = {"passed": 0, "blocked": 0}
+        stats = {"passed": 0, "blocked": 0, "passed_manual": 0}
         reasons: dict = {}
         for lead in self.store.all_leads():
             if lead["status"] in ("rejected", "contacted"):
@@ -129,6 +138,8 @@ class Gate:
                 (lead["id"], now_iso(), int(res.passed), res.channel, json.dumps(res.reasons)))
             if res.passed:
                 stats["passed"] += 1
+                if waived(lead) and not any(e["verified"] for e in self.store.evidence_for(lead["id"])):
+                    stats["passed_manual"] += 1
                 if lead["status"] in ("new", "evidenced"):
                     self.store.db.execute("UPDATE leads SET status='gated' WHERE id=?", (lead["id"],))
             else:
@@ -151,9 +162,13 @@ class Gate:
             reasons.append({"rule": "channel", "detail": "no published email; reach this lead via the public source, not email"})
         ev = [e for e in self.store.evidence_for(lead["id"]) if e["verified"]]
         nbody = norm_ws(body)
-        if not any(quote_in_text(e["quote"], nbody) for e in ev):
+        no_quote_ok = waived(lead) and not ev          # a hand-picked lead with no evidence cannot be asked to quote any
+        if not no_quote_ok and not any(quote_in_text(e["quote"], nbody) for e in ev):
             reasons.append({"rule": "quote", "detail": "draft must quote the verified evidence word for word"})
-        if rules["require_source_disclosure"] and not any(e["source_url"] in body for e in ev):
+        if no_quote_ok:
+            if rules["require_source_disclosure"] and not (lead["url"] and lead["url"] in body):
+                reasons.append({"rule": "source_disclosure", "detail": "draft must say where the contact was found (include the lead's source URL)"})
+        elif rules["require_source_disclosure"] and not any(e["source_url"] in body for e in ev):
             reasons.append({"rule": "source_disclosure", "detail": "draft must say where the contact was found (include the source URL)"})
         opt = norm_ws(self.cfg["draft"].get("opt_out_line", ""))
         if rules["require_opt_out_line"] and (not opt or opt.casefold() not in nbody.casefold()):

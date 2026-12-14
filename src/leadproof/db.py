@@ -9,6 +9,8 @@ from . import SCHEMA_VERSION
 from .util import domain_of, new_id, normalize_email, now_iso, sha256
 
 MERGEABLE = ("email", "domain", "company", "name", "role_title", "url", "country", "phone", "notes")
+LISTING_HOSTS = ("openstreetmap.org",)
+PROTECTED_COLUMNS = ("manual_use", "manual_use_email")
 STATUSES = ("new", "evidenced", "gated", "approved", "rejected", "exported", "contacted", "suppressed")
 
 DDL = """
@@ -22,6 +24,7 @@ CREATE TABLE IF NOT EXISTS leads (
   source TEXT DEFAULT '', segment TEXT DEFAULT '', status TEXT DEFAULT 'new',
   score REAL DEFAULT 0, score_detail TEXT DEFAULT '[]',
   reviewed INTEGER DEFAULT 0,
+  manual_use INTEGER DEFAULT 0, manual_use_email TEXT DEFAULT '',
   created_at TEXT, updated_at TEXT,
   fields_meta TEXT DEFAULT '{}'
 );
@@ -93,6 +96,9 @@ class Store:
         self.db.executescript(DDL)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
         lcols = {r[1] for r in self.db.execute("PRAGMA table_info(leads)")}
+        for col, ddl in (("manual_use", "INTEGER DEFAULT 0"), ("manual_use_email", "TEXT DEFAULT ''")):
+            if col not in lcols:
+                self.db.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
         if "segment" not in lcols:
             self.db.execute("ALTER TABLE leads ADD COLUMN segment TEXT DEFAULT ''")
         if "done_at" not in cols:  # additive migration for databases made before this column existed
@@ -135,7 +141,7 @@ class Store:
                 r = rows[0]
         return r
 
-    def find_match(self, *, lead_id="", email="", domain=""):
+    def find_match(self, *, lead_id="", email="", domain="", url=""):
         """Match order: stable id, alias, normalized email, then domain when neither side has an email."""
         if lead_id:
             r = self.get_lead(lead_id)
@@ -152,6 +158,8 @@ class Store:
             r = self.db.execute("SELECT * FROM leads WHERE domain=? AND email=''", (domain,)).fetchone()
             if r:
                 return r
+        elif url:                      # a listing with no website and no email: its own record URL is the identity
+            return self.db.execute("SELECT * FROM leads WHERE url=? AND domain='' AND email=''", (url,)).fetchone()
         return None
 
     def add_lead(self, fields: dict, *, lead_id: str | None = None, source: str = "", email_origin: str = "none",
@@ -161,6 +169,8 @@ class Store:
         f = {k: (fields.get(k) or "") for k in MERGEABLE}
         f["email"] = normalize_email(f["email"])
         f["domain"] = domain_of(f["domain"] or f["email"] or f["url"])
+        if f["domain"] in LISTING_HOSTS:       # a directory record's own host is not the business's domain
+            f["domain"] = ""
         meta = {k: (field_ts or {}).get(k, ts) for k in MERGEABLE if f[k]}
         self.db.execute(
             "INSERT INTO leads (id,email,email_origin,domain,company,name,role_title,url,country,phone,notes,source,segment,status,created_at,updated_at,fields_meta)"
@@ -183,10 +193,23 @@ class Store:
                 v = normalize_email(v)
             sets.append(f"{k}=?"); vals.append(v); meta[k] = ts
         for k, v in extra.items():
+            if k in PROTECTED_COLUMNS:
+                raise ValueError(f"{k} can only be changed through its own method")
             sets.append(f"{k}=?"); vals.append(v)
         sets += ["fields_meta=?", "updated_at=?"]
         vals += [json.dumps(meta), ts, r["id"]]
         self.db.execute(f"UPDATE leads SET {', '.join(sets)} WHERE id=?", vals)
+        self.db.commit()
+
+    def set_manual_use(self, lead_id: str, on: bool, actor: str = "panel") -> None:
+        """The one writer of the owner's 'use anyway' waiver (it waives only the verified-quote rule). The panel route calls it
+        after a person's click; no import, merge, AI job or CLI command does. It is tied to the address at that moment."""
+        r = self.get_lead(lead_id)
+        if r is None:
+            raise KeyError(lead_id)
+        self.db.execute("UPDATE leads SET manual_use=?, manual_use_email=?, updated_at=? WHERE id=?",
+                        (1 if on else 0, (r["email"] or "") if on else "", now_iso(), r["id"]))
+        self.log(r["id"], "manual_use", f"{'on' if on else 'off'} by {actor}; no-evidence waiver, other gate rules still apply")
         self.db.commit()
 
     def set_status(self, lead_id: str, status: str, note: str = ""):
@@ -251,6 +274,7 @@ class Store:
         key = optout_key(kind, value)
         self.db.execute("INSERT INTO reconsent_log (ts,key_hash,reason) VALUES (?,?,?)", (now_iso(), key, reason))
         n = self.db.execute("DELETE FROM optouts WHERE key_hash=?", (key,)).rowcount
+        self.db.execute("UPDATE leads SET manual_use=0, manual_use_email='' WHERE manual_use=1")   # lifting an opt-out never revives a waiver
         self.db.commit()
         return n == 1
 

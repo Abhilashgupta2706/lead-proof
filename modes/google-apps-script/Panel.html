@@ -113,6 +113,54 @@ dt{color:var(--text-2)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 @media(min-width:720px){#toast{bottom:24px}}
 .skeleton{height:96px;border-radius:14px;background:linear-gradient(90deg,var(--surface-2),var(--surface),var(--surface-2));background-size:200% 100%;animation:sk 1.2s linear infinite}
 @keyframes sk{to{background-position:-200% 0}}
+
+/* ---- polish: spacing and type scale, quieter surfaces, clearer hierarchy ---- */
+:root{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r:12px;--fs-xs:.75rem;--fs-sm:.8125rem;--fs-md:.9375rem;--fs-lg:1.125rem;--fs-xl:1.5rem;
+  --font:"Inter","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
+body{font-family:var(--font);font-size:var(--fs-md);line-height:1.5;font-feature-settings:"tnum" 1,"cv11" 1}
+header{box-shadow:0 1px 0 var(--line)}
+.bar{min-height:60px;gap:var(--s4)}
+.brand{font-size:var(--fs-lg);gap:var(--s2)}
+.brand svg{width:26px;height:26px}
+nav.tabs{margin-left:var(--s5);gap:var(--s1)}
+nav.tabs button{font-size:var(--fs-md);font-weight:500;padding:0 var(--s4);border-radius:var(--s2)}
+nav.tabs button[aria-selected="true"]{font-weight:600;box-shadow:inset 0 -2px 0 var(--primary);border-radius:var(--s2) var(--s2) 0 0;background:transparent}
+main{padding:var(--s5) max(var(--s4),env(safe-area-inset-right)) var(--s6) max(var(--s4),env(safe-area-inset-left))}
+.page-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s2) var(--s4);margin-bottom:var(--s4)}
+.page-h h2{font-size:var(--fs-xl);letter-spacing:-.02em;margin:0;font-weight:700}
+.page-h .sub{margin:0;font-size:var(--fs-md)}
+.sub{font-size:var(--fs-md);margin:0 0 var(--s3)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--s3);margin-bottom:var(--s5)}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s3) var(--s4)}
+.kpi b{display:block;font-size:var(--fs-xl);line-height:1.2;font-weight:700;letter-spacing:-.02em}
+.kpi span{font-size:var(--fs-sm);color:var(--text-2)}
+.kpi.hot b{color:var(--ok)}.kpi.dim b{color:var(--text-2)}
+.toolbar{gap:var(--s3);margin:0 0 var(--s4)}
+.search{border-radius:var(--s2);background:var(--surface);padding-left:var(--s4)}
+.chip{min-height:40px;font-size:var(--fs-sm);font-weight:600;padding:0 var(--s3)}
+.chip .n{opacity:.7;font-weight:500;margin-left:6px}
+.grid{grid-template-columns:minmax(0,1fr)!important;gap:var(--s3)}
+.card{border-radius:var(--r);padding:var(--s4) var(--s5);box-shadow:none;transition:border-color .15s,box-shadow .15s}
+.card:hover{border-color:color-mix(in srgb,var(--primary) 35%,var(--line))}
+.lead{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--s4)}
+.lead .scorebox{display:flex;flex-direction:column;align-items:center;justify-content:center;width:56px;height:56px;border-radius:var(--r);background:var(--primary-soft);color:var(--primary);font-weight:700;font-size:var(--fs-lg);line-height:1}
+.lead .scorebox small{font-size:.625rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-top:2px;opacity:.8}
+.lead.prospect .scorebox{background:var(--surface-2);color:var(--text-2)}
+.lead h3{font-size:var(--fs-lg);font-weight:600;letter-spacing:-.01em}
+.facts{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4);margin:var(--s1) 0 var(--s2);color:var(--text-2);font-size:var(--fs-sm)}
+.facts span{display:inline-flex;align-items:center;gap:6px;overflow-wrap:anywhere}.facts svg{width:14px;height:14px}
+details.why-score{margin:var(--s2) 0;font-size:var(--fs-sm);color:var(--text-2)}
+details.why-score summary{cursor:pointer;display:inline-flex;min-height:28px;align-items:center}
+details.why-score ul{margin:var(--s1) 0 0;padding-left:var(--s5)}
+.note{display:flex;gap:var(--s2);align-items:flex-start;font-size:var(--fs-sm);background:var(--accent-soft);color:var(--accent);padding:var(--s2) var(--s3);border-radius:var(--s2);margin:var(--s2) 0}
+.note svg{width:16px;height:16px;margin-top:2px}
+.actions{margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
+.btn{border-radius:var(--s2);font-size:var(--fs-sm);padding:0 var(--s4)}
+.btn.warn{border-color:var(--accent);color:var(--accent)}.btn.warn:hover{background:var(--accent-soft)}
+.btn.confirm{background:var(--accent);color:var(--surface);border-color:var(--accent)}
+.tiles{gap:var(--s3)}.tile{border-radius:var(--r);padding:var(--s4)}.tile b{font-family:var(--font);font-size:var(--fs-xl);letter-spacing:-.02em}
+.tile span{font-size:var(--fs-sm)}
+@media(max-width:560px){.lead{grid-template-columns:44px minmax(0,1fr);gap:var(--s3)}.lead .scorebox{width:44px;height:44px;font-size:var(--fs-md)}.card{padding:var(--s3) var(--s4)}.page-h h2{font-size:var(--fs-lg)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -161,43 +209,61 @@ function drawTabs(){for(const id of['tabs','bottom']){const el=document.getEleme
 async function banner(){const r=await api('/api/report');const b=document.getElementById('banner');
  if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}return r}
 
+const confirming=new Set();
 function leadCard(l,reload){
- const closed=l.status==='rejected',ok=!closed&&l.gate&&l.gate.passed,name=l.company||l.domain||l.email||l.id.slice(0,8);
+ const closed=l.status==='rejected'||l.status==='suppressed',ok=!closed&&l.gate&&l.gate.passed,name=l.company||l.domain||l.email||l.id.slice(0,8);
+ const prospect=!!l.prospect,local=l.manual_use!==undefined;
  const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(msg);reload()}catch(e){toast(e.message);b.disabled=false}};
- const c=$('article',{class:'card'},
-  $('div',{class:'head'},$('div',{},$('h3',{},name),$('div',{class:'meta'},[l.email,l.name,l.country].filter(Boolean).join(' · ')||l.id.slice(0,8))),
-   $('div',{class:'score'},Math.round(l.score),$('small',{},'score'))),
-  $('div',{class:'tags'},
-   l.segment?$('span',{class:'tag warn'},l.segment):null,$('span',{class:'tag '+(l.status==='suppressed'?'bad':l.status==='approved'?'ok':'')},l.status),
-   closed?null:l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet')));
- for(const e of l.evidence)c.append($('blockquote',{},'“'+e.quote+'”',$('span',{class:'src'},e.source_url+' · '+(e.verified?'quote verified':'NOT verified'))));
- if(!l.evidence.length)c.append($('p',{class:'why'},'No evidence. This lead cannot pass.'));
- if(!closed&&l.gate&&!l.gate.passed)c.append($('p',{class:'why'},l.gate.reasons.map(r=>r.rule+': '+r.detail).join(' | ')));
- c.append($('div',{class:'actions'},
-  closed?null:$('button',{class:'btn primary',type:'button',onclick:act('/api/lead/'+l.id+'/approve',null,'Reviewed and approved')},svg(ICON.check),'Approve'),
+ const use=ev=>{const b=ev.currentTarget;if(!confirming.has(l.id)){confirming.add(l.id);b.textContent='Confirm: use with no evidence';b.classList.add('confirm');setTimeout(()=>{confirming.delete(l.id);if(b.isConnected){b.textContent='Use anyway';b.classList.remove('confirm')}},5000);return}
+  confirming.delete(l.id);act('/api/lead/'+l.id+'/use-anyway',null,'Marked as your choice. The gate still checks everything else.')(ev)};
+ const facts=[l.phone?['Phone',l.phone]:null,l.email?['Email',l.email]:null,l.notes?['Address',l.notes]:null,l.domain?['Site',l.domain]:(prospect?['Site','no website listed']:null),l.country?['Country',l.country]:null].filter(Boolean);
+ const c=$('article',{class:'card lead'+(prospect?' prospect':'')},
+  $('div',{class:'scorebox','aria-label':'score '+Math.round(l.score)},Math.round(l.score),$('small',{},'score')),
+  $('div',{},
+   $('h3',{},name),
+   $('div',{class:'facts'},...facts.map(([k,v])=>$('span',{},$('b',{},k+' '),v))),
+   $('div',{class:'tags'},
+    l.segment?$('span',{class:'tag warn'},l.segment):null,
+    prospect?$('span',{class:'tag '+(l.manual_use?'warn':'')},l.manual_use?'No evidence · your choice':'No evidence'):$('span',{class:'tag ok'},svg(ICON.check),'Evidence verified'),
+    $('span',{class:'tag '+(l.status==='suppressed'?'bad':l.status==='approved'?'ok':'')},l.status),
+    closed?null:l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet'))));
+ const body=c.lastChild;
+ for(const e of l.evidence)body.append($('blockquote',{},'\u201c'+e.quote+'\u201d',$('span',{class:'src'},e.source_url+' · '+(e.verified?'quote verified':'NOT verified'))));
+ if(prospect&&!l.manual_use)body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'No page shows a need yet, so this is a suggestion, not a lead. '+(local?'You can still choose it yourself.':'Add evidence to move it up.'))));
+ if(prospect&&l.manual_use)body.append($('div',{class:'note'},svg(ICON.check),$('span',{},'You chose this one. Opt-outs, the stop list, address and opt-out line still apply to any message.')));
+ if(l.score_detail&&l.score_detail.length)body.append($('details',{class:'why-score'},$('summary',{},'Why this score'),$('ul',{},...l.score_detail.map(d=>$('li',{},d.reason.replace(/^prospect:/,'').replace(/_/g,' ')+' (+'+d.points+')')))));
+ if(!closed&&l.gate&&!l.gate.passed&&!(prospect&&!l.manual_use))body.append($('p',{class:'why'},l.gate.reasons.map(r=>r.rule+': '+r.detail).join(' | ')));
+ body.append($('div',{class:'actions'},
+  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button',onclick:use},'Use anyway'):null):$('button',{class:'btn primary',type:'button',onclick:act('/api/lead/'+l.id+'/approve',null,'Reviewed and approved')},svg(ICON.check),'Approve'),
+  closed||!l.manual_use?null:$('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),
   closed?null:$('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/reject',null,'Rejected')},svg(ICON.x),'Reject'),
   $('button',{class:'btn danger',type:'button',onclick:act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger')},svg(ICON.ban),'Opt out')));
  return c}
 
 async function viewLeads(){
  const ls=await api('/api/leads');
- const match=l=>(filter==='all'||(filter==='pass'&&l.gate&&l.gate.passed)||(filter==='blocked'&&l.gate&&!l.gate.passed)||(filter==='approved'&&l.status==='approved'))
+ const match0=(l,k)=>k==='all'||(k==='evidenced'&&!l.prospect)||(k==='prospect'&&l.prospect)||(k==='mine'&&l.manual_use)||(k==='pass'&&l.gate&&l.gate.passed)||(k==='blocked'&&l.gate&&!l.gate.passed)||(k==='approved'&&l.status==='approved');
+ const match=l=>(filter==='all'||(filter==='evidenced'&&!l.prospect)||(filter==='prospect'&&l.prospect)||(filter==='mine'&&l.manual_use)||(filter==='pass'&&l.gate&&l.gate.passed)||(filter==='blocked'&&l.gate&&!l.gate.passed)||(filter==='approved'&&l.status==='approved'))
   &&(!query||[l.company,l.domain,l.email,l.name].join(' ').toLowerCase().includes(query));
  const search=$('input',{class:'search',type:'search',id:'q',placeholder:'Search company, domain or email','aria-label':'Search leads',value:query,oninput:e=>{query=e.target.value.toLowerCase();list()}});
  const chips=$('div',{class:'chips',role:'group','aria-label':'Filter'});
- const drawChips=()=>chips.replaceChildren(...[['all','All'],['pass','Gate pass'],['blocked','Blocked'],['approved','Approved']].map(([k,t])=>$('button',{class:'chip',type:'button','aria-pressed':String(filter===k),onclick:()=>{filter=k;drawChips();list()}},t)));
+ const drawChips=()=>chips.replaceChildren(...[['all','All'],['evidenced','Evidenced'],['prospect','Prospects'],['mine','My picks'],['pass','Gate pass'],['blocked','Blocked'],['approved','Approved']].map(([k,t])=>$('button',{class:'chip',type:'button','aria-pressed':String(filter===k),onclick:()=>{filter=k;drawChips();list()}},t,$('span',{class:'n'},String(ls.filter(x=>match0(x,k)).length)))));
  drawChips();
  const grid=$('div',{class:'grid'});
  const list=()=>{const v=ls.filter(match);grid.replaceChildren(...(v.length?v.map(l=>leadCard(l,render)):[$('div',{class:'empty'},ls.length?'No leads match this filter.':'No leads yet. Run: leadproof run')]))};
  list();
- main.replaceChildren($('h2',{},'Leads'),$('p',{class:'sub'},ls.length+' total. Each one needs a verified quote and passes the compliance gate before it can be approved.'),$('div',{class:'toolbar'},search,chips),grid)}
+ const k=(n,t,c)=>$('div',{class:'kpi '+(c||'')},$('b',{},String(n)),$('span',{},t));
+ const nEv=ls.filter(l=>!l.prospect).length,nPr=ls.filter(l=>l.prospect).length;
+ main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A lead with a verified quote is ready to review; a prospect is a suggestion you can still pick yourself.')),
+  $('div',{class:'kpis'},k(ls.length,'total'),k(nEv,'with evidence','hot'),k(nPr,'prospects, no evidence','dim'),k(ls.filter(l=>l.manual_use).length,'picked by you'),k(ls.filter(l=>l.gate&&l.gate.passed).length,'pass the gate')),
+  $('div',{class:'toolbar'},search,chips),grid)}
 
 async function viewCompliance(){
  const [o,r]=await Promise.all([api('/api/optouts'),api('/api/rules')]);
  const inp=$('input',{id:'ov',placeholder:'name@company.com or company.com',autocomplete:'off'});
  const add=async()=>{const v=inp.value.trim();if(!v)return toast('Enter an email or a domain');try{await api('/api/optout',{method:'POST',body:JSON.stringify({value:v,kind:v.includes('@')?'email':'domain'})});toast('Added. Matching leads are suppressed.');render()}catch(e){toast(e.message)}};
  const rows=Object.entries(r).map(([k,v])=>[$('dt',{},k.replace(/_/g,' ')),$('dd',{},Array.isArray(v)?v.join(', ')||'none':String(v))]);
- main.replaceChildren($('h2',{},'Compliance'),
+ main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Compliance')),
   $('div',{class:'card'},$('h3',{},'Opt-out ledger: '+o.count+' entries'),$('p',{class:'sub'},'Append-only and stored as hashes. Applied last on every import, so an old file cannot bring someone back.'),
    $('div',{class:'form'},$('label',{},'Add an email or domain',inp),$('button',{class:'btn primary',type:'button',onclick:add},svg(ICON.ban),'Add to ledger'))),
   $('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Active rules'),$('p',{class:'sub'},'The strictest setting across your packs wins. Rule packs are an engineering summary, not legal advice.'),$('dl',{},rows)))}
@@ -207,8 +273,8 @@ async function viewReport(){
  const t=(n,l)=>$('div',{class:'tile'},$('b',{},n),$('span',{},l));
  const max=Math.max(1,...Object.values(r.blocked_by_rule));
  const bars=Object.entries(r.blocked_by_rule).sort((a,b)=>b[1]-a[1]).map(([k,v])=>$('div',{class:'bar-row'},$('span',{},k),$('div',{class:'bar-track'},$('div',{class:'bar-fill',style:'width:'+Math.round(100*v/max)+'%'})),$('b',{class:'mono'},v)));
- main.replaceChildren($('h2',{},'Report'),$('p',{class:'sub'},'Measured from your own database. Nothing here is estimated.'),
-  $('div',{class:'tiles'},t(r.leads_total,'leads found (rejected not counted)'),t(r.with_verified_evidence+' ('+r.evidenced_pct+'%)','with verified evidence'),t(r.contactable_email,'published or provided email'),t(r.passed_gate,'passed the gate'),t(r.approved,'approved by you'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.rejected||0,'rejected (by you or the AI check)'),t(r.optouts,'opt-outs')),
+ main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Report'),$('p',{class:'sub'},'Measured from your own database. Nothing here is estimated.')),
+  $('div',{class:'tiles'},t(r.leads_total,'leads found (rejected not counted)'),t(r.with_verified_evidence+' ('+r.evidenced_pct+'%)','with verified evidence'),t((r.prospects_no_evidence||0)+' ('+(r.prospects_used_anyway||0)+' picked)','prospects, no evidence'),t(r.contactable_email,'published or provided email'),t(r.passed_gate,'passed the gate'),t(r.approved,'approved by you'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.rejected||0,'rejected (by you or the AI check)'),t(r.optouts,'opt-outs')),
   $('div',{class:'card'},$('h3',{},'Why leads were blocked'),bars.length?$('div',{class:'bars'},bars):$('p',{class:'sub'},'Nothing blocked.')),
   $('div',{class:'card',style:'margin-top:12px'},$('dl',{},$('dt',{},'Last successful run'),$('dd',{},fmtTime(r.last_success)),$('dt',{},'How long ago'),$('dd',{},fmtAgo(r.hours_since_success)))))}
 

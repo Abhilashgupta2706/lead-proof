@@ -6,7 +6,7 @@ Guidance for coding agents working on this repo.
 - Run `python -m pytest -q` before finishing. Node 22 enables the JavaScript parity and browser-panel tests.
 - `Panel.html` and `modes/github-pages/dist/` are generated from `src/leadproof/panel/index.html`. Edit the source, then run the two `build.py` scripts.
 - The gate exists in Python (`compliance.py`) and JavaScript (`modes/google-apps-script/Lib.gs`). Keep them in step; `tests/test_appsscript_parity.py` enforces it.
-- Never add a way to disable the gate or lift an opt-out outside `Store.reconsent`. The only sending routes are the ones in the email section below; do not add another.
+- Never add a way to disable the gate or lift an opt-out outside `Store.reconsent`. The one sanctioned waiver is the owner's per-lead 'use anyway' (`Store.set_manual_use`, called only by the panel route after a person's click): it waives only the verified-quote rule, is tied to the address chosen, and every other rule still applies. Agents never call that route or write `manual_use`. The only sending routes are the ones in the email section below; do not add another.
 - Never put real personal data or secrets in files, tests or logs. Fixtures use `.example` domains.
 - Standard library first. Runtime dependencies are PyYAML and openpyxl only.
 - Docs are plain and honest: say what was not tested.

@@ -30,12 +30,13 @@ def parse_bbox(raw: str):
     return [s, w, n, e]
 
 
-def overpass_url(bbox, tag: str, limit: int) -> str:
+def overpass_url(bbox, tag: str, limit: int, need_website: bool = False) -> str:
     if not TAG_RE.match(tag):
         raise ValueError(f"osm tag must look like key=value, got {tag!r}")
     k, v = tag.split("=", 1)
     s, w, n, e = bbox
-    q = f'[out:json][timeout:25];nwr["{k}"="{v}"]["website"]({s},{w},{n},{e});out tags center {int(limit)};'
+    site = '["website"]' if need_website else ""
+    q = f'[out:json][timeout:25];nwr["{k}"="{v}"]{site}({s},{w},{n},{e});out tags center {int(limit)};'
     return OVERPASS.format(data=quote(q))
 
 
@@ -46,8 +47,8 @@ def parse_overpass(raw: str) -> list[dict]:
         site = (t.get("website") or t.get("contact:website") or "").strip()
         if site and not site.startswith(("http://", "https://")):
             site = "https://" + site
-        if not site:
-            continue
-        out.append({"name": t.get("name", ""), "website": site, "email": (t.get("email") or t.get("contact:email") or "").strip(),
+        addr = ", ".join(t[k] for k in ("addr:housenumber", "addr:street", "addr:suburb", "addr:city") if t.get(k))
+        out.append({"id": f"{el.get('type', 'node')}/{el.get('id', '')}" if el.get("id") else "", "address": addr,
+                    "name": t.get("name", ""), "website": site, "email": (t.get("email") or t.get("contact:email") or "").strip(),
                     "phone": t.get("phone") or t.get("contact:phone") or "", "text": " ".join(str(v) for v in t.values())})
     return out

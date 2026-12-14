@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Map listings without a website are kept as **prospects** (no evidence, score capped at 40, ranked below evidenced leads) instead of being dropped. The OpenStreetMap query no longer requires a website tag.
+- New owner-only **Use anyway** action in the local panel: it waives only the verified-quote rule for one lead, is tied to the address chosen, and is reset by a re-consent. The gate still enforces the opt-out ledger, stop list, source terms, guessed-email block, opt-out line, postal address and sender identity. Drafts for such a lead make no claim about them. Not available in the Apps Script or static panels (their gate honours the flag, their panels have no button).
+- Report counts prospects and owner picks separately; panel redesign (spacing and type scale, KPI strip, filters, score breakdown).
+- Not tested live: a real OpenStreetMap run, Apps Script and the static panel with prospects.
+
 ## 0.1.0 (unreleased)
 
 First version.
