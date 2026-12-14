@@ -37,6 +37,13 @@ DEFAULTS = {
     "google": {"backup": False, "spreadsheet_id": ""},
     "telegram": {"enabled": False, "chat_id": ""},
     "panel": {"host": "127.0.0.1", "port": 4545},
+    # About tab in the panel. Public information only. Set show: false to hide the tab, or replace any part.
+    "about": {"show": True,
+              "author": "Abhilash Gupta",
+              "links": [{"label": "Portfolio", "url": "https://abhilash-gupta.web.app"},
+                        {"label": "X", "url": "https://x.com/abhilashgupta27"},
+                        {"label": "Source code", "url": "https://github.com/Abhilashgupta2706/lead-proof"}],
+              "credits": ["The wording rules for AI-written emails follow the humanization skill made by Abhilash Gupta."]},
 }
 
 SOURCE_TYPES = ("osm", "search", "web", "csv")

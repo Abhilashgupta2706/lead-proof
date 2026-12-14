@@ -212,6 +212,13 @@ def make_handler(state: PanelState):
                     return self._send(200, {**report.build(st), "engine": __import__("leadproof").build_info()})
                 if u.path == "/api/optouts":
                     return self._send(200, {"count": len(st.optouts())})
+                if u.path == "/api/about":
+                    a = state.cfg.get("about") or {}
+                    ok = lambda x: isinstance(x, str) and x.startswith("https://")
+                    return self._send(200, {"show": a.get("show", True) is not False, "author": str(a.get("author") or ""),
+                                            "links": [{"label": str(x.get("label", ""))[:40], "url": x["url"]} for x in (a.get("links") or []) if isinstance(x, dict) and ok(x.get("url"))],
+                                            "credits": [str(c)[:300] for c in (a.get("credits") or [])],
+                                            "engine": __import__("leadproof").build_info()})
                 if u.path == "/api/rules":
                     return self._send(200, effective_rules(state.cfg["compliance"]["packs"], state.cfg["compliance"]))
                 return self._send(404, {"error": "not found"})
