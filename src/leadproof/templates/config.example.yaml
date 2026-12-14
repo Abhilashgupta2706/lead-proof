@@ -64,7 +64,8 @@ sending:                                # OPTIONAL and OFF. LeadProof never send
   daily_cap: 25                         # hard ceiling per day; a warm-up ramp starts at 5 and adds 2 per day
   min_gap_seconds: 45                   # random wait between messages
   max_gap_seconds: 180
-  window: {timezone: UTC, days: [mon, tue, wed, thu, fri], start: "09:00", end: "17:00"}
+  timezone: UTC                         # which clock "a day" follows for the daily cap
+  # window: {days: [mon, tue, wed, thu, fri], start: "09:00", end: "17:00"}   # OPTIONAL. Absent = you can send any time.
 
 ai:                                     # OPTIONAL. Only `draft generate --ai` uses it. Set provider: none for no AI at all.
   provider: anthropic                   # none | agent (no key: your own agent session) | anthropic | gemini | openai | ollama  (key goes in .env, never here)

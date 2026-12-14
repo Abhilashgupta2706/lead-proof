@@ -154,9 +154,12 @@ def test_body_without_opt_out_line_or_address_is_refused_even_if_packs_do_not_re
 def test_window_cap_and_warmup(ready, smtp):
     cfg, store = ready
     b = approved(cfg, store)
+    assert send.in_window(cfg, SAT_NOON) == (True, "") and send.window_label(cfg) == "any time"   # no window by default
+    cfg["sending"]["window"] = {"timezone": "UTC", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:00", "end": "17:00"}
     with pytest.raises(send.SendError, match="send window"):
         run_t(store, cfg, b, now=SAT_NOON, sleep=lambda s: None)
     cfg["sending"]["warmup_start"] = 1
+    assert send.in_window(cfg, MON_NOON)[0]
     r = run_t(store, cfg, b, now=MON_NOON, sleep=lambda s: None)
     assert r["sent"] == 1 and r["stopped"] == "daily cap reached"
     real = dt.datetime.now(dt.timezone.utc)                                          # sent_at is stamped with the real clock

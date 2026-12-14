@@ -33,7 +33,7 @@ DEFAULTS = {
     "email_check": {"mx": False},
     "sending": {"mode": "manual", "auto_max_per_run": 10, "auto_max_days": 7, "enabled": False, "preset": "gmail", "daily_cap": 25, "min_gap_seconds": 45, "max_gap_seconds": 180,
              "warmup_start": 5, "warmup_step": 2, "max_failures": 3,
-             "window": {"timezone": "UTC", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:00", "end": "17:00"}},
+             "timezone": "UTC", "window": None},
     "google": {"backup": False, "spreadsheet_id": ""},
     "telegram": {"enabled": False, "chat_id": ""},
     "panel": {"host": "127.0.0.1", "port": 4545},

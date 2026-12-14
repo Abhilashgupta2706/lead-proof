@@ -12,7 +12,8 @@ LeadProof drafts. Sending exists for people who want it, and it stays off until 
      enabled: true
      preset: gmail            # gmail | outlook | custom
      daily_cap: 25
-     window: {timezone: Europe/Berlin, days: [mon, tue, wed, thu, fri], start: "09:00", end: "17:00"}
+     timezone: Europe/Berlin  # which clock "a day" follows for the daily cap
+     # window: {days: [mon, tue, wed, thu, fri], start: "09:00", end: "17:00"}   # optional; absent = any time
    ```
 3. In `.env` (never in the config, never in git, never in chat):
    ```
@@ -44,7 +45,7 @@ Honest limit: a program running as you on your own computer that can read the pa
 
 - **Approval is bound to the exact text.** The hash covers every recipient, subject and body. Edit any draft after approving and sending is refused until you approve again.
 - **Checked again just before each message:** the compliance gate, the opt-out ledger (your stop list lives there), your opt-out line and postal address in the body (required whatever rule packs say), and that the lead has not been contacted.
-- **Pacing:** a send window, a daily cap (default 25) with a warm-up ramp (starts at 5, adds 2 a day, up to the cap), and a random wait of 45 to 180 seconds between messages.
+- **Pacing:** an optional send window (none by default, so you choose your own hours; worth setting if you use auto mode), a daily cap (default 25) with a warm-up ramp (starts at 5, adds 2 a day, up to the cap), and a random wait of 45 to 180 seconds between messages.
 - **Kill switch:** `leadproof send stop` or the panel's Stop. It also trips by itself after 3 failures in a row, or when 2 or more of your last 20 messages bounced and that is 10% or more. `send resume` clears it after you fix the cause.
 - **Bounces:** LeadProof does not read your inbox. When you see a bounce or a "stop" reply, run `leadproof send bounce --email them@example.com`. That adds the address to the permanent opt-out ledger and counts toward the kill switch.
 - **Log:** every attempt (sent, failed, refused, bounce) goes to the `sent_log` table in your local database. The password is never stored or printed.
@@ -56,7 +57,7 @@ Default is `sending.mode: manual`: you read a batch and click Send. If you want 
 
 1. Approve the leads you are happy to contact (panel, Leads tab). Auto mode sends only to leads with status `approved`.
 2. Open the panel, Send tab, and **arm** automatic sending for 1 to `sending.auto_max_days` days (default 7, max 14) by typing `ARM <n> DAYS`. Arming cannot be done from the command line, a skill or an agent.
-3. Run `leadproof send auto` from your scheduler (cron, Task Scheduler). Each pass builds a batch of at most `sending.auto_max_per_run` (default 10) approved, gate-passing leads, and sends inside the send window, under the daily cap with warm-up, with random gaps.
+3. Run `leadproof send auto` from your scheduler (cron, Task Scheduler). Each pass builds a batch of at most `sending.auto_max_per_run` (default 10) approved, gate-passing leads, and sends inside the send window if you set one, under the daily cap with warm-up, with random gaps.
 
 Before every message the gate and the opt-out ledger are re-checked. The kill switch, bounce trip and repeated-failure trip stop it. `leadproof send disarm` or the panel's Disarm button removes permission at once.
 
