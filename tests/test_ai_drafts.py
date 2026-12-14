@@ -188,3 +188,37 @@ def test_panel_rereads_a_changed_config_file(tmp_path):
     p.write_text("offer:\n  postal_address: 'New Road 2'\n", encoding="utf-8")
     os.utime(p, ns=(time.time_ns() + 10**9, time.time_ns() + 10**9))
     assert st.cfg["offer"]["postal_address"] == "New Road 2"
+
+
+def test_stale_closing_frame_is_refreshed_after_the_address_changes(approved):
+    cfg, store, q = approved
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    store.mark_reviewed(r["draft"])
+    cfg["offer"]["postal_address"] = "1 Example Street, Sampletown, 000000 411033"      # the longer address you set later
+    cfg["draft"]["opt_out_line"] = 'Reply "stop" and I will not write again.'
+    from leadproof import panel
+    assert any(x.startswith("postal_address") for x in panel._draft_view(store, q["id"], cfg)["reasons"])
+    out = draftmod.reframe_draft(store, cfg, r["draft"])
+    row = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    assert out["passed"] and row["status"] == "ready" and row["body"].endswith('Reply "stop" and I will not write again.')
+    assert "simple, fast websites" in row["body"] and row["body"].count("Sam Example") == 1
+    assert not draft_reviewed(row)                                                       # text changed: read it again
+
+
+def test_reframe_refuses_when_the_ending_was_edited(approved):
+    cfg, store, q = approved
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    draftmod.edit_draft(store, cfg, r["draft"], "Hi", store.db.execute("SELECT body FROM drafts WHERE id=?", (r["draft"],)).fetchone()[0] + "\n\nPS: call me")
+    with pytest.raises(ValueError, match="cannot tell"):
+        draftmod.reframe_draft(store, cfg, r["draft"])
+
+
+def test_saving_an_edit_rebuilds_the_closing_lines_from_the_current_config(approved):
+    cfg, store, q = approved
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    old = store.db.execute("SELECT body FROM drafts WHERE id=?", (r["draft"],)).fetchone()[0]
+    cfg["offer"]["postal_address"] = "1 Example Street, Sampletown, 000000 411033"
+    mine = old.replace("I build simple, fast websites for small clinics.", "I'm a Pune developer and my own words go here.")
+    out = draftmod.edit_draft(store, cfg, r["draft"], "My subject", mine)             # the box still holds the OLD address
+    row = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    assert out["passed"] and "000000 411033" in row["body"] and "my own words go here" in row["body"]

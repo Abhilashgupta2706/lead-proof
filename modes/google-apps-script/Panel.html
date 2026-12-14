@@ -339,12 +339,15 @@ function leadCard(l,reload){
   const sub=dr?$('input',{type:'text',class:'dsub',maxlength:150,value:dr.subject,'aria-label':'Subject for '+name}):null;
   const ta=dr?$('textarea',{class:'dbody',rows:14,maxlength:6000,'aria-label':'Email body for '+name}):null;if(ta)ta.value=dr.body;
   const save=ev=>act('/api/draft/'+dr.id+'/edit',{subject:sub.value,body:ta.value},r=>r.passed?'Saved. Marked as read by you. Go to the Send tab.':'Saved, but still blocked: '+r.reasons.map(x=>x.detail).join('; '))(ev);
+  const stale=dr&&dr.reasons.some(x=>/^(postal_address|opt_out_line|sender_identity|send check: (postal|opt-out))/.test(x));
+  const reframe=ev=>act('/api/draft/'+dr.id+'/reframe',null,r=>r.passed?'Closing lines updated from your config. Read the draft again and save.':'Updated, but still blocked: '+r.reasons.map(x=>x.detail).join('; '))(ev);
   const again=ev=>act('/api/lead/'+l.id+'/ai-draft',null,r=>r.draft.error?('AI could not write it: '+r.draft.error+(r.draft.kept?' Your draft is unchanged.':' Plain template used.')):'AI wrote a new draft. Read it, then save.')(ev);
   body.append($('div',{class:'dbox'},
    $('h4',{},'Email draft',dr?$('span',{class:'tag '+(dr.ai&&!dr.reviewed?'warn':'ok')},dr.ai?(dr.reviewed?'AI-written · you read it':'AI-written · read it before sending'):(dr.reviewed?'Your text':'Template')):null),
    dr?[$('p',{class:'sub'},'Edit the subject and the text freely. Your address, opt-out line and the checks still apply. An AI-written draft cannot be sent until you click Save below.'),sub,ta,
        dr.note?$('p',{class:'why'},dr.note):null,dr.reasons.length?$('p',{class:'why'},dr.reasons.join('\n')):null]:$('p',{class:'sub'},'No draft yet.'),
    $('div',{class:'actions'},dr?$('button',{class:'btn primary',type:'button',onclick:save},'Save · I have read this'):null,
+     stale?$('button',{class:'btn warn',type:'button',onclick:reframe},'Update address and opt-out line'):null,
      l.status==='approved'?$('button',{class:'btn',type:'button',onclick:dr?(ev=>twoClick(ev.currentTarget,'Confirm: replace this draft',()=>again(ev))):again},dr?'Write again with AI':'Write with AI'):null)))}
  body.append($('div',{class:'actions'},
   closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. AI wrote the draft: read it on this card, then save.')},svg(ICON.check),'Approve'),

@@ -332,12 +332,14 @@ def make_handler(state: PanelState):
                         return self._send(200, {"ok": True, "draft": self._ai_draft(st, lead["id"], force=True, raise_errors=True)})
                     except ValueError as e:
                         return self._send(409, {"error": str(e)})
-                m = re.fullmatch(r"/api/draft/([0-9a-f]{6,32})/(edit|review)", self.path)
+                m = re.fullmatch(r"/api/draft/([0-9a-f]{6,32})/(edit|review|reframe)", self.path)
                 if m:                       # a person's own edit or "I have read this": the only writers of a draft's reviewed mark
                     try:
                         if m.group(2) == "review":
                             st.mark_reviewed(m.group(1), "panel")
                             return self._send(200, {"ok": True})
+                        if m.group(2) == "reframe":
+                            return self._send(200, {"ok": True, **draftmod.reframe_draft(st, state.cfg, m.group(1))})
                         r = draftmod.edit_draft(st, state.cfg, m.group(1), str(body.get("subject", "")), str(body.get("body", "")))
                         return self._send(200, {"ok": True, **r})
                     except KeyError:
