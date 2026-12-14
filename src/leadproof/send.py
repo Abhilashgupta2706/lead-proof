@@ -207,7 +207,7 @@ def hard_check(cfg, d_subject: str, body: str) -> list[str]:
     return out
 
 
-def plan(store, cfg, limit: int = 100, only_approved: bool = False) -> dict:
+def plan(store, cfg, limit: int = 100, only_approved: bool = False, only_drafts=None) -> dict:
     from . import dnscheck
     gate = Gate(store, cfg)
     entries, skipped, seen = [], [], set()
@@ -215,6 +215,8 @@ def plan(store, cfg, limit: int = 100, only_approved: bool = False) -> dict:
     for d in store.db.execute("SELECT * FROM drafts WHERE status='ready' ORDER BY created_at DESC"):
         lead, e = _entry(store, d)
         if lead is None or lead["id"] in seen:
+            continue
+        if only_drafts is not None and d["id"] not in only_drafts:
             continue
         if only_approved and lead["status"] != "approved":
             skipped.append((d["id"][:8], "lead not approved by a person"))
@@ -241,6 +243,48 @@ def plan(store, cfg, limit: int = 100, only_approved: bool = False) -> dict:
     cur = store.db.execute("INSERT INTO send_batches (hash, draft_ids, created_at) VALUES (?,?,?)", (h, json.dumps([e["draft_id"] for e in entries]), now_iso()))
     store.db.commit()
     return {"batch": cur.lastrowid, "hash": h, "count": len(entries), "skipped": skipped, "entries": entries}
+
+
+def overview(store, cfg, now=None) -> dict:
+    """What the Send tab shows, read-only (no network, no batch made): drafts that need the owner's read, drafts ready to send,
+    drafts that cannot be sent and why, and the log of what was sent, refused or failed."""
+    gate = Gate(store, cfg)
+    review, ready, blocked, seen = [], [], [], set()
+    for d in store.db.execute("SELECT * FROM drafts WHERE status IN ('ready','blocked') ORDER BY created_at DESC"):
+        lead, e = _entry(store, d)
+        if lead is None or lead["id"] in seen or lead["status"] in ("contacted", "rejected", "suppressed"):
+            continue
+        seen.add(lead["id"])
+        row = {"draft_id": d["id"], "lead_id": lead["id"], "company": lead["company"] or lead["domain"] or "", "to": e["to"], "subject": d["subject"],
+               "body": d["body"], "ai": bool(d["ai"]), "note": d["note"] or "", "approved": lead["status"] == "approved"}
+        if not e["to"]:
+            continue
+        why = hard_check(cfg, d["subject"], d["body"])
+        res = gate.check_draft(lead, d["subject"], d["body"])
+        if lead["mail_dns"] in ("nxdomain", "no_mail"):
+            why.append("the email domain cannot receive mail")
+        why += [r["rule"] + ": " + r["detail"] for r in res.reasons]
+        if not draft_reviewed(d):
+            review.append({**row, "reasons": why})
+        elif why:
+            blocked.append({**row, "reasons": why})
+        else:
+            ready.append(row)
+    auto_batches = set()
+    for r in store.db.execute("SELECT detail FROM provenance WHERE action='auto_send_batch'"):
+        try:
+            auto_batches.add(int(json.loads(r["detail"]).get("batch", 0)))
+        except (ValueError, TypeError):
+            pass
+    from .db import optout_key
+    bounced = {r[0] for r in store.db.execute("SELECT key_hash FROM optouts WHERE source='bounce'")}
+    sent = []
+    for r in store.db.execute("SELECT l.*, d.subject AS subject, b.company AS company FROM sent_log l LEFT JOIN drafts d ON d.id=l.draft_id "
+                              "LEFT JOIN leads b ON b.id=l.lead_id ORDER BY l.id DESC LIMIT 200"):
+        sent.append({"at": r["sent_at"], "to": r["to_email"], "subject": r["subject"] or "", "company": r["company"] or "", "result": r["result"], "detail": r["detail"] or "",
+                     "batch": r["batch_id"], "mode": "auto" if r["batch_id"] in auto_batches else "manual",
+                     "bounced": optout_key("email", r["to_email"]) in bounced})
+    return {"review": review, "ready": ready, "blocked": blocked, "sent": sent}
 
 
 def current_entries(store, batch) -> list[dict]:

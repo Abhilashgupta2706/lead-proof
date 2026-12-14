@@ -39,10 +39,10 @@ If the same domain shows up again, the new evidence is added to the existing lea
 Applied in this order, each counted in the run report:
 
 1. `icp.exclude_keywords` (global, plus the segment's own): a match drops the page and writes a line to the provenance log. This is how you keep out industries you must not contact.
-2. The segment's `keywords` (or `icp.keywords` with no segments): if set, a page must match at least one.
+2. The segment's `keywords` (or `icp.keywords` with no segments): if set, a page must match at least one. Map (`osm`) results skip this: the map tag already chose them.
 3. No signal sentence found: a map listing (`osm`) is kept as a **prospect** (no evidence row, score capped at 40, blocked by the gate unless you click Use anyway); any other page is dropped (`dropped_no_evidence`).
 4. Domain or address already on the opt-out ledger: skipped.
-5. `budget.max_new_leads_per_run`.
+5. `budget.max_new_leads_per_run`. Map listings with no website and no address have their own count of the same size, so they cannot crowd out businesses with a site. A map result whose website cannot be read is kept as a prospect with the reason in `fetch_status`.
 
 ## Segments
 

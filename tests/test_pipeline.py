@@ -88,7 +88,7 @@ def test_page_cap_and_resume(cfg, store, fetcher, net):
     assert s1["pages"] == 1
     cfg["budget"]["max_pages_per_run"] = 10
     s2 = run(cfg, store, fetcher)
-    assert s2["pages"] == 3           # the remaining three tasks, nothing refetched
+    assert s2["pages"] == 2           # the two page reads left (the search lookup does not count as a page), nothing refetched
     assert store.get_meta("last_success")
 
 
@@ -148,11 +148,11 @@ def test_retention_purge(cfg, store, fetcher):
 
 def test_finished_pages_are_refetched_when_stale_or_forced(cfg, store, fetcher, net):
     s1 = run(cfg, store, fetcher)
-    assert s1["pages"] == 4
+    assert s1["pages"] == 3
     assert run(cfg, store, fetcher)["pages"] == 0                 # nothing stale yet
-    assert run_find(cfg, store, fetcher, refetch=True)["pages"] == 4
+    assert run_find(cfg, store, fetcher, refetch=True)["pages"] == 3
     store.db.execute("UPDATE tasks SET done_at='2020-01-01T00:00:00.000000Z'"); store.db.commit()
     s3 = run(cfg, store, fetcher)
-    assert s3["requeued"] == 4 and s3["pages"] == 4
+    assert s3["requeued"] == 4 and s3["pages"] == 3
     assert len(store.all_leads()) == 2                             # same leads, evidence not duplicated
     assert store.db.execute("SELECT COUNT(*) FROM evidence").fetchone()[0] == 2

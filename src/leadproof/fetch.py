@@ -22,6 +22,38 @@ class Blocked(Exception):
     """Raised when robots.txt or a content rule forbids the fetch."""
 
 
+FETCH_LABELS = {
+    "dns": "website does not resolve (the domain does not exist or has no address)",
+    "robots": "the site's robots.txt asks not to be read",
+    "ssl": "the site's security certificate is invalid or expired",
+    "timeout": "the site did not answer in time",
+    "other": "the site could not be read",
+}
+
+
+def classify_fetch_error(message: str) -> str:
+    """Short, stable kind for a failed fetch: dns, robots, ssl, timeout, http_<code> or other. Only the error text is read."""
+    m = (message or "").lower()
+    if "robots.txt" in m:
+        return "robots"
+    if any(x in m for x in ("getaddrinfo", "name or service not known", "nodename nor servname", "no address associated", "temporary failure in name resolution")):
+        return "dns"
+    if "certificate" in m or "ssl" in m:
+        return "ssl"
+    if "timed out" in m or "timeout" in m:
+        return "timeout"
+    hit = re.search(r"\bhttp (\d{3})\b", m)
+    if hit:
+        return "http_" + hit.group(1)
+    return "other"
+
+
+def describe_fetch_failure(kind: str) -> str:
+    if kind.startswith("http_"):
+        return f"the site answered with an error (HTTP {kind[5:]})"
+    return FETCH_LABELS.get(kind, FETCH_LABELS["other"])
+
+
 @dataclass
 class Page:
     url: str

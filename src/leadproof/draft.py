@@ -202,6 +202,19 @@ def current_draft(store, lead_id: str):
     return store.db.execute("SELECT * FROM drafts WHERE lead_id=? AND status IN ('ready','blocked') ORDER BY created_at DESC, rowid DESC LIMIT 1", (lead_id,)).fetchone()
 
 
+def page_text(store, cfg, lead_id: str) -> str:
+    """The saved text of the lead's own website, if the find run read it (kept only for map listings without a verified quote)."""
+    from . import evidence as ev_
+    for r in store.db.execute("SELECT detail FROM provenance WHERE lead_id=? AND action='prospect' ORDER BY id DESC", (lead_id,)):
+        try:
+            h = json.loads(r["detail"]).get("snapshot", "")
+        except ValueError:
+            continue
+        if h:
+            return ev_.load_snapshot(cfg.snapshot_dir, h) or ""
+    return ""
+
+
 def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None) -> dict:
     """The panel's step after Approve (or its 'Write with AI' button): the model writes the subject and one paragraph, the engine wraps
     them in the fixed template (greeting, source line, sender block, address, opt-out line) and the gate checks the result. The draft is
@@ -229,10 +242,18 @@ def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None)
     offer_line = seg["offer_line"] or cfg["offer"].get("description") or cfg["offer"].get("name") or ""
     cfg = ai.draft_cfg(cfg)                 # ai.draft_provider / ai.draft_model, so judging can stay on a free provider
     subject = para = None
-    err = ""
+    err = fact = ""
+    page = "" if ev else page_text(store, cfg, lead_id)        # a lead with a saved page of its own site: the model may use what that page says
     try:
         ai.preflight(cfg)
-        subject, para = ai.compose(cfg, lead, ev[0] if ev else None, offer_line, seg["tone"], cfg["draft"].get("language", "en"), transport)
+        lang = cfg["draft"].get("language", "en")
+        try:
+            subject, para, fact = ai.compose(cfg, lead, ev[0] if ev else None, offer_line, seg["tone"], lang, transport, page=page, want_fact=True)
+        except ai.AIError as e:
+            if not page:
+                raise
+            err = "page-based draft rejected (" + str(e)[:90] + "), plain draft used"     # one retry without the page: plain, makes no claim about the site
+            subject, para, fact = ai.compose(cfg, lead, None, offer_line, seg["tone"], lang, transport, want_fact=True)
     except ai.AIError as e:
         err = str(e)
     if cur is not None:
@@ -244,7 +265,8 @@ def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None)
         r = save_draft(store, gate, lead, subj, body, ai=False, note="AI did not write this: " + err if err else "")
         return {"ai": False, "draft": r["id"], "kept": False, "error": err}
     subj, body = render(cfg, lead, ev[0] if ev else None, offer_override=None if not ev else para, paragraph=None if ev else para)
-    r = save_draft(store, gate, lead, subject, body, ai=True)
+    note = f"Based on this line from their site: \u201c{fact}\u201d" if fact else (err or "")
+    r = save_draft(store, gate, lead, subject, body, ai=True, note=note)
     return {"ai": True, "draft": r["id"], "kept": False, "error": "", "passed": r["passed"]}
 
 
