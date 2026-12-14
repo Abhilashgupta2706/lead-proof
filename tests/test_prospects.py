@@ -207,3 +207,23 @@ def test_cli_run_prints_progress_on_stderr_and_json_on_stdout(cfg, store, fetche
     cli.main(["-c", root, "run", "--quiet"])
     out, err = capsys.readouterr()
     assert "hello progress" not in err and json.loads(out)["ok"] is True
+
+
+@pytest.mark.parametrize("body", [b"", b"<html>busy</html>", b'{"version": 0.6}', b'{"elements": [], "remark": "runtime error: Query timed out"}'])
+def test_overpass_200_with_a_useless_body_falls_through_to_the_next_server(cfg, store, fetcher, net, body):
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    first, second = osm.DEFAULT_SERVERS
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=first)] = (200, H, body)
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=second)] = (200, H, overpass({"name": "Quiet Clinic", "amenity": "clinic"}))
+    cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
+    stats = run_find(cfg, store, fetcher)
+    assert stats["prospects"] == 1 and stats["errors"] == 0
+
+
+def test_overpass_all_useless_bodies_are_reported_with_the_start_of_the_body(cfg, store, fetcher, net):
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    for srv in osm.DEFAULT_SERVERS:
+        net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=srv)] = (200, H, b"<html>busy</html>")
+    cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
+    stats = run_find(cfg, store, fetcher)
+    assert stats["errors"] == 1 and "not JSON (starts: <html>busy</html>)" in stats["failures"][0]["error"]
