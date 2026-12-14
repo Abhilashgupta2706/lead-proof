@@ -41,25 +41,23 @@ DEFAULTS = {
     "about": {"show": True,
               "author": "Abhilash Gupta",
               "bio": "Full stack developer and cloud architect in Pune, India. Builds web, cloud and industrial software, and publishes small open-source tools.",
+              # Projects of the author that LeadProof uses. Each shows what it is, how it is used, and its own quick setup.
+              "used": [{"name": "Humanization Kit", "url": "https://github.com/Abhilashgupta2706/humanization-kit",
+                        "text": "An open skill, in the Agent Skills format, that gives an AI agent a method for writing plain text and voice-over scripts. It starts from the real facts, drafts from them, and checks the draft for known AI-writing patterns.",
+                        "how": "LeadProof's email prompt follows its rules: plain verbs, no stock words, no dashes, and no claims beyond your offer line.",
+                        "install": ["npx skills add abhilashgupta2706/humanization-kit",
+                                    "/plugin marketplace add abhilashgupta2706/humanization-kit"]}],
+              # Other public projects of the author.
               "projects": [
-                         {"name": "lead-proof", "url": "https://github.com/Abhilashgupta2706/lead-proof",
-                          "text": "This engine. Finds public business contacts, checks them against a legal gate, drafts emails. A person approves and sends."},
-                         {"name": "humanization-kit", "url": "https://github.com/Abhilashgupta2706/humanization-kit",
-                          "text": "An open skill that helps AI agents write text and voice-over scripts that sound like a person."},
                          {"name": "intentscout", "url": "https://github.com/Abhilashgupta2706/intentscout",
                           "text": "A free, read-only Claude skill that finds clients, jobs, people to hire or software from public sources. It never posts or messages."},
                          {"name": "lean-token-setup", "url": "https://github.com/Abhilashgupta2706/lean-token-setup",
                           "text": "A Claude Code plugin that cuts token use by routing subagent work to cheaper models and auditing always-on context."},
                          {"name": "reels-shorts-autopilot", "url": "https://github.com/Abhilashgupta2706/reels-shorts-autopilot",
                           "text": "A self-hosted AI agent that writes, animates, reviews and schedules one short video a day."}],
-              "skill": {"name": "Humanization Kit", "url": "https://github.com/Abhilashgupta2706/humanization-kit",
-                        "text": "An open skill, in the Agent Skills format, that gives an AI agent a method for writing plain text and voice-over scripts. It starts from the real facts, drafts from them, and checks the draft for known AI-writing patterns. LeadProof's email prompt follows its rules.",
-                        "install": ["npx skills add abhilashgupta2706/humanization-kit",
-                                    "/plugin marketplace add abhilashgupta2706/humanization-kit"]},
               "links": [{"label": "Portfolio", "url": "https://abhilash-gupta.web.app"},
                         {"label": "X", "url": "https://x.com/abhilashgupta27"},
-                        {"label": "Source code", "url": "https://github.com/Abhilashgupta2706/lead-proof"}],
-              "credits": ["The wording rules for AI-written emails follow the humanization skill made by Abhilash Gupta."]},
+                        {"label": "Source code", "url": "https://github.com/Abhilashgupta2706/lead-proof"}]},
 }
 
 SOURCE_TYPES = ("osm", "search", "web", "csv")

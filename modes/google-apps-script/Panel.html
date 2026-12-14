@@ -322,6 +322,10 @@ nav.bottom button{font-size:.625rem;letter-spacing:0;overflow:hidden;text-overfl
 .codeblock .btn{position:absolute;top:10px;right:10px;min-height:36px;padding:0 12px}
 @media(max-width:560px){.codeblock pre{padding-right:var(--s3)}.codeblock .btn{position:static;margin-top:var(--s2);width:100%;min-height:44px}}
 @media(min-width:960px){.pii,.ver2{font-size:var(--fs-sm)}}
+.usedrow+.usedrow{margin-top:var(--s4);padding-top:var(--s4);border-top:1px solid var(--line)}
+.usedrow>h4{margin:0 0 var(--s2);font-size:var(--fs-md)}
+.asec{margin:var(--s3) 0 0}
+.asec>h4{margin:0 0 var(--s1);font:600 var(--fs-xs) var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-2)}
 /* bulk select */
 .page-h .ptr{flex:1 1 100%;margin:0;font-size:var(--fs-sm,.875rem)}
 .card.lead:has(.bsel) h3{padding-right:44px}
@@ -544,27 +548,26 @@ async function viewLeads(mode){
   :$('div',{class:'kpis'},kp(live.length,'Open',''),kp(live.filter(l=>!l.prospect).length,'Evidenced','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'Gate pass','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'Blocked','k-bad'));
  main.replaceChildren(head,kpis,$('div',{class:'toolbar'},search,chips,statusel,fbtn),fbar,sum,bulk,sheet,grid,bar)}
 
-const ABOUT_DEFAULT={show:true,author:'Abhilash Gupta',bio:'Full stack developer and cloud architect in Pune, India. Builds web, cloud and industrial software, and publishes small open-source tools.',projects:[{"name": "lead-proof", "url": "https://github.com/Abhilashgupta2706/lead-proof", "text": "This engine. Finds public business contacts, checks them against a legal gate, drafts emails. A person approves and sends."}, {"name": "humanization-kit", "url": "https://github.com/Abhilashgupta2706/humanization-kit", "text": "An open skill that helps AI agents write text and voice-over scripts that sound like a person."}, {"name": "intentscout", "url": "https://github.com/Abhilashgupta2706/intentscout", "text": "A free, read-only Claude skill that finds clients, jobs, people to hire or software from public sources. It never posts or messages."}, {"name": "lean-token-setup", "url": "https://github.com/Abhilashgupta2706/lean-token-setup", "text": "A Claude Code plugin that cuts token use by routing subagent work to cheaper models and auditing always-on context."}, {"name": "reels-shorts-autopilot", "url": "https://github.com/Abhilashgupta2706/reels-shorts-autopilot", "text": "A self-hosted AI agent that writes, animates, reviews and schedules one short video a day."}],skill:{name:'Humanization Kit',url:'https://github.com/Abhilashgupta2706/humanization-kit',text:'An open skill, in the Agent Skills format, that gives an AI agent a method for writing plain text and voice-over scripts. It starts from the real facts, drafts from them, and checks the draft for known AI-writing patterns. LeadProof\'s email prompt follows its rules.',install:['npx skills add abhilashgupta2706/humanization-kit','/plugin marketplace add abhilashgupta2706/humanization-kit']},links:[{label:'Portfolio',url:'https://abhilash-gupta.web.app'},{label:'X',url:'https://x.com/abhilashgupta27'},{label:'Source code',url:'https://github.com/Abhilashgupta2706/lead-proof'}],credits:['The wording rules for AI-written emails follow the humanization skill made by Abhilash Gupta.']};
+const ABOUT_DEFAULT={"show": true, "author": "Abhilash Gupta", "bio": "Full stack developer and cloud architect in Pune, India. Builds web, cloud and industrial software, and publishes small open-source tools.", "links": [{"label": "Portfolio", "url": "https://abhilash-gupta.web.app"}, {"label": "X", "url": "https://x.com/abhilashgupta27"}, {"label": "Source code", "url": "https://github.com/Abhilashgupta2706/lead-proof"}], "used": [{"name": "Humanization Kit", "url": "https://github.com/Abhilashgupta2706/humanization-kit", "text": "An open skill, in the Agent Skills format, that gives an AI agent a method for writing plain text and voice-over scripts. It starts from the real facts, drafts from them, and checks the draft for known AI-writing patterns.", "how": "LeadProof's email prompt follows its rules: plain verbs, no stock words, no dashes, and no claims beyond your offer line.", "install": ["npx skills add abhilashgupta2706/humanization-kit", "/plugin marketplace add abhilashgupta2706/humanization-kit"]}], "projects": [{"name": "intentscout", "url": "https://github.com/Abhilashgupta2706/intentscout", "text": "A free, read-only Claude skill that finds clients, jobs, people to hire or software from public sources. It never posts or messages."}, {"name": "lean-token-setup", "url": "https://github.com/Abhilashgupta2706/lean-token-setup", "text": "A Claude Code plugin that cuts token use by routing subagent work to cheaper models and auditing always-on context."}, {"name": "reels-shorts-autopilot", "url": "https://github.com/Abhilashgupta2706/reels-shorts-autopilot", "text": "A self-hosted AI agent that writes, animates, reviews and schedules one short video a day."}]};
 let ABOUT=null;
 async function loadAbout(){if(ABOUT)return ABOUT;try{ABOUT=await api('/api/about')}catch(e){ABOUT=ABOUT_DEFAULT}return ABOUT}
-const SETUP=['pip install git+https://github.com/Abhilashgupta2706/lead-proof','mkdir my-leads && cd my-leads','leadproof init','leadproof doctor','leadproof run --dry-run','leadproof run','leadproof ui'];
 const copyText=async t=>{try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.append(a);a.select();try{document.execCommand('copy')}catch(_){}a.remove()}toast('Copied')};
 const codeBlock=(lines,label)=>$('div',{class:'codeblock'},$('pre',{tabindex:'0','aria-label':label},lines.join('\n')),$('button',{class:'btn',type:'button','aria-label':'Copy: '+label,onclick:()=>copyText(lines.join('\n'))},'Copy'));
 async function viewAbout(){
  const a=await loadAbout(),e=a.engine||{},ok=u=>/^https:\/\//.test(u||''),ext=(h,t)=>$('a',{class:'btn',href:h,target:'_blank',rel:'noopener noreferrer'},t);
+ const sect=(h,...k)=>$('section',{class:'asec'},$('h4',{},h),...k);
  main.replaceChildren($('div',{class:'page-h'},$('h2',{},'About')),
-  $('div',{class:'card'},$('h3',{},'LeadProof'),
+  $('div',{class:'card'},$('h3',{},'1. About LeadProof'),
    $('p',{class:'sub'},'An open-source lead finder with a legal gate. It finds public business contacts, checks them, and drafts emails. A person approves each one and clicks Send.'+(e.version?' Version '+e.version+'.':'')),
-   a.author?$('p',{},'Made by ',$('b',{},a.author),a.bio?'. '+a.bio:'.'):null,
-   a.links&&a.links.length?$('div',{class:'actions'},...a.links.filter(x=>ok(x.url)).map(x=>ext(x.url,x.label||x.url))):null),
-  $('div',{class:'card'},$('h3',{},'Quick setup'),$('p',{class:'sub'},'Needs Python 3.10 or newer. Copy the block, paste it in a terminal, and work through the output of leadproof doctor.'),codeBlock(SETUP,'LeadProof setup commands'),
-   $('p',{class:'sub'},'Update later with the same pip command plus --force-reinstall --no-deps. Nothing is sent until you click Send in this panel.')),
-  a.skill?$('div',{class:'card'},$('h3',{},a.skill.name||'Writing skill'),$('p',{class:'sub'},a.skill.text),
-   a.skill.install&&a.skill.install.length?codeBlock(a.skill.install,'Install commands for '+(a.skill.name||'the skill')):null,
-   $('div',{class:'actions'},ext(a.skill.url,'Open the repo'))):null,
-  a.projects&&a.projects.length?$('div',{class:'card'},$('h3',{},'Open-source projects by the author'),
-   ...a.projects.filter(x=>ok(x.url)).map(x=>$('div',{class:'srow'},$('a',{class:'flink',href:x.url,target:'_blank',rel:'noopener noreferrer'},$('b',{},x.name)),$('p',{class:'meta'},x.text)))):null,
-  a.credits&&a.credits.length?$('div',{class:'card'},$('h3',{},'Credits'),...a.credits.map(c=>$('p',{},c))):null)}
+   a.links&&a.links.some(x=>/lead-proof/.test(x.url))?$('div',{class:'actions'},...a.links.filter(x=>ok(x.url)&&/lead-proof/.test(x.url)).map(x=>ext(x.url,x.label||x.url))):null),
+  a.author?$('div',{class:'card'},$('h3',{},'2. Developer'),$('p',{},$('b',{},a.author),a.bio?'. '+a.bio:'.'),
+   a.links&&a.links.length?$('div',{class:'actions'},...a.links.filter(x=>ok(x.url)&&!/lead-proof/.test(x.url)).map(x=>ext(x.url,x.label||x.url))):null):null,
+  a.used&&a.used.length?$('div',{class:'card'},$('h3',{},'3. Used in this project'),
+   ...a.used.filter(x=>ok(x.url)).map(x=>$('div',{class:'usedrow'},$('h4',{},x.name),
+    sect('What it is and how LeadProof uses it',$('p',{class:'sub'},x.text),x.how?$('p',{class:'sub'},x.how):null,$('div',{class:'actions'},ext(x.url,'Open the repo'))),
+    x.install&&x.install.length?sect('Quick setup',codeBlock(x.install,'Install commands for '+x.name)):null))):null,
+  a.projects&&a.projects.length?$('div',{class:'card'},$('h3',{},'4. More to check out'),
+   ...a.projects.filter(x=>ok(x.url)).map(x=>$('div',{class:'srow'},$('a',{class:'flink',href:x.url,target:'_blank',rel:'noopener noreferrer'},$('b',{},x.name)),$('p',{class:'meta'},x.text)))):null)}
 
 async function viewCompliance(){
  const [o,r]=await Promise.all([api('/api/optouts'),api('/api/rules')]);
