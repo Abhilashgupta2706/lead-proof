@@ -110,7 +110,7 @@ class Store:
             if col not in lcols:
                 self.db.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
         dcols = {r[1] for r in self.db.execute("PRAGMA table_info(drafts)")}
-        for col, ddl in (("ai", "INTEGER DEFAULT 0"), ("reviewed_hash", "TEXT DEFAULT ''")):
+        for col, ddl in (("ai", "INTEGER DEFAULT 0"), ("reviewed_hash", "TEXT DEFAULT ''"), ("note", "TEXT DEFAULT ''")):
             if col not in dcols:
                 self.db.execute(f"ALTER TABLE drafts ADD COLUMN {col} {ddl}")     # old rows: ai=0, never reviewed
         if "segment" not in lcols:

@@ -151,3 +151,40 @@ def test_draft_provider_overrides_only_the_draft_call(osm_run, monkeypatch):
     from leadproof import config as cfgmod
     cfg["ai"]["draft_provider"] = "nonsense"
     assert any("draft_provider" in e for e in cfgmod.validate(cfg))
+
+
+def test_signature_lists_each_line_once_and_names_the_source_plainly(approved):
+    cfg, store, q = approved
+    cfg["offer"]["sender_company"] = cfg["offer"]["sender_name"]                    # trading name equal to the name
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    body = store.db.execute("SELECT body FROM drafts WHERE id=?", (r["draft"],)).fetchone()[0]
+    assert body.count("Sam Example") == 1
+    assert "on OpenStreetMap, a public map (https://www.openstreetmap.org/node/" in body
+    assert draftmod.sender_block({"sender_name": "A", "sender_company": "B", "postal_address": "C"}) == "A\nB\nC"
+    assert draftmod.sender_block({"sender_name": "A", "sender_company": "", "postal_address": "C"}) == "A\nC"
+
+
+def test_template_fallback_says_why_and_the_card_reasons_are_live(approved):
+    cfg, store, q = approved
+    cfg["ai"]["provider"] = "agent"
+    r = draftmod.write_with_ai(store, cfg, q["id"])
+    d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    assert "AI did not write this" in d["note"] and "agent" in d["note"]
+    from leadproof import panel
+    v = panel._draft_view(store, q["id"], cfg)
+    assert v["note"] == d["note"] and any(x.startswith("placeholder") for x in v["reasons"])
+    cfg["offer"]["postal_address"] = "Somewhere Else 9"                              # config changed after the draft was made
+    assert any(x.startswith("postal_address") for x in panel._draft_view(store, q["id"], cfg)["reasons"])
+
+
+def test_panel_rereads_a_changed_config_file(tmp_path):
+    from leadproof import config as cfgmod, panel
+    (tmp_path / cfgmod.CONFIG_NAME).write_text("offer:\n  postal_address: 'Old Road 1'\n", encoding="utf-8")
+    cfg = cfgmod.load(tmp_path, strict=False)
+    st = panel.PanelState(cfg)
+    assert st.cfg["offer"]["postal_address"] == "Old Road 1"
+    import os, time
+    p = tmp_path / cfgmod.CONFIG_NAME
+    p.write_text("offer:\n  postal_address: 'New Road 2'\n", encoding="utf-8")
+    os.utime(p, ns=(time.time_ns() + 10**9, time.time_ns() + 10**9))
+    assert st.cfg["offer"]["postal_address"] == "New Road 2"
