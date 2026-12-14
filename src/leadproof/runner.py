@@ -192,7 +192,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
     say = progress or (lambda m: None)
     fetcher.progress = say
-    say(f"Starting: {len(planned)} search/fetch tasks planned, up to {cfg['budget']['max_pages_per_run']} pages this run.")
+    say(f"Starting: {len(planned)} search task(s) queued now; each map result adds the business pages to read (up to {cfg['budget']['max_pages_per_run']} pages this run).")
     run_id = store.start_run("find")
     stats = {"search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
                             "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued", "decision_makers", "emails_invalid", "emails_risky")}}
