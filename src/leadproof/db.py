@@ -351,10 +351,11 @@ class Store:
         self.db.commit()
 
     def requeue_stale(self, older_than_days: float, force: bool = False) -> int:
-        """Fetched pages go stale: put finished tasks back in the queue after N days (or all of them with force)."""
+        """Fetched pages go stale: put finished tasks, and ones that used up their three attempts, back in the queue
+        after N days (or all of them with force)."""
         from datetime import datetime, timedelta, timezone
         cutoff = (datetime.now(timezone.utc) - timedelta(days=older_than_days)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-        q = "UPDATE tasks SET state='pending', attempts=0 WHERE state IN ('done','blocked','error')"
+        q = "UPDATE tasks SET state='pending', attempts=0 WHERE (state IN ('done','blocked','error') OR attempts>=3)"
         cur = self.db.execute(q if force else q + " AND done_at < ?", () if force else (cutoff,))
         self.db.commit()
         return cur.rowcount

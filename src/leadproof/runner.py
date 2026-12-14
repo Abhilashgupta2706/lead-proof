@@ -14,7 +14,7 @@ from .score import score_all
 from . import search_providers as sp
 from .site_cues import BOOSTERS
 from .sources import REGISTRY, Candidate
-from .util import domain_of, normalize_email
+from .util import domain_of, normalize_email, now_iso
 
 
 def plan_tasks(cfg, only_segments=None) -> list:
@@ -200,7 +200,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                 except Exception as e:  # network or parse error: retry up to 3 times across runs
                     stats["errors"] += 1
                     store.log("", "fetch_error", f"{_task_key(task)}: {e}")
-                    store.db.execute("UPDATE tasks SET attempts=attempts+1, error=? WHERE id=?", (str(e)[:300], row["id"]))
+                    store.db.execute("UPDATE tasks SET attempts=attempts+1, error=?, done_at=? WHERE id=?", (str(e)[:300], now_iso(), row["id"]))
                     store.db.commit()
                     continue
                 for nt in res.new_tasks:
