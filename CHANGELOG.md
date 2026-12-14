@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- 0.2.5: the map search treats an HTTP 200 with an empty, non-JSON (HTML) or timed-out answer as a failed try and moves to the next server; the failure line shows the start of the body. Before, such an answer ended the search at once with a JSON parse error.
 - 0.2.4: `leadproof run` prints live progress lines on stderr (planned tasks, `[n/cap]` per page or search, a note before scoring and the gate); the result JSON stays on stdout. `--quiet` turns the lines off. The map search tries a list of Overpass servers in order (default: overpass.private.coffee, then overpass-api.de), two rounds with a pause, and sets a plain `notice` when all fail. Add your own under `overpass_servers` in the osm source. Not tested live: the sandbox blocks those hosts.
 - New `leadproof reset`: wipes test data (leads, evidence, drafts, queues, runs, saved pages, exports) after writing a dated backup zip outside the data folder (default `~/leadproof-backups`). It always keeps the opt-out ledger, refuses if sent-message records exist unless `--include-sent-log`, and needs `--yes` or a typed `RESET`.
 - Fixed: `run --segment X` read old queued pages from every segment first and could spend the whole page cap before its own map search ran. Discovery searches now go first, and a segment run (and `--refetch`) touches only that segment's tasks. A run also lists which fetches failed and why (`failures`, first 15, no page contents).

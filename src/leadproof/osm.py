@@ -60,6 +60,24 @@ def parse_overpass(raw: str) -> list[dict]:
     return out
 
 
+def _bad_overpass_body(raw) -> str:
+    """'' if raw is a usable Overpass answer, else a short reason. A server can answer 200 with HTML, nothing,
+    or a JSON 'remark' about a timeout; none of those is an answer, so the caller moves on to the next server."""
+    text = (raw or "").strip() if isinstance(raw, str) else (raw or b"").decode("utf-8", "replace").strip()
+    if not text:
+        return "HTTP 200 but an empty body"
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return "HTTP 200 but not JSON (starts: " + " ".join(text[:60].split()) + ")"
+    if not isinstance(data, dict) or "elements" not in data:
+        return "HTTP 200 but no 'elements' in the answer"
+    remark = str(data.get("remark") or "")
+    if not data["elements"] and any(w in remark.lower() for w in ("error", "timed out", "out of memory")):
+        return "server said: " + remark[:80]
+    return ""
+
+
 def fetch_overpass(fetcher, bbox, tag: str, limit: int, servers=None, rounds: int = 2, pause: float = 8.0, timeout: float = 60) -> str:
     """Try each server in turn, then wait and go round once more. Returns the JSON text of the first good answer.
     Raises RuntimeError naming every server and why it failed, so a run can say exactly what happened."""
@@ -76,8 +94,12 @@ def fetch_overpass(fetcher, bbox, tag: str, limit: int, servers=None, rounds: in
             try:
                 pg = fetcher.get(overpass_url(bbox, tag, limit, server=srv), check_robots=False, accept="application/json", timeout=timeout)
                 if pg.status < 400:
-                    return pg.raw
-                errs.append(f"{host}: HTTP {pg.status}")
+                    bad = _bad_overpass_body(pg.raw)
+                    if not bad:
+                        return pg.raw
+                    errs.append(f"{host}: {bad}")
+                else:
+                    errs.append(f"{host}: HTTP {pg.status}")
             except Exception as e:
                 errs.append(f"{host}: {str(e)[:80]}")
             say(f"  {errs[-1]}; trying the next one" if n < total else f"  {errs[-1]}")
