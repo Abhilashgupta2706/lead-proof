@@ -133,13 +133,13 @@ class Fetcher:
         return self._robots_for(url).can_fetch(USER_AGENT, url)
 
     def get(self, url: str, *, check_robots: bool = True, accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5",
-            headers: dict | None = None) -> Page:
+            headers: dict | None = None, timeout: float | None = None) -> Page:
         if urlparse(url).scheme not in ("http", "https"):
             raise Blocked(f"only http and https are fetched: {url}")
         if check_robots and not self.allowed(url):
             raise Blocked(f"robots.txt disallows {url}")
         self._wait(urlparse(url).netloc)
-        status, headers, body = self.transport(url, {"User-Agent": USER_AGENT, "Accept": accept, **(headers or {})}, self.timeout)
+        status, headers, body = self.transport(url, {"User-Agent": USER_AGENT, "Accept": accept, **(headers or {})}, timeout or self.timeout)
         self.fetch_count += 1
         ctype = (headers.get("Content-Type") or headers.get("content-type") or "").lower()
         if status >= 400:

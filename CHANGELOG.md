@@ -20,3 +20,4 @@ First version.
 - Configurable targeting: industries, company sizes, buyer roles, regions, exclusions, tone, language, and multiple audiences (`segments`) with their own sources, signals, offer line and score bonus. Funnel report by segment.
 - Five Agent Skills and a Claude Code plugin manifest.
 - Not tested live: Google, Telegram, Apps Script, GitHub Actions, Netlify, plugin installs.
+- OpenStreetMap (Overpass) requests wait 60 s instead of 20 s; slow answers no longer count as failures.
