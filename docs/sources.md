@@ -13,6 +13,8 @@ Hacker News and RSS/Atom feed sources were removed: they found no usable leads.
 
 ## The osm source
 
+The map search (Overpass) goes through a list of public servers, tried in order with a retry round. Defaults: `overpass.private.coffee`, then `overpass-api.de` (the community server, whose policy discourages heavy or commercial use, so it is the fallback). Override with `overpass_servers: ["https://host/api/interpreter"]` in the osm source; https only. If every server fails the run says so in `notice`; rerun later with `--refetch`. `leadproof run` prints progress on stderr; add `--quiet` to silence it.
+
 `{type: osm, places: ["Pune, India"], tags: ["amenity=dentist", "amenity=clinic"], max_results: 50}`. OSM only supplies a name, a website and sometimes a public email. It tells you nothing about need, so a lead exists only if the business website contains a verbatim quote for one of your signals. Expect many pages with no evidence: that is the filter working, not a bug. Only entries that carry a `website` tag are used.
 
 Policies followed: Nominatim at most one request a second with LeadProof's own User-Agent (no personal data) and one lookup per place; Overpass sequential light queries with a 25 second timeout and a result limit. Do not point this at many places in one run. Data is ODbL: credit "OpenStreetMap contributors" if you republish it. Not tested live from this repository (tests use a fake network).

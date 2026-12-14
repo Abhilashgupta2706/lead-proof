@@ -131,7 +131,7 @@ def test_a_task_that_failed_three_times_is_retried_by_refetch_and_after_the_stal
     cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
     for _ in range(4):
         run_find(cfg, store, fetcher)
-    assert net.calls.count(url) == 3                      # the cap still holds between runs
+    assert net.calls.count(url) == 6                      # three runs, each trying the server twice (two rounds); the cap still holds between runs
     net.pages[url] = (200, H, overpass({"name": "Quiet Clinic", "amenity": "clinic"}))
     assert run_find(cfg, store, fetcher, refetch=True)["prospects"] == 1
 
@@ -159,3 +159,51 @@ def test_a_run_says_which_fetch_failed_and_why(cfg, store, fetcher, net):
     net.pages[osm.nominatim_url("Nowhereville")] = (200, H, b"[]")
     stats = run_find(cfg, store, fetcher)
     assert stats["errors"] == 1 and "place not found" in stats["failures"][0]["error"] and "osm_geo" in stats["failures"][0]["target"]
+
+
+def test_overpass_falls_back_to_the_next_server(cfg, store, fetcher, net):
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    first, second = osm.DEFAULT_SERVERS
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=first)] = (502, H, b"")
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=second)] = (200, H, overpass({"name": "Quiet Clinic", "amenity": "clinic"}))
+    cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
+    stats = run_find(cfg, store, fetcher)
+    assert stats["prospects"] == 1 and stats["errors"] == 0 and "notice" not in stats
+
+
+def test_overpass_servers_come_from_the_config_and_a_total_failure_says_so(cfg, store, fetcher, net):
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    mine = "https://overpass.mine.example/api/interpreter"
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=mine)] = (502, H, b"")
+    cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"], "overpass_servers": [mine, "http://insecure.example/x"]}]
+    stats = run_find(cfg, store, fetcher)
+    assert stats["errors"] == 1 and "overpass.mine.example: HTTP 502" in stats["failures"][0]["error"]
+    assert "every server" in stats["notice"] and not any("insecure.example" in c for c in net.calls)
+    assert not any(srv.split("/")[2] in c for c in net.calls for srv in osm.DEFAULT_SERVERS if "private.coffee" in c)
+
+
+def test_run_reports_progress_lines_and_stays_silent_without_a_callback(cfg, store, fetcher, net):
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50)] = (200, H, overpass({"name": "Quiet Clinic", "amenity": "clinic"}))
+    cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
+    lines = []
+    run_find(cfg, store, fetcher, progress=lines.append)
+    text = "\n".join(lines)
+    assert "Starting" in text and "Searching map" in text and "Fetching done" in text
+    assert run_find(cfg, store, fetcher)["errors"] == 0   # no callback: still works
+
+
+def test_cli_run_prints_progress_on_stderr_and_json_on_stdout(cfg, store, fetcher, net, capsys, monkeypatch):
+    from leadproof import cli
+    def fake(cfg_, store_, **kw):
+        kw["progress"]("  hello progress") if kw.get("progress") else None
+        return {"ok": True}
+    monkeypatch.setattr(cli, "run_find", fake, raising=False)
+    root = str(cfg.root) if hasattr(cfg, "root") else str(cfg.data_dir.parent)
+    store.close()
+    cli.main(["-c", root, "run"])
+    out, err = capsys.readouterr()
+    assert "hello progress" in err and "hello progress" not in out and json.loads(out)["ok"] is True
+    cli.main(["-c", root, "run", "--quiet"])
+    out, err = capsys.readouterr()
+    assert "hello progress" not in err and json.loads(out)["ok"] is True

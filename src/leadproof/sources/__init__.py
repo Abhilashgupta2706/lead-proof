@@ -114,7 +114,8 @@ class OsmSource:
     name, terms_status = "osm", "open-data"
 
     def plan(self, spec):
-        return [{"type": "osm_geo", "place": p, "tags": list(spec.get("tags") or osm.DEFAULT_TAGS), "n": int(spec.get("max_results", 50))}
+        return [{"type": "osm_geo", "place": p, "tags": list(spec.get("tags") or osm.DEFAULT_TAGS), "n": int(spec.get("max_results", 50)),
+                 "servers": list(spec.get("overpass_servers") or [])}
                 for p in spec["places"]]
 
     def process(self, task, fetcher: Fetcher, cfg) -> Result:
@@ -126,15 +127,12 @@ class OsmSource:
             box = osm.parse_bbox(pg.raw)
             if not box:
                 raise RuntimeError(f"place not found: {task['place']!r}")
-            return Result(new_tasks=[{"type": "osm_query", "bbox": box, "tag": tg, "n": task["n"], "place": task["place"]} for tg in task["tags"]])
+            return Result(new_tasks=[{"type": "osm_query", "bbox": box, "tag": tg, "n": task["n"], "place": task["place"], "servers": task.get("servers") or []} for tg in task["tags"]])
         if t == "osm_query":
-            pg = fetcher.get(osm.overpass_url(task["bbox"], task["tag"], task["n"]), check_robots=False, accept="application/json",
-                             timeout=60)  # public Overpass often needs 30-40 s
-            if pg.status >= 400:
-                raise RuntimeError(f"Overpass HTTP {pg.status}")
+            raw = osm.fetch_overpass(fetcher, task["bbox"], task["tag"], task["n"], task.get("servers"))   # tries each server, then once more after a pause
             excl = _exclusions(cfg, task.get("segment", ""))
             out, seen, listed = [], set(), []
-            for b in osm.parse_overpass(pg.raw):
+            for b in osm.parse_overpass(raw):
                 host = domain_of(b["website"])
                 if exclude_hit(" ".join([b["text"], b["website"], b["name"]]), excl):
                     continue
