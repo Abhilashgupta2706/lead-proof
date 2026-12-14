@@ -585,7 +585,7 @@ def cmd_ui(a):
         print(f"Panel on all interfaces, port {port}. PIN protected. Plain HTTP: use only on a network you trust.")
     else:
         url = f"http://127.0.0.1:{port}/?token={state.token}"
-        print(f"Panel: {url}\n(the token is single use per browser; do not share it)")
+        print(f"{__import__('leadproof').build_label()}\nPanel: {url}\n(the token is single use per browser; do not share it)")
         if not a.no_open:
             threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
