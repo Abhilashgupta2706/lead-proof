@@ -208,6 +208,7 @@ def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None)
         return {"ai": bool(cur["ai"]), "draft": cur["id"], "kept": True, "error": ""}
     seg = segment_settings(cfg, lead["segment"])
     offer_line = seg["offer_line"] or cfg["offer"].get("description") or cfg["offer"].get("name") or ""
+    cfg = ai.draft_cfg(cfg)                 # ai.draft_provider / ai.draft_model, so judging can stay on a free provider
     subject = para = None
     err = ""
     try:

@@ -70,3 +70,5 @@ Default models were checked in December 2026 (`claude-haiku-5-5`, `gemini-3.6-fl
 
 ## Draft on approve (0.4.0)
 The panel's Approve step calls the provider for a subject and one paragraph (25 s timeout, one call). Use a provider whose paid terms do not train on your data: Anthropic, OpenAI or Gemini with billing on the key's project (`ai.gemini_paid_tier_confirmed: true` is your own statement of that). The prompt holds business data only, never a person's name, email or phone. `ai.draft_on_approve: false` turns it off.
+
+`ai.draft_provider: anthropic` (and optionally `ai.draft_model`) uses that provider only for the draft written on Approve, so `ai.provider: agent` keeps judging free. Gemini needs `ai.gemini_paid_tier_confirmed: true` (billing on the key's project); the engine refuses to send lead data to an unpaid Gemini key.
