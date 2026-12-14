@@ -159,7 +159,11 @@ def generate_all(store, cfg, limit: int = 50, use_ai: bool = False, transport=No
     max_calls = int(cfg["budget"].get("max_ai_calls_per_run", 50))
     have = {r[0] for r in store.db.execute("SELECT DISTINCT lead_id FROM drafts")}
     for lead in [*store.all_leads("gated"), *store.all_leads("approved")]:
-        if lead["id"] in have:
+        if lead["id"] in have or not (lead["email"] or "").strip():
+            stats["skipped"] += 1
+            continue
+        base = gate.evaluate(lead)             # before any model call: no email, a dead domain or any other block means no tokens spent
+        if not base.passed or base.channel != "email":
             stats["skipped"] += 1
             continue
         if stats["ready"] + stats["blocked"] >= limit:
@@ -187,6 +191,10 @@ def generate_all(store, cfg, limit: int = 50, use_ai: bool = False, transport=No
     return stats
 
 
+class NoEmail(ValueError):
+    """A lead with no email address: no email draft is ever written for it."""
+
+
 OPEN_STATUSES = ("ready", "blocked")
 
 
@@ -205,6 +213,8 @@ def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None)
         raise KeyError(lead_id)
     if lead["status"] in ("rejected", "suppressed", "contacted"):
         raise ValueError(f"this lead is {lead['status']}")
+    if not (lead["email"] or "").strip():
+        raise NoEmail("this lead has no email address, so there is nothing to draft: call or message it instead")
     gate = Gate(store, cfg)
     base = gate.evaluate(lead)
     if not base.passed:

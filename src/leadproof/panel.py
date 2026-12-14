@@ -75,10 +75,10 @@ class PanelState:
 
 def _draft_view(st, lead_id, cfg):
     """The draft as it stands now. The reasons come from checking the current text against the current config, not from the stored result."""
-    d = draftmod.current_draft(st, lead_id)
-    if d is None:
-        return None
     lead = st.get_lead(lead_id)
+    d = draftmod.current_draft(st, lead_id)
+    if d is None or not (lead["email"] or "").strip() or lead["mail_dns"] in ("nxdomain", "no_mail"):
+        return None                                   # no email address: no email draft is shown or sent
     res = Gate(st, cfg).check_draft(lead, d["subject"], d["body"])
     why = [f'{r["rule"]}: {r["detail"]}' for r in res.reasons] + ["send check: " + w for w in sendmod.hard_check(cfg, d["subject"], d["body"])]
     return {"id": d["id"], "subject": d["subject"], "body": d["body"], "status": d["status"], "ai": bool(d["ai"]), "reviewed": draft_reviewed(d),
@@ -281,6 +281,10 @@ def make_handler(state: PanelState):
             """AI step after Approve: never blocks or undoes the approval; any problem is reported and the plain template is used."""
             try:
                 return draftmod.write_with_ai(st, state.cfg, lead_id, force=force)
+            except draftmod.NoEmail as e:
+                if raise_errors:
+                    raise
+                return {"ai": False, "no_email": True, "error": ""}
             except (ValueError, KeyError) as e:
                 if raise_errors:
                     raise ValueError(str(e))
