@@ -311,6 +311,7 @@ body.noscroll{overflow:hidden}
 @media(min-width:640px){.fsheet[open]{width:min(92vw,460px);border-radius:var(--r)}}
 @media(max-height:480px) and (orientation:landscape){.fsheet[open]{max-height:96dvh}}
 /* bulk select */
+.page-h .ptr{flex:1 1 100%;margin:0;font-size:var(--fs-sm,.875rem)}
 .card.lead:has(.bsel) h3{padding-right:44px}
 .card.lead{position:relative}
 .bsel{position:absolute;top:6px;right:6px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:1}
@@ -379,7 +380,7 @@ const root=document.documentElement;
 document.getElementById('theme').addEventListener('click',()=>{const n=root.dataset.theme==='dark'?'light':'dark';root.dataset.theme=n;try{localStorage.setItem('lp-theme',n)}catch(e){}});
 
 /* tabs, rendered twice (top for wide screens, bottom bar for phones) */
-const TABS=[['leads','Leads',ICON.leads],['compliance','Compliance',ICON.shield],['report','Report',ICON.chart]];
+const TABS=[['leads','Leads',ICON.leads],['approved','Approved','<path d="M20 6L9 17l-5-5"/>'],['compliance','Compliance',ICON.shield],['report','Report',ICON.chart]];
 function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{'aria-current':tab===k?'page':false,type:'button',onclick:()=>{tab=k;drawTabs();el.querySelector('[aria-current]').focus();render()}},svg(i),l)))}}
 
 async function banner(){const r=await api('/api/report');const b=document.getElementById('banner');
@@ -453,27 +454,29 @@ function leadCard(l,reload){
      l.status==='approved'?$('button',{class:'btn',type:'button',onclick:dr?(ev=>twoClick(ev.currentTarget,'Confirm: replace this draft',()=>again(ev))):again},dr?'Write again with AI':'Write with AI'):null)))}
  if(!closed&&(l.mail_dns==='nxdomain'||l.mail_dns==='no_mail'))body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'No email will be drafted or sent to this address.'+(l.phone?' Call or message '+l.phone+' instead.':' You have no other contact for it.')+' '),local?$('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/recheck-domain',null,r=>r.mail==='ok'?'The domain works now.':r.mail==='unknown'?'Could not check right now.':'Still no working mail domain.')},'Check domain again'):null));
  body.append($('div',{class:'actions'},
-  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button',title:'Approving never sends an email','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved':r.draft.no_email?'Approved. It has no email address: call or message it instead.':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. AI wrote the draft: read it on this card, then save. Nothing is sent: use the Send tab.')},svg(ICON.check),'Approve (does not send)'),
+  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button',title:'Approving never sends an email','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved. See the Approved tab.':r.draft.no_email?'Approved. It has no email address: call or message it instead.':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. It moved to the Approved tab: read the AI draft there and save it. Nothing is sent.')},svg(ICON.check),'Approve (does not send)'),
   closed||!l.manual_use?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),
   closed?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/lead/'+l.id+'/reject',null,'Rejected');twoClick(ev.currentTarget,'Confirm: reject',()=>go(ev))}},svg(ICON.x),'Reject'),
   !(l.email||l.domain)?null:$('button',{class:'btn danger',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger');twoClick(ev.currentTarget,'Confirm: opt out (permanent)',()=>go(ev))}},svg(ICON.ban),'Opt out')));
  const bk=bulkKind(l);if(bk)c.append($('label',{class:'bsel',title:'Select for a bulk action'},$('input',{type:'checkbox','data-id':l.id,'data-kind':bk,checked:sel.has(l.id),'aria-label':'Select '+name,onchange:e=>{e.target.checked?sel.add(l.id):sel.delete(l.id);bulkDraw()}})));
  return c}
 
-async function viewLeads(){
- const ls=await api('/api/leads');
+async function viewLeads(mode){
+ mode=mode==='approved'?'approved':'leads';
+ const every=await api('/api/leads'),ls=every.filter(l=>mode==='approved'?l.status==='approved':l.status!=='approved'),nAppr=every.length-every.filter(l=>l.status!=='approved').length;
  const shut=l=>l.status==='rejected'||l.status==='suppressed';   // closed leads are not waiting on anyone
- const match0=(l,k)=>k==='all'||(k==='evidenced'&&!l.prospect)||(k==='prospect'&&l.prospect)||(k==='mine'&&l.manual_use)||(k==='pass'&&!shut(l)&&l.gate&&l.gate.passed)||(k==='blocked'&&!shut(l)&&l.gate&&!l.gate.passed)||(k==='approved'&&l.status==='approved');
+ const match0=(l,k)=>k==='all'||(k==='evidenced'&&!l.prospect)||(k==='prospect'&&l.prospect)||(k==='mine'&&l.manual_use)||(k==='pass'&&!shut(l)&&l.gate&&l.gate.passed)||(k==='blocked'&&!shut(l)&&l.gate&&!l.gate.passed)||(k==='unread'&&!!l.email&&!(l.draft&&l.draft.reviewed))||(k==='saved'&&!!(l.draft&&l.draft.reviewed));
  ls.forEach(l=>{l._f=facets(l)});
  const statusOk=l=>match0(l,filter),queryOk=l=>!query||[l.company,l.domain,l.email,l.name].join(' ').toLowerCase().includes(query);
  const facetOk=(l,skip)=>FGROUPS.every(([g])=>g===skip||!fsel[g].length||fsel[g].includes(l._f[g]));
  const match=l=>statusOk(l)&&queryOk(l)&&facetOk(l);
  const search=$('input',{class:'search',type:'search',id:'q',placeholder:'Search company, domain or email','aria-label':'Search leads',value:query,oninput:e=>{query=e.target.value.toLowerCase();list()}});
  const chips=$('div',{class:'chips',role:'group','aria-label':'Filter'});
- const STAT=[['all','All'],['evidenced','Evidenced'],['prospect','Prospects'],['mine','My picks'],['pass','Gate pass'],['blocked','Blocked'],['approved','Approved']];
+ const STAT=mode==='approved'?[['all','All approved'],['unread','Draft needs reading'],['saved','Draft saved']]:[['all','All'],['evidenced','Evidenced'],['prospect','Prospects'],['mine','My picks'],['pass','Gate pass'],['blocked','Blocked']];
+ if(!STAT.some(x=>x[0]===filter))filter='all';
  const statusel=$('select',{class:'statusel','aria-label':'Show leads that are',onchange:e=>{filter=e.target.value;drawChips();list()}});
  const drawSel=()=>statusel.replaceChildren(...STAT.map(([k,t])=>$('option',{value:k,selected:filter===k},t+' ('+ls.filter(x=>match0(x,k)).length+')')));
- const drawChips=()=>{chips.replaceChildren(...[['all','All'],['evidenced','Evidenced'],['prospect','Prospects'],['mine','My picks'],['pass','Gate pass'],['blocked','Blocked'],['approved','Approved']].map(([k,t])=>$('button',{class:'chip',type:'button','aria-pressed':String(filter===k),onclick:()=>{filter=k;drawChips();chips.querySelector('[aria-pressed="true"]').focus();list()}},t,$('span',{class:'n'},String(ls.filter(x=>match0(x,k)).length)))));drawSel()};
+ const drawChips=()=>{chips.replaceChildren(...STAT.map(([k,t])=>$('button',{class:'chip',type:'button','aria-pressed':String(filter===k),onclick:()=>{filter=k;drawChips();chips.querySelector('[aria-pressed="true"]').focus();list()}},t,$('span',{class:'n'},String(ls.filter(x=>match0(x,k)).length)))));drawSel()};
  drawChips();
  const grid=$('div',{class:'grid leads'}),sum=$('div',{class:'fsum','aria-live':'polite'}),fbar=$('div',{class:'facets',role:'group','aria-label':'Filter by score, contact and website'}),sheetBody=$('div',{class:'facets sheet-facets'});
  const nSel=()=>FGROUPS.reduce((n,[g])=>n+fsel[g].length,0);
@@ -488,11 +491,11 @@ async function viewLeads(){
  sheet.addEventListener('close',()=>{document.body.classList.remove('noscroll');fbtn.focus()});
  fbtn.onclick=()=>{document.body.classList.add('noscroll');sheet.showModal()};
  const drawFacetsInto=box=>box.replaceChildren(...FGROUPS.map(([g,t,opts])=>$('div',{class:'fgroup',role:'group','aria-label':t},$('span',{class:'flabel'},t),...opts.map(([k,lab])=>$('button',{class:'chip fopt',type:'button','aria-pressed':String(fsel[g].includes(k)),onclick:()=>{fsel[g]=fsel[g].includes(k)?fsel[g].filter(x=>x!==k):[...fsel[g],k];saveSel();drawF()}},lab,$('span',{class:'n'},String(ls.filter(x=>statusOk(x)&&queryOk(x)&&facetOk(x,g)&&x._f[g]===k).length)))))));
- const list=()=>{const v=ls.filter(match);{const vis=new Set(v.map(x=>x.id)),n=sel.size;for(const id of[...sel])if(!vis.has(id))sel.delete(id);if(sel.size<n)toast('Selection cleared for cards no longer shown')}grid.replaceChildren(...(v.length?v.map(l=>leadCard(l,render)):[$('div',{class:'empty'},ls.length?'No leads match these filters.':'No leads yet. Run: leadproof run')]));
+ const list=()=>{const v=ls.filter(match);{const vis=new Set(v.map(x=>x.id)),n=sel.size;for(const id of[...sel])if(!vis.has(id))sel.delete(id);if(sel.size<n)toast('Selection cleared for cards no longer shown')}grid.replaceChildren(...(v.length?v.map(l=>leadCard(l,render)):[$('div',{class:'empty'},ls.length?'No leads match these filters.':mode==='approved'?'Nothing approved yet. Approve leads on the Leads tab.':'No leads yet. Run: leadproof run')]));
   sum.replaceChildren('Showing '+v.length+' of '+ls.length,nSel()?$('button',{class:'linkbtn',type:'button',onclick:()=>{fsel=Object.fromEntries(FGROUPS.map(([g])=>[g,[]]));saveSel();drawF()}},'Clear filters'):'');
   fbtn.replaceChildren('Filters',nSel()?$('span',{class:'n'},String(nSel())):'');showBtn.textContent=v.length?('Show '+v.length+(v.length===1?' lead':' leads')):'No leads match';
   const byK=k=>v.filter(x=>bulkKind(x)===k),nU=byK('use').length,nA=byK('approve').length;
-  bulk.replaceChildren(nU?$('button',{class:'btn',type:'button',disabled:!!bulkBusy,onclick:()=>{sel.clear();byK('use').forEach(x=>sel.add(x.id));list()}},'Tick all "Use anyway" ('+nU+')'):null,nA?$('button',{class:'btn',type:'button',disabled:!!bulkBusy,onclick:()=>{sel.clear();byK('approve').forEach(x=>sel.add(x.id));list()}},'Tick all "Approve" ('+nA+')'):null);
+  bulk.replaceChildren(...[nU?$('button',{class:'btn',type:'button',disabled:!!bulkBusy,onclick:()=>{sel.clear();byK('use').forEach(x=>sel.add(x.id));list()}},'Tick all "Use anyway" ('+nU+')'):null,nA?$('button',{class:'btn',type:'button',disabled:!!bulkBusy,onclick:()=>{sel.clear();byK('approve').forEach(x=>sel.add(x.id));list()}},'Tick all "Approve" ('+nA+')'):null].filter(Boolean));
   bulkDraw()};
  const bulk=$('div',{class:'bulkrow',role:'group','aria-label':'Select many cards'}),bar=$('div',{class:'bulkbar',role:'region','aria-label':'Bulk action',hidden:true});
  const byId=Object.fromEntries(ls.map(x=>[x.id,x]));
@@ -501,7 +504,7 @@ async function viewLeads(){
   for(const id of todo){if(bulkBusy.stop)break;bulkDraw(done,todo.length);
    try{await api('/api/lead/'+id+'/'+(kind==='use'?'use-anyway':'approve'),{method:'POST',body:'{}'});done++;sel.delete(id)}catch(e){fails.push((fresh[id].company||fresh[id].domain||id.slice(0,8))+': '+e.message);sel.delete(id)}}
   const stopped=bulkBusy.stop;bulkBusy=null;const left=ids.length-todo.length;
-  toast((kind==='use'?'Marked ':'Approved ')+done+' of '+todo.length+(stopped?' (stopped)':'')+(fails.length?'. '+fails.length+' failed: '+fails.slice(0,3).join(' | ')+(fails.length>3?' ...':''):'')+(skipped?'. '+skipped+' skipped: their state changed':'')+(left>0?'. '+left+' more still ticked: run it again':'')+(kind==='approve'?'. Nothing is sent: read each draft, then use the Send tab.':'.'));
+  toast((kind==='use'?'Marked ':'Approved ')+done+' of '+todo.length+(stopped?' (stopped)':'')+(fails.length?'. '+fails.length+' failed: '+fails.slice(0,3).join(' | ')+(fails.length>3?' ...':''):'')+(skipped?'. '+skipped+' skipped: their state changed':'')+(left>0?'. '+left+' more still ticked: run it again':'')+(kind==='approve'?'. Nothing is sent: open the Approved tab, read each draft and save it, then use the Send tab.':'.'));
   await render()};
  bulkDraw=(prog,total)=>{const kinds=new Set([...sel].map(id=>byId[id]&&bulkKind(byId[id])).filter(Boolean));const k=[...kinds][0]||null;
   document.querySelectorAll('.bsel input').forEach(cb=>{cb.checked=sel.has(cb.dataset.id);cb.disabled=!!bulkBusy||(!!k&&cb.dataset.kind!==k)});
@@ -514,9 +517,15 @@ async function viewLeads(){
  const drawF=()=>{drawFacetsInto(fbar);drawFacetsInto(sheetBody);list()};
  drawF();
  const live=ls.filter(l=>!shut(l)),kp=(n,t,c)=>$('div',{class:'kpi '+c},$('b',{},String(n)),$('span',{},t));
- main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A lead with a verified quote is ready to review; a prospect is a suggestion you can still pick yourself.')),
-  $('div',{class:'kpis'},kp(live.length,'Open',''),kp(live.filter(l=>!l.prospect).length,'Evidenced','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'Gate pass','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'Blocked','k-bad')),
-  $('div',{class:'toolbar'},search,chips,statusel,fbtn),fbar,sum,bulk,sheet,grid,bar)}
+ const goSend=TABS.some(t=>t[0]==='send')?$('button',{class:'btn primary',type:'button',onclick:()=>{tab='send';drawTabs();render()}},'Go to the Send tab'):null;
+ const goTab=(k,t)=>$('button',{class:'linkbtn',type:'button',onclick:()=>{tab=k;drawTabs();render()}},t);
+ const head=mode==='approved'
+  ?$('div',{class:'page-h'},$('h2',{},'Approved'),$('p',{class:'sub'},'Leads you approved. Open each card, read the email draft, edit it if you like, and click "Save · I have read this". A saved draft can go to the Send tab, where you still approve the exact batch and click Send yourself. Nothing here sends.'),goSend)
+  :$('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A lead with a verified quote is ready to review; a prospect is a suggestion you can still pick yourself.'),nAppr?$('p',{class:'ptr'},nAppr+(nAppr===1?' approved lead is':' approved leads are')+' in the ',goTab('approved','Approved tab'),'.'):null);
+ const kpis=mode==='approved'
+  ?$('div',{class:'kpis'},kp(ls.length,'Approved',''),kp(ls.filter(l=>match0(l,'unread')).length,'Draft needs reading','k-bad'),kp(ls.filter(l=>match0(l,'saved')).length,'Draft saved','k-ok'))
+  :$('div',{class:'kpis'},kp(live.length,'Open',''),kp(live.filter(l=>!l.prospect).length,'Evidenced','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'Gate pass','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'Blocked','k-bad'));
+ main.replaceChildren(head,kpis,$('div',{class:'toolbar'},search,chips,statusel,fbtn),fbar,sum,bulk,sheet,grid,bar)}
 
 async function viewCompliance(){
  const [o,r]=await Promise.all([api('/api/optouts'),api('/api/rules')]);
@@ -571,7 +580,7 @@ async function viewSend(){
  const empty=!O.review.length&&!O.ready.length&&!O.blocked.length&&!O.sent.length&&!S.batches.length;
  if(empty)kids.push($('div',{class:'empty',style:'margin-top:12px'},$('h3',{},'Nothing to send yet'),$('ol',{class:'how'},$('li',{},'On the Leads tab, click Approve on a lead that has an email address. If the card only offers Use anyway (no verified quote), click that first, then Approve.'),$('li',{},'The AI writes the email. Open the lead, read it, and click "Save, I have read this".'),$('li',{},'Come back here: the draft appears under "Ready to send". Tick it, prepare a batch, then click Send.'))));
  const rowTop=r=>$('div',{class:'srow-h'},$('b',{},r.company||r.to),$('span',{class:'meta'},' '+r.to),r.ai?$('span',{class:'tag'},'AI-written'):null);
- const toLead=r=>$('button',{class:'btn',type:'button',onclick:()=>{tab='leads';query=(r.company||r.to).toLowerCase();drawTabs();render()}},'Open in Leads');
+ const toLead=r=>$('button',{class:'btn',type:'button',onclick:()=>{tab='approved';query=(r.company||r.to).toLowerCase();drawTabs();render()}},'Open in Approved');
  if(O.review.length)kids.push(sec('review','Needs your read',O.review.length,'These AI-written drafts cannot be sent until you have read them and clicked "Save, I have read this" on the lead card.',
   ...O.review.map(r=>$('div',{class:'srow'},rowTop(r),$('p',{class:'meta'},'Subject: '+r.subject),r.reasons.length?$('p',{class:'why'},r.reasons.join('\n')):null,$('div',{class:'actions'},toLead(r))))));
  if(O.ready.length||openBatch||!empty){
@@ -621,7 +630,7 @@ let drawn;
 async function render(){
  try{await banner();if(drawn!==tab){drawn=tab;main.replaceChildren($('div',{class:'skeleton'}))}
   if(!TABS.some(t=>t[0]==='send')&&!render.probed){render.probed=true;try{await api('/api/send');TABS.push(['send','Send','<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>']);drawTabs()}catch(e){}}
-  await({leads:viewLeads,compliance:viewCompliance,report:viewReport,send:(typeof viewSend==='function'?viewSend:viewLeads)}[tab])()}
+  await({leads:viewLeads,approved:()=>viewLeads('approved'),compliance:viewCompliance,report:viewReport,send:(typeof viewSend==='function'?viewSend:viewLeads)}[tab])()}
  catch(e){main.replaceChildren($('div',{class:'card why'},'Could not load: '+e.message+'. If this says "open the URL", start the panel again with leadproof ui.'))}}
 drawTabs();render();
 </script>

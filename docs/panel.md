@@ -22,6 +22,9 @@ The Apps Script and static-site panels are generated from this one file by `mode
 
 Under 640 px the status chips become one select, Filters opens a bottom sheet (X, Escape or a tap outside closes it and keeps your choices) and card buttons are full width. `tests/test_responsive.py` checks 320 to 1300 px in Chromium.
 
+## Approved tab (0.7.4)
+Approved leads live here, not on the Leads tab. Filter by Draft needs reading or Draft saved, open a card to read and save its draft, then go to the Send tab. Each draft must be read and saved one by one.
+
 ## Bulk select (0.7.3)
 Each card that can take an action has a checkbox. Ticking one locks every card of the other kind, so a bulk action is always all "Use anyway" or all "Approve". "Tick all Use anyway (N)" and "Tick all Approve (N)" tick what is shown. The bar at the bottom shows the count, a personal-mail count, and one button that needs a second click ("Confirm: approve 7"). The browser then calls the ordinary per-lead routes one after another with an "n of N" status and a Stop button; leads whose state changed since you ticked them are skipped and failures are listed. Limits: 25 per run for Use anyway, 10 for Approve (each is an AI call); the rest stay ticked. Closing the page mid-run asks for confirmation. Changing filters drops ticks for cards no longer shown. No bulk Reject or Opt out, and nothing in bulk reaches a send route. Use anyway stays hidden where the panel is not local. Checked in Chromium (desktop and 375 px); not on a phone, in Safari, or with a live AI provider.
 
