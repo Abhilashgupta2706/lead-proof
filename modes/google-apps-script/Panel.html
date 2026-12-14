@@ -310,6 +310,10 @@ body.noscroll{overflow:hidden}
 }
 @media(min-width:640px){.fsheet[open]{width:min(92vw,460px);border-radius:var(--r)}}
 @media(max-height:480px) and (orientation:landscape){.fsheet[open]{max-height:96dvh}}
+/* review-panel fixes (0.7.5) */
+nav.bottom button{font-size:.625rem;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:959px){.btn,.chip,select.statusel,.fbtn{min-height:44px}
+ .kpis{grid-auto-rows:1fr}}
 /* bulk select */
 .page-h .ptr{flex:1 1 100%;margin:0;font-size:var(--fs-sm,.875rem)}
 .card.lead:has(.bsel) h3{padding-right:44px}
@@ -435,7 +439,7 @@ function leadCard(l,reload){
  if(prospect&&!l.manual_use)body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'No page shows a need yet, so this is a suggestion, not a lead. '+(local?'You can still choose it yourself.':'Add evidence to move it up.'))));
  if(prospect&&l.manual_use)body.append($('div',{class:'note'},svg(ICON.check),$('span',{},'You chose this one. Opt-outs, the stop list, address and opt-out line still apply to any message.')));
  if(l.score_detail&&l.score_detail.length)body.append($('details',{class:'why-score'},$('summary',{},'Why this score'),$('ul',{},...l.score_detail.map(d=>$('li',{},d.reason.replace(/^prospect:/,'').replace(/:/g,': ').replace(/_/g,' ')+' (+'+d.points+')')))));
- if(!closed&&l.gate&&!l.gate.passed&&!(prospect&&!l.manual_use))body.append($('p',{class:'why'},l.gate.reasons.map(r=>label(r.rule)+': '+r.detail).join('\n')));
+ if(!closed&&l.gate&&!l.gate.passed&&!(prospect&&!l.manual_use))body.append($('p',{class:'why'},l.gate.reasons.map(r=>{const t=label(r.rule),d=String(r.detail||'');return d.toLowerCase().startsWith(t.toLowerCase())?d.charAt(0).toUpperCase()+d.slice(1):t+': '+d}).join('\n')));
  if(!closed&&local&&!l.email&&(l.status==='approved'||l.manual_use))body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'No email address, so no email will be drafted or sent.'+(l.phone?' Call or message '+l.phone+' instead.':' You have no other contact for it.'))));
  const deadMail=l.mail_dns==='nxdomain'||l.mail_dns==='no_mail';
  if(!closed&&local&&l.email&&!deadMail&&(l.draft||l.status==='approved')){const dr=l.draft;
@@ -523,9 +527,21 @@ async function viewLeads(mode){
   ?$('div',{class:'page-h'},$('h2',{},'Approved'),$('p',{class:'sub'},'Leads you approved. Open each card, read the email draft, edit it if you like, and click "Save · I have read this". A saved draft can go to the Send tab, where you still approve the exact batch and click Send yourself. Nothing here sends.'),goSend)
   :$('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A lead with a verified quote is ready to review; a prospect is a suggestion you can still pick yourself.'),nAppr?$('p',{class:'ptr'},nAppr+(nAppr===1?' approved lead is':' approved leads are')+' in the ',goTab('approved','Approved tab'),'.'):null);
  const kpis=mode==='approved'
-  ?$('div',{class:'kpis'},kp(ls.length,'Approved',''),kp(ls.filter(l=>match0(l,'unread')).length,'Draft needs reading','k-bad'),kp(ls.filter(l=>match0(l,'saved')).length,'Draft saved','k-ok'))
+  ?$('div',{class:'kpis'},kp(ls.length,'Approved',''),kp(ls.filter(l=>match0(l,'unread')).length,'To read','k-bad'),kp(ls.filter(l=>match0(l,'saved')).length,'Draft saved','k-ok'))
   :$('div',{class:'kpis'},kp(live.length,'Open',''),kp(live.filter(l=>!l.prospect).length,'Evidenced','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'Gate pass','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'Blocked','k-bad'));
  main.replaceChildren(head,kpis,$('div',{class:'toolbar'},search,chips,statusel,fbtn),fbar,sum,bulk,sheet,grid,bar)}
+
+const ABOUT_DEFAULT={show:true,author:'Abhilash Gupta',links:[{label:'Portfolio',url:'https://abhilash-gupta.web.app'},{label:'X',url:'https://x.com/abhilashgupta27'},{label:'Source code',url:'https://github.com/Abhilashgupta2706/lead-proof'}],credits:['The wording rules for AI-written emails follow the humanization skill made by Abhilash Gupta.']};
+let ABOUT=null;
+async function loadAbout(){if(ABOUT)return ABOUT;try{ABOUT=await api('/api/about')}catch(e){ABOUT=ABOUT_DEFAULT}return ABOUT}
+async function viewAbout(){
+ const a=await loadAbout(),e=a.engine||{};
+ main.replaceChildren($('div',{class:'page-h'},$('h2',{},'About')),
+  $('div',{class:'card'},$('h3',{},'LeadProof'),
+   $('p',{class:'sub'},'An open-source, compliance-first lead finder. It finds, checks and drafts; a person approves and sends.'+(e.version?' Version '+e.version+(e.commit?' ('+String(e.commit).slice(0,7)+')':'')+'.':'')),
+   a.author?$('p',{},'Made by ',$('b',{},a.author),'.'):null,
+   a.links&&a.links.length?$('div',{class:'actions'},...a.links.filter(x=>/^https:\/\//.test(x.url)).map(x=>$('a',{class:'btn',href:x.url,target:'_blank',rel:'noopener noreferrer'},x.label||x.url))):null),
+  a.credits&&a.credits.length?$('div',{class:'card'},$('h3',{},'Credits'),...a.credits.map(c=>$('p',{},c))):null)}
 
 async function viewCompliance(){
  const [o,r]=await Promise.all([api('/api/optouts'),api('/api/rules')]);
@@ -555,8 +571,10 @@ async function viewReport(){
 let drawn;
 async function render(){
  try{await banner();if(drawn!==tab){drawn=tab;main.replaceChildren($('div',{class:'skeleton'}))}
+  if(!render.probed){render.aboutDone=true;const ab=await loadAbout();render.wantAbout=ab.show!==false}
   if(!TABS.some(t=>t[0]==='send')&&!render.probed){render.probed=true;try{await api('/api/send');TABS.push(['send','Send','<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>']);drawTabs()}catch(e){}}
-  await({leads:viewLeads,approved:()=>viewLeads('approved'),compliance:viewCompliance,report:viewReport,send:(typeof viewSend==='function'?viewSend:viewLeads)}[tab])()}
+  if(render.wantAbout&&!TABS.some(t=>t[0]==='about')){TABS.push(['about','About','<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>']);drawTabs()}
+  await({about:viewAbout,leads:viewLeads,approved:()=>viewLeads('approved'),compliance:viewCompliance,report:viewReport,send:(typeof viewSend==='function'?viewSend:viewLeads)}[tab])()}
  catch(e){main.replaceChildren($('div',{class:'card why'},'Could not load: '+e.message+'. If this says "open the URL", start the panel again with leadproof ui.'))}}
 drawTabs();render();
 </script>

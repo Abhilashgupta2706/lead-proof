@@ -93,3 +93,19 @@ def test_fact_check_ignores_case_and_punctuation_but_needs_real_words():
     page = "Laser & microscope-enhanced Dental Practice in Pune."
     assert ai.fact_in_page("laser microscope enhanced dental practice", page)
     assert not ai.fact_in_page("contact us", "Please contact us today") and not ai.fact_in_page("painless root canal care", page)
+
+
+def test_stock_wording_and_dashes_are_rejected_then_plain_draft_is_used(site_lead):
+    cfg, store, lead = site_lead
+    bad = out("A short hello", "Your practice offers laser and microscope enhanced dentistry in Pune \u2014 I leverage robust booking tools, and a short reply is welcome.",
+              "Laser and microscope enhanced dental practice")
+    plain = out("A short hello", "I build simple online booking for clinics. A short reply is welcome.")
+    r = draftmod.write_with_ai(store, cfg, lead["id"], transport=seq(bad, plain))
+    d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    assert "leverage" not in d["body"] and "\u2014" not in d["body"] and "simple online booking" in d["body"]
+
+
+def test_human_tells_regex():
+    for t in ("we leverage tools", "a seamless flow", "not just a site", "fast – simple", "I came across your clinic"):
+        assert ai.HUMAN_TELLS.search(t), t
+    assert not ai.HUMAN_TELLS.search("I build simple booking pages for clinics.")
