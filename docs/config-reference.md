@@ -142,4 +142,5 @@ Optional and off. See [Sending](sending.md). Credentials are never in the config
 | `warmup_start`, `warmup_step` | 5, 2 | The effective cap starts at `warmup_start` and rises by `warmup_step` a day after the first send, up to `daily_cap`. |
 | `min_gap_seconds`, `max_gap_seconds` | 45, 180 | Random wait between messages. |
 | `max_failures` | 3 | Failures in a row before the kill switch trips. |
-| `window` | Mon to Fri 09:00 to 17:00 UTC | Sends only inside it. Set `timezone`. |
+| `timezone` | `UTC` | Which clock a day follows for the daily cap. A legacy `window.timezone` is used if this is unset. |
+| `window` | none | Optional. Absent means you can send any time; there is no built-in schedule. If you set `{days, start, end}` it is enforced on manual and automatic sending. |

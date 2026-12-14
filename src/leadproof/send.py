@@ -3,7 +3,7 @@
 What always applies before a message leaves:
   * sending.enabled is true and the kill switch is off,
   * the batch was approved with its hash, and no draft changed since,
-  * inside the configured send window, under the daily cap (with a warm-up ramp),
+  * inside the send window if you configured one (none by default), under the daily cap (with a warm-up ramp),
   * the compliance gate is run again for each draft, the opt-out ledger (which holds your stop list) is checked again,
   * the body contains your opt-out line and postal address, whatever the rule packs say,
   * random spacing between messages; every attempt is logged to SQLite.
@@ -139,16 +139,23 @@ def resume(store):
 
 def _tz(cfg):
     from zoneinfo import ZoneInfo
-    return ZoneInfo((cfg["sending"].get("window") or {}).get("timezone", "UTC"))
+    sc = cfg["sending"]
+    return ZoneInfo(sc.get("timezone") or (sc.get("window") or {}).get("timezone") or "UTC")
 
 
 def in_window(cfg, now: dt.datetime | None = None) -> tuple[bool, str]:
-    w = cfg["sending"].get("window") or {}
+    w = cfg["sending"].get("window")
+    if not w:                                   # no window configured: any time is fine (the owner knows their own hours)
+        return True, ""
     now = (now or dt.datetime.now(_tz(cfg))).astimezone(_tz(cfg))
     hm = lambda t: dt.time(*map(int, t.split(":")))  # noqa: E731
     days = [d.lower()[:3] for d in w.get("days", DAYS)]
     ok = DAYS[now.weekday()] in days and hm(w.get("start", "09:00")) <= now.time().replace(second=0, microsecond=0) < hm(w.get("end", "17:00"))
     return ok, "" if ok else f"outside the send window ({w.get('start')}-{w.get('end')} {w.get('timezone', 'UTC')} on {', '.join(days)})"
+
+
+def window_label(cfg) -> str:
+    return in_window(cfg)[1] or ("open now" if cfg["sending"].get("window") else "any time")
 
 
 def sent_today(store, cfg, now=None) -> int:

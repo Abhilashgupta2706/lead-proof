@@ -320,7 +320,7 @@ def cmd_send(a):
         if a.action == "status":
             sset = sendmod.smtp_settings(cfg)
             out = {"enabled": cfg["sending"]["enabled"], "kill_switch": sendmod.killed(st) or None, "problems": sendmod.problems(cfg),
-                   "sent_today": sendmod.sent_today(st, cfg), "cap_today": sendmod.effective_cap(st, cfg), "window": sendmod.in_window(cfg)[1] or "open now",
+                   "sent_today": sendmod.sent_today(st, cfg), "cap_today": sendmod.effective_cap(st, cfg), "window": sendmod.window_label(cfg),
                    "smtp": {"host": sset["host"], "port": sset["port"], "security": sset["security"], "user_set": bool(sset["user"]), "password_set": bool(sset["password"])},
                    "bounces": sendmod.check_bounce_rate(st)}
             _out(a, out, json.dumps(out, indent=2))

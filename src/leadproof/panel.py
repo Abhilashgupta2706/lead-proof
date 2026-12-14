@@ -144,7 +144,7 @@ def make_handler(state: PanelState):
                         "mode": cfg["sending"].get("mode", "manual"), "armed": sendmod.arm_state(st),
                         "enabled": bool(cfg["sending"]["enabled"]), "kill_switch": sendmod.killed(st) or None,
                         "problems": sendmod.problems(cfg), "sent_today": sendmod.sent_today(st, cfg), "cap_today": sendmod.effective_cap(st, cfg),
-                        "window": sendmod.in_window(cfg)[1] or "open now", "job": state.send_job,
+                        "window": sendmod.window_label(cfg), "job": state.send_job,
                         "csrf": state.sessions[self._sid()],
                         "batches": [{"id": r["id"], "state": r["state"], "count": len(json.loads(r["draft_ids"])), "approved": bool(r["approved_hash"]),
                                      "created_at": r["created_at"]} for r in rows]})
