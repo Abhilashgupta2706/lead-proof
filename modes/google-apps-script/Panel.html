@@ -118,7 +118,6 @@ main>.card+.card,main>.card+.grid,main>.grid+.card{margin-top:var(--s3)}
 .lead{display:grid;grid-template-columns:60px minmax(0,1fr);gap:var(--s4);border-top:3px solid var(--field)}
 .lead.pass{border-top-color:var(--ok)}.lead.blocked{border-top-color:var(--bad)}.lead.prospect{border-top-color:var(--accent)}
 .lead.done{border-left:3px solid var(--ok)}
-.lead:hover{border-color:var(--field)}
 .ring{position:relative;width:60px;height:60px}
 .ring svg{width:60px;height:60px;transform:rotate(-90deg)}
 .ring .trk{stroke:var(--surface-2);stroke-width:5}
@@ -182,6 +181,60 @@ dl+p{margin-top:var(--s3)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.card,.kpi,.tile,.btn,.chip,.tag{border:1px solid CanvasText}.lead{border-top-width:3px}body::before{display:none}}
 @media print{header,nav,#toast,.actions{display:none!important}body{padding:0;background:#fff}body::before{display:none}}
+
+/* ---- pass 2: HUD finish (grid, corner brackets, mono labels, glow), denser cards, sticky filters ---- */
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:44px 44px;
+  -webkit-mask-image:radial-gradient(120% 80% at 50% 0%,#000 30%,transparent 80%);mask-image:radial-gradient(120% 80% at 50% 0%,#000 30%,transparent 80%)}
+[data-theme="light"]{--grid:rgba(14,116,144,.09);--brk:#0E7490}
+[data-theme="dark"]{--grid:rgba(34,211,238,.07);--brk:#22D3EE}
+.card,.kpi,.tile{background-image:linear-gradient(180deg,color-mix(in srgb,var(--primary) 5%,var(--surface)),var(--surface) 60%)}
+[data-theme="dark"] .card,[data-theme="dark"] .kpi,[data-theme="dark"] .tile{box-shadow:var(--shadow),0 0 36px -22px var(--primary)}
+.card::before,.card::after,.kpi::before{content:"";position:absolute;width:12px;height:12px;pointer-events:none;border:2px solid var(--brk);opacity:.7}
+.card::before{left:-1px;top:-1px;border-right:0;border-bottom:0;border-top-left-radius:var(--r)}
+.card::after{right:-1px;bottom:-1px;border-left:0;border-top:0;border-bottom-right-radius:var(--r)}
+.kpi::before{right:6px;bottom:6px;border-left:0;border-top:0}
+.lead{border-top-width:3px}
+.lead:hover{box-shadow:var(--shadow),0 0 0 1px var(--field)}
+.kpi span,.tile span,.ring small,.tag,.chip .n,dt{font-family:var(--mono)}
+.kpi span,.tile span{text-transform:uppercase;letter-spacing:.06em;font-size:.6875rem}
+.tag{text-transform:uppercase;letter-spacing:.04em;font-size:.6875rem}
+.page-h h2{font-size:1.75rem;text-transform:none}
+.page-h h2::before{content:"// ";color:var(--primary);font-family:var(--mono);font-weight:500}
+/* KPI strip: four across on every width, compact */
+.kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2)}
+.kpi{padding:var(--s3)}.kpi b{font-size:1.5rem}
+@media(max-width:560px){.kpi{padding:10px 8px}.kpi b{font-size:1.25rem}.kpi span{font-size:.5625rem;letter-spacing:.03em}.page-h .sub{display:none}.page-h{margin-bottom:var(--s3)}main{padding-top:var(--s4)}}
+/* denser lead cards */
+.card{padding:var(--s3) var(--s4)}
+.lead{gap:var(--s3);grid-template-columns:52px minmax(0,1fr)}
+.ring,.ring svg{width:52px;height:52px}.ring b{font-size:var(--fs-sm)}
+.facts{margin:2px 0 var(--s1);gap:2px var(--s3);font-size:var(--fs-xs)}
+.tags{margin:var(--s1) 0;gap:4px}.tag{padding:2px 8px}
+blockquote{padding:6px var(--s3);font-size:var(--fs-sm);margin-top:var(--s1)}
+details.why-score summary{padding:6px 0;font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.05em;font-family:var(--mono)}
+.actions{margin-top:var(--s2);padding-top:var(--s2);gap:6px}
+.btn{white-space:nowrap}
+.btn.confirm{white-space:normal;text-align:center;line-height:1.2;padding:6px var(--s3)}
+@media(max-width:560px){.lead{grid-template-columns:40px minmax(0,1fr);gap:10px}.ring,.ring svg{width:40px;height:40px}.ring b{font-size:var(--fs-xs)}.ring small{display:none}
+ .actions .btn{flex:1 1 auto;padding:0 var(--s3)}}
+/* sticky filter bar on every width, solid so nothing shows through */
+.toolbar{position:sticky;top:calc(60px + env(safe-area-inset-top));z-index:10;background:var(--bg);padding:var(--s2) 0;margin:0 0 var(--s3);border-bottom:1px solid var(--line);gap:var(--s2)}
+@media(min-width:960px){.toolbar{top:0;background:var(--bg)}}
+@media(max-width:640px){.search{min-height:40px;flex-basis:100%}
+ .chips{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);padding-right:24px}}
+/* report */
+.rep{display:grid;gap:var(--s3);grid-template-columns:minmax(0,1fr);margin-bottom:var(--s3)}
+@media(min-width:900px){.rep{grid-template-columns:240px minmax(0,1fr)}}
+.hero{display:grid;place-items:center;text-align:center;gap:var(--s2)}
+.hero .ring,.hero .ring svg{width:132px;height:132px}.hero .ring b{font-size:2rem}.hero .ring small{display:none}
+.hero .ring .arc,.hero .ring .trk{stroke-width:4}
+.hero p{margin:0}
+.fun{display:grid;gap:10px}
+.fun .bar-row{grid-template-columns:minmax(110px,190px) 1fr 3.5ch}
+.fun .bar-track{height:14px;border-radius:6px}.fun .bar-fill{border-radius:6px}
+.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:720px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -235,13 +288,17 @@ async function banner(){const r=await api('/api/report');const b=document.getEle
 const ring=sc=>{const f=Math.max(0,Math.min(100,+sc||0))/100,n='http://www.w3.org/2000/svg',v=document.createElementNS(n,'svg');v.setAttribute('viewBox','0 0 60 60');v.setAttribute('aria-hidden','true');
  for(const[c,st]of[['trk',''],['arc','stroke-dashoffset:'+(157*(1-f)).toFixed(1)]]){const e=document.createElementNS(n,'circle');e.setAttribute('class',c);e.setAttribute('cx',30);e.setAttribute('cy',30);e.setAttribute('r',25);e.setAttribute('fill','none');if(c==='arc'){e.setAttribute('stroke-linecap','round');e.setAttribute('style',st)}v.append(e)}return v};
 const confirming=new Set();
+/* One click arms, a second click within 5 s does it. Used for every action that cannot be undone. */
+const twoClick=(btn,armed,fn)=>{if(btn.dataset.armed){delete btn.dataset.armed;clearTimeout(btn._t);return fn()}
+ const was=btn.textContent;btn.dataset.armed='1';btn.textContent=armed;btn.classList.add('confirm');btn.setAttribute('aria-live','polite');
+ btn._t=setTimeout(()=>{delete btn.dataset.armed;if(btn.isConnected){btn.textContent=was;btn.classList.remove('confirm')}},5000)};
 function leadCard(l,reload){
  confirming.delete(l.id);
  const closed=l.status==='rejected'||l.status==='suppressed',ok=!closed&&l.gate&&l.gate.passed,name=l.company||l.domain||l.email||l.id.slice(0,8);
  const prospect=!!l.prospect,local=l.manual_use!==undefined,done=l.status==='approved'||l.status==='contacted',hid='h-'+l.id;
  const state={approved:'Approved',contacted:'Contacted',exported:'Exported',rejected:'Rejected',suppressed:'Opted out'}[l.status];
- const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(msg);reload()}catch(e){toast(e.message);b.disabled=false}};
- const use=ev=>{const b=ev.currentTarget;if(!confirming.has(l.id)){confirming.add(l.id);b.textContent='Confirm: use with no evidence';b.classList.add('confirm');setTimeout(()=>{confirming.delete(l.id);if(b.isConnected){b.textContent='Use anyway';b.classList.remove('confirm')}},5000);return}
+ const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(msg);await reload();main.focus({preventScroll:true})}catch(e){toast(e.message);b.disabled=false}};
+ const use=ev=>{const b=ev.currentTarget;if(!confirming.has(l.id)){confirming.add(l.id);b.textContent='Confirm: use anyway';b.classList.add('confirm');setTimeout(()=>{confirming.delete(l.id);if(b.isConnected){b.textContent='Use anyway';b.classList.remove('confirm')}},5000);return}
   confirming.delete(l.id);act('/api/lead/'+l.id+'/use-anyway',null,'Marked as your choice. The gate still checks everything else.')(ev)};
  const facts=[l.phone?['Phone',l.phone]:null,l.email?['Email',l.email]:null,l.notes?['Address',l.notes]:null,l.domain?['Site',l.domain]:(prospect?['Site','no website listed']:null),l.country?['Country',l.country]:null].filter(Boolean);
  const c=$('article',{class:'card lead'+(prospect?' prospect':ok?' pass':l.gate&&!closed?' blocked':'')+(done?' done':'')},
@@ -263,8 +320,8 @@ function leadCard(l,reload){
  body.append($('div',{class:'actions'},
   closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,'Reviewed and approved')},svg(ICON.check),'Approve'),
   closed||!l.manual_use?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),
-  closed?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/reject',null,'Rejected')},svg(ICON.x),'Reject'),
-  !(l.email||l.domain)?null:$('button',{class:'btn danger',type:'button','aria-describedby':hid,onclick:act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger')},svg(ICON.ban),'Opt out')));
+  closed?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/lead/'+l.id+'/reject',null,'Rejected');twoClick(ev.currentTarget,'Confirm: reject',()=>go(ev))}},svg(ICON.x),'Reject'),
+  !(l.email||l.domain)?null:$('button',{class:'btn danger',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger');twoClick(ev.currentTarget,'Confirm: opt out (permanent)',()=>go(ev))}},svg(ICON.ban),'Opt out')));
  return c}
 
 async function viewLeads(){
@@ -282,7 +339,7 @@ async function viewLeads(){
  list();
  const live=ls.filter(l=>!shut(l)),kp=(n,t,c)=>$('div',{class:'kpi '+c},$('b',{},String(n)),$('span',{},t));
  main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A lead with a verified quote is ready to review; a prospect is a suggestion you can still pick yourself.')),
-  $('div',{class:'kpis'},kp(live.length,'open leads',''),kp(live.filter(l=>!l.prospect).length,'with verified evidence','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'passed the gate','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'blocked by the gate','k-bad')),
+  $('div',{class:'kpis'},kp(live.length,'Open',''),kp(live.filter(l=>!l.prospect).length,'Evidenced','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'Gate pass','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'Blocked','k-bad')),
   $('div',{class:'toolbar'},search,chips),grid)}
 
 async function viewCompliance(){
@@ -300,8 +357,12 @@ async function viewReport(){
  const t=(n,l)=>$('div',{class:'tile'},$('b',{},n),$('span',{},l));
  const max=Math.max(1,...Object.values(r.blocked_by_rule));
  const bars=Object.entries(r.blocked_by_rule).sort((a,b)=>b[1]-a[1]).map(([k,v])=>$('div',{class:'bar-row'},$('span',{},label(k)),$('div',{class:'bar-track'},$('div',{class:'bar-fill',style:'width:'+Math.round(100*v/max)+'%'})),$('b',{class:'mono'},v)));
+ const top=Math.max(1,r.leads_total),step=(k,v)=>$('div',{class:'bar-row'},$('span',{},k),$('div',{class:'bar-track'},$('div',{class:'bar-fill',style:'width:'+Math.round(100*v/top)+'%'})),$('b',{class:'mono'},v));
  main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Report'),$('p',{class:'sub'},'Measured from your own database. Nothing here is estimated.')),
-  $('div',{class:'tiles'},t(r.leads_total,'leads found (rejected not counted)'),t(r.with_verified_evidence,'with verified evidence ('+r.evidenced_pct+'%)'),t(r.prospects_no_evidence||0,'prospects, no evidence ('+(r.prospects_used_anyway||0)+' picked)'),t(r.contactable_email,'published or provided email'),t(r.passed_gate,'passed the gate'),t(r.approved,'approved by you'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.rejected||0,'rejected (by you or the AI check)'),t(r.optouts,'opt-outs')),
+  $('div',{class:'rep'},
+   $('div',{class:'card hero'},$('div',{class:'ring',role:'img','aria-label':r.evidenced_pct+' percent with verified evidence'},ring(r.evidenced_pct),$('b',{},r.evidenced_pct+'%')),$('p',{class:'meta'},'of leads have verified evidence')),
+   $('div',{class:'card'},$('h3',{},'Funnel'),$('div',{class:'fun'},step('Leads found',r.leads_total),step('Verified evidence',r.with_verified_evidence),step('Has an email',r.contactable_email),step('Passed the gate',r.passed_gate),step('Approved by you',r.approved)))),
+  $('div',{class:'tiles'},t(r.prospects_no_evidence||0,'prospects, no evidence ('+(r.prospects_used_anyway||0)+' picked)'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.rejected||0,'rejected (you or AI check)'),t(r.optouts,'opt-outs')),
   $('div',{class:'card'},$('h3',{},'Why leads were blocked'),bars.length?$('div',{class:'bars'},bars):$('p',{class:'sub'},'Nothing blocked.')),
   $('div',{class:'card'},$('dl',{},$('dt',{},'Last successful run'),$('dd',{},fmtTime(r.last_success)),$('dt',{},'How long ago'),$('dd',{},fmtAgo(r.hours_since_success)))))}
 
