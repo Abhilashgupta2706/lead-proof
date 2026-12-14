@@ -208,7 +208,7 @@ async function viewReport(){
  const max=Math.max(1,...Object.values(r.blocked_by_rule));
  const bars=Object.entries(r.blocked_by_rule).sort((a,b)=>b[1]-a[1]).map(([k,v])=>$('div',{class:'bar-row'},$('span',{},k),$('div',{class:'bar-track'},$('div',{class:'bar-fill',style:'width:'+Math.round(100*v/max)+'%'})),$('b',{class:'mono'},v)));
  main.replaceChildren($('h2',{},'Report'),$('p',{class:'sub'},'Measured from your own database. Nothing here is estimated.'),
-  $('div',{class:'tiles'},t(r.leads_total,'leads found (rejected not counted)'),t(r.with_verified_evidence+' ('+r.evidenced_pct+'%)','with verified evidence'),t(r.contactable_email,'published or provided email'),t(r.passed_gate,'passed the gate'),t(r.approved,'approved by you'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.rejected||0,'rejected by you'),t(r.optouts,'opt-outs')),
+  $('div',{class:'tiles'},t(r.leads_total,'leads found (rejected not counted)'),t(r.with_verified_evidence+' ('+r.evidenced_pct+'%)','with verified evidence'),t(r.contactable_email,'published or provided email'),t(r.passed_gate,'passed the gate'),t(r.approved,'approved by you'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.rejected||0,'rejected (by you or the AI check)'),t(r.optouts,'opt-outs')),
   $('div',{class:'card'},$('h3',{},'Why leads were blocked'),bars.length?$('div',{class:'bars'},bars):$('p',{class:'sub'},'Nothing blocked.')),
   $('div',{class:'card',style:'margin-top:12px'},$('dl',{},$('dt',{},'Last successful run'),$('dd',{},fmtTime(r.last_success)),$('dt',{},'How long ago'),$('dd',{},fmtAgo(r.hours_since_success)))))}
 
