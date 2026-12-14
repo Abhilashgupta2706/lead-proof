@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 import threading
 
+from . import draft as draftmod
 from . import report
 from . import send as sendmod
 from .compliance import Gate, effective_rules
@@ -129,6 +130,7 @@ def make_handler(state: PanelState):
                         g = gate.get(l["id"])
                         out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score", "phone", "notes", "url", "source", "manual_use")},
                                     "prospect": not any(e["verified"] for e in st.evidence_for(l["id"])),
+                                    "needs_opening": draftmod.needs_opening(st, l["id"]),
                                     "score_detail": json.loads(l["score_detail"] or "[]"),
                                     "gate": {"passed": bool(g["passed"]), "channel": g["channel"], "reasons": json.loads(g["reasons"])} if g else None,
                                     "evidence": [{"quote": e["quote"], "source_url": e["source_url"], "verified": e["verified"]} for e in st.evidence_for(l["id"])]})
@@ -266,6 +268,16 @@ def make_handler(state: PanelState):
                         st.set_status(lead["id"], "new", "no-evidence waiver withdrawn")
                     Gate(st, state.cfg).run_all()
                     return self._send(200, {"ok": True})
+                m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/opening", self.path)
+                if m:                       # the owner's own words for a 'Use anyway' draft; only this route fills the slot
+                    lead = st.get_lead(m.group(1))
+                    if lead is None:
+                        return self._send(404, {"error": "no such lead"})
+                    try:
+                        r = draftmod.set_opening(st, Gate(st, state.cfg), lead["id"], str(body.get("text", "")))
+                    except ValueError as e:
+                        return self._send(409, {"error": str(e)})
+                    return self._send(200, {"ok": True, **r})
                 m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/(approve|reject)", self.path)
                 if m:
                     lead = st.get_lead(m.group(1))

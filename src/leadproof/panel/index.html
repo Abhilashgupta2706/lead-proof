@@ -139,6 +139,7 @@ blockquote{margin:var(--s2) 0 0;padding:var(--s2) var(--s3);border-left:3px soli
 .why{font-size:var(--fs-sm);color:var(--bad);margin:var(--s2) 0 0;white-space:pre-line}
 .note{display:flex;gap:var(--s2);align-items:flex-start;font-size:var(--fs-sm);color:var(--text-2);margin:var(--s2) 0 0}
 .note svg{width:16px;height:16px;margin-top:2px}
+textarea{font:inherit;color:inherit;width:100%;margin-top:var(--s2);padding:var(--s2) var(--s3);border:1px solid var(--field);background:var(--bg);border-radius:10px;resize:vertical}
 details.why-score{margin:var(--s2) 0 0;font-size:var(--fs-sm);color:var(--text-2)}
 details.why-score summary{cursor:pointer;display:list-item;width:fit-content;padding:var(--s2) 0;color:var(--primary);font-weight:600}
 details.why-score ul{margin:var(--s1) 0 0;padding-left:var(--s5)}
@@ -333,6 +334,9 @@ function leadCard(l,reload){
  if(prospect&&l.manual_use)body.append($('div',{class:'note'},svg(ICON.check),$('span',{},'You chose this one. Opt-outs, the stop list, address and opt-out line still apply to any message.')));
  if(l.score_detail&&l.score_detail.length)body.append($('details',{class:'why-score'},$('summary',{},'Why this score'),$('ul',{},...l.score_detail.map(d=>$('li',{},d.reason.replace(/^prospect:/,'').replace(/:/g,': ').replace(/_/g,' ')+' (+'+d.points+')')))));
  if(!closed&&l.gate&&!l.gate.passed&&!(prospect&&!l.manual_use))body.append($('p',{class:'why'},l.gate.reasons.map(r=>label(r.rule)+': '+r.detail).join('\n')));
+ if(!closed&&local&&l.needs_opening){const ta=$('textarea',{id:'op-'+l.id,rows:3,maxlength:400,'aria-label':'Your own opening line for '+name,placeholder:'One or two sentences in your own words: why you are writing to them. No links.'});
+  const save=ev=>act('/api/lead/'+l.id+'/opening',{text:ta.value},'Opening line saved. Check the draft on the Send tab.')(ev);
+  body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'Its email draft is blocked until you write your own opening line. LeadProof will not invent one, because there is no verified quote about this business.')),ta,$('div',{class:'actions'},$('button',{class:'btn primary',type:'button',onclick:save},'Save opening line')))}
  body.append($('div',{class:'actions'},
   closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,'Reviewed and approved')},svg(ICON.check),'Approve'),
   closed||!l.manual_use?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),

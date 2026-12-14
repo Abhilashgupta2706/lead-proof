@@ -68,10 +68,9 @@ def test_use_anyway_waives_only_the_quote_rule(osm_run):
     assert gate.evaluate(store.get_lead(q["id"])).passed
     stats = gate.run_all()
     assert stats["passed_manual"] == 1
-    assert draftmod.generate_all(store, cfg)["ready"] == 1
+    assert draftmod.generate_all(store, cfg)["blocked"] == 1                 # blocked until the owner writes the opening line
     d = store.db.execute("SELECT * FROM drafts").fetchone()
-    assert "no reason to think" not in d["body"] and "openstreetmap.org/node" in d["body"] and "Sam Example" in d["body"]
-    assert "I have not read anything of yours that shows you need help" in d["body"]
+    assert "openstreetmap.org/node" in d["body"] and "Sam Example" in d["body"] and draftmod.PLACEHOLDER in d["body"]
 
 
 def test_waiver_does_not_lift_opt_out_stoplist_or_guessed_email(osm_run):
@@ -238,3 +237,58 @@ def test_overpass_answer_with_old_data_is_skipped_for_the_next_server(cfg, store
     cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
     run_find(cfg, store, fetcher)
     assert set(by_name(store)) == {"Quiet Clinic"}
+
+
+def _approved_waived(osm_run):
+    cfg, store, _ = osm_run
+    q = by_name(store)["Quiet Clinic"]
+    store.set_manual_use(q["id"], True, "test")
+    comp.Gate(store, cfg).run_all()
+    store.set_status(q["id"], "approved", "panel")           # what the panel's Approve does
+    return cfg, store, q
+
+
+def test_approved_use_anyway_lead_gets_a_placeholder_draft(osm_run):
+    cfg, store, q = _approved_waived(osm_run)
+    assert draftmod.generate_all(store, cfg)["blocked"] == 1
+    d = store.db.execute("SELECT * FROM drafts").fetchone()
+    assert draftmod.PLACEHOLDER in d["body"] and d["status"] == "blocked"
+    assert "placeholder" in d["gate"] and "Sam Example" in d["body"]
+    assert sendmod.plan(store, cfg)["count"] == 0                     # never plannable while the slot is open
+    assert draftmod.generate_all(store, cfg)["skipped"] >= 1           # regenerating never overwrites
+
+
+def test_opening_line_fills_slot_and_makes_draft_ready(osm_run):
+    cfg, store, q = _approved_waived(osm_run)
+    draftmod.generate_all(store, cfg)
+    gate = comp.Gate(store, cfg)
+    for bad in ("short", "see https://x.example for more info", "[[x]] a long enough line here", "a" * 500):
+        with pytest.raises(ValueError):
+            draftmod.set_opening(store, gate, q["id"], bad)
+    r = draftmod.set_opening(store, gate, q["id"], "I run a small studio in Pune and noticed your clinic is not online yet.")
+    assert r["passed"]
+    d = store.db.execute("SELECT * FROM drafts").fetchone()
+    assert d["status"] == "ready" and "[[" not in d["body"] and "small studio in Pune" in d["body"]
+    assert sendmod.plan(store, cfg)["count"] == 1
+
+
+def test_placeholder_detection_resists_tricks_and_applies_to_every_lead(osm_run):
+    cfg, store, q = _approved_waived(osm_run)
+    for t in ("[[X]]", "[​[x]​]", "［［x］］", "[\n[ x ]\n]"):
+        assert draftmod.has_placeholder(t), t
+    r = comp.Gate(store, cfg).check_draft(store.get_lead(q["id"]), "Hello", "Sam Example [[WRITE]]")
+    assert "placeholder" in {x["rule"] for x in r.reasons}
+
+
+def test_no_quote_draft_needs_a_use_anyway_pick(osm_run):
+    cfg, store, _ = osm_run
+    q = by_name(store)["Quiet Clinic"]
+    with pytest.raises(ValueError):
+        draftmod.render(cfg, store.get_lead(q["id"]), None)
+
+
+def test_only_the_panel_route_fills_the_opening():
+    import pathlib, re
+    src = pathlib.Path(__file__).resolve().parents[1] / "src"
+    callers = {p.name for p in src.rglob("*.py") if re.search(r"\bset_opening\(", p.read_text(encoding="utf-8")) and p.name != "draft.py"}
+    assert callers == {"panel.py"}

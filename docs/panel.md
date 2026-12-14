@@ -21,3 +21,5 @@ The Apps Script and static-site panels are generated from this one file by `mode
 ## Send tab
 
 With `sending.enabled: true` the panel shows a Send tab: prepare a batch, read it, approve its exact hash, preview, and click Send after typing `SEND <n>`. If you set `sending.mode: auto`, it also shows an "Automatic sending" card where you arm for 1 to `sending.auto_max_days` days by typing `ARM <n> DAYS`, and disarm at any time. See [Sending](sending.md).
+
+**Opening line for a Use anyway draft.** `leadproof draft generate` makes a plain template for a lead you chose with Use anyway (approved or not), with the slot `[[WRITE YOUR OWN OPENING LINE]]`. The draft stays blocked (gate rule `placeholder`) until you type your own line in the box on that lead card and click Save opening line. 15 to 400 characters, plain text, no links or brackets; the source link, your address and the opt-out line are added for you. Only that button can fill the slot: the CLI, skills and AI cannot. The change alters the batch text, so a batch you approved before needs approving again.
