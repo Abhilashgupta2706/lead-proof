@@ -5,6 +5,7 @@ import json
 
 from .compliance import Gate
 from .config import segment_settings
+from .site_cues import BOOSTERS
 from .util import new_id, norm_ws, now_iso
 
 DEFAULT_TEMPLATE = """Hi {first_name},
@@ -61,7 +62,7 @@ def generate_all(store, cfg, limit: int = 50, use_ai: bool = False, transport=No
             continue
         if stats["ready"] + stats["blocked"] >= limit:
             break
-        ev = [e for e in store.evidence_for(lead["id"]) if e["verified"]]
+        ev = [e for e in store.evidence_for(lead["id"]) if e["verified"] and e["signal"] not in BOOSTERS]   # never quote a footer year
         if not ev:
             stats["skipped"] += 1
             continue

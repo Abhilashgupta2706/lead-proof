@@ -12,6 +12,7 @@ from .extract import exclude_hit, find_decision_maker, find_signals, keyword_hit
 from .fetch import Blocked, Fetcher
 from .score import score_all
 from . import search_providers as sp
+from .site_cues import BOOSTERS
 from .sources import REGISTRY, Candidate
 from .util import domain_of, normalize_email
 
@@ -96,6 +97,9 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
     found = find_signals(text, seg["signals"]) if text else []
     if not found:
         stats["dropped_no_evidence"] += 1
+        return
+    if all(sig in BOOSTERS for sig, _w, _q in found):             # a footer year alone is not a reason to contact anyone
+        stats["dropped_weak_evidence"] = stats.get("dropped_weak_evidence", 0) + 1
         return
     if store.is_opted_out(email, domain):
         stats["opted_out_skipped"] += 1
