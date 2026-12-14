@@ -225,6 +225,21 @@ def test_panel_approve_cannot_bypass_gate(filled, cfg):
         srv.shutdown()
 
 
+def test_panel_cannot_approve_a_rejected_lead(filled, cfg):
+    from leadproof.compliance import Gate
+    Gate(filled, cfg).run_all()
+    lid = filled.db.execute("SELECT id FROM leads WHERE domain='clinic-two.example'").fetchone()[0]
+    filled.set_status(lid, "rejected", "test")
+    filled.close()
+    srv, state, port = start_panel(cfg)
+    try:
+        cookie = login(port, state)
+        r = req(port, f"/api/lead/{lid}/approve", "POST", b"{}", {"Content-Type": "application/json"}, cookie)
+        assert r.code == 409 and b"rejected" in r.read()
+    finally:
+        srv.shutdown()
+
+
 def test_lan_mode_refuses_without_pin_and_rate_limits(cfg):
     with pytest.raises(SystemExit):
         serve(cfg, lan=True, pin="123", port=0)

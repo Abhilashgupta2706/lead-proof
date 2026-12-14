@@ -259,6 +259,8 @@ def make_handler(state: PanelState):
                     if m.group(2) == "reject":
                         st.set_status(lead["id"], "rejected", "panel")
                         return self._send(200, {"ok": True})
+                    if lead["status"] == "rejected":
+                        return self._send(409, {"error": "this lead was rejected; it cannot be approved"})
                     st.db.execute("UPDATE leads SET reviewed=1 WHERE id=?", (lead["id"],)); st.db.commit()
                     res = Gate(st, state.cfg).evaluate(st.get_lead(lead["id"]))
                     if res.passed:
