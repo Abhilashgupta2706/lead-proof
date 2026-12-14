@@ -98,7 +98,7 @@ List of entries with a `type`:
 | `template` | Optional Python format string. Fields: `first_name company source_url quote offer_line sender_name sender_company postal_address opt_out_line`. |
 
 ## `google`, `telegram`, `panel`
-`google.backup` (bool) pushes a copy to your Sheet after each run. `google.spreadsheet_id` pins the Sheet (required on CI). `telegram.enabled`, `telegram.chat_id`. `panel.host` (localhost only unless `--lan`), `panel.port` (4545).
+`google.backup` (bool) pushes a copy to your Sheet after each run. `google.spreadsheet_id` pins the Sheet (required on CI). `telegram.enabled`, `telegram.chat_id` (the chat id lives in the config, only the bot token is in `.env`). `panel.host` (localhost only unless `--lan`), `panel.port` (4545).
 
 ## `.env`
 | Key | Used by |
