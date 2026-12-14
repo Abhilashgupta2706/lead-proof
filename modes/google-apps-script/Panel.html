@@ -129,7 +129,7 @@ main>.card+.card,main>.card+.grid,main>.grid+.card{margin-top:var(--s3)}
 .ring small{position:absolute;left:0;right:0;bottom:-14px;text-align:center;font-size:.625rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
 .lead h3{margin:0;overflow-wrap:anywhere}
 .facts{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4);margin:var(--s1) 0 var(--s2);color:var(--text-2);font-size:var(--fs-sm)}
-.facts span{overflow-wrap:anywhere;color:var(--text)}.facts b{font-weight:500;color:var(--text-2)}
+.facts span{overflow-wrap:anywhere;word-break:break-word;min-width:0;color:var(--text)}.facts b{font-weight:500;color:var(--text-2)}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin:var(--s2) 0}
 .tag{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-xs);font-weight:650;padding:3px 10px;border-radius:99px;background:var(--surface-2);color:var(--text-2);border:1px solid transparent}
 .tag.ok{background:var(--ok-soft);color:var(--ok)}.tag.bad{background:var(--bad-soft);color:var(--bad)}.tag.warn{background:var(--accent-soft);color:var(--accent)}
@@ -244,7 +244,7 @@ html{scroll-padding:72px 0 calc(110px + env(safe-area-inset-bottom))}
 [data-theme="light"] .kpi,[data-theme="light"] .tile,[data-theme="light"] .card:not(.lead){border-color:color-mix(in srgb,var(--primary) 22%,var(--line))}
 @media(max-width:959px){header{position:static}.toolbar{top:env(safe-area-inset-top)}
  nav.bottom{padding-top:2px;padding-bottom:calc(2px + env(safe-area-inset-bottom))}nav.bottom button{min-height:44px}nav.bottom button svg{width:18px;height:18px}}
-@media(max-width:560px){.kpi span{font-size:.625rem}.f-c{display:none}.actions{flex-wrap:nowrap}.actions .btn{min-height:40px;padding:0 8px;font-size:var(--fs-xs);gap:4px}.actions .btn.danger{margin-left:0}
+@media(max-width:560px){.kpi span{font-size:.625rem}.f-c{display:none}.actions{flex-wrap:wrap}.actions .btn{min-height:40px;padding:0 8px;font-size:var(--fs-xs);gap:4px;flex:1 1 auto;min-width:0}.actions .btn.danger{margin-left:0}
  .tags{margin:4px 0}.card{padding:10px 12px}}
 [data-theme="light"] header{background:linear-gradient(180deg,#F3FAFC,#EEF0FB)}
 [data-theme="light"] .lead{background-image:linear-gradient(135deg,color-mix(in srgb,var(--primary) 9%,#fff),#fff 55%)}
