@@ -254,6 +254,7 @@ def edit_draft(store, cfg, draft_id: str, subject: str, body: str) -> dict:
         raise ValueError("the subject needs 1 to 150 characters")
     if not body or len(body) > 6000:
         raise ValueError("the body needs 1 to 6000 characters")
+    body = _reframed(cfg, body) or body       # the closing lines always come from the current config, so an old address cannot be saved back
     res = Gate(store, cfg).check_draft(lead, subject, body)
     why = hard_check(cfg, subject, body)
     ok = res.passed and not why
@@ -261,4 +262,44 @@ def edit_draft(store, cfg, draft_id: str, subject: str, body: str) -> dict:
                      (subject, body, "ready" if ok else "blocked", json.dumps(res.as_dict()), d["id"]))
     store.db.commit()
     store.mark_reviewed(d["id"], "panel edit")
+    return {"id": d["id"], "passed": ok, "reasons": res.reasons + [{"rule": "send_check", "detail": w} for w in why]}
+
+
+def _reframed(cfg, body: str) -> str | None:
+    """body with its last two paragraphs (sender block, opt-out line) rebuilt from the current config, or None when the ending does not have
+    the shape the template makes. Everything above those two paragraphs, the owner's own text included, is left alone."""
+    offer = cfg["offer"]
+    who = norm_ws(offer.get("sender_name", "")).casefold()
+    paras = (body or "").replace("\r\n", "\n").rstrip().split("\n\n")
+    if len(paras) < 3 or not who or who not in norm_ws(paras[-2]).casefold() or len(paras[-2].splitlines()) > 5 or len(paras[-1].splitlines()) > 3:
+        return None
+    paras[-2] = sender_block(offer)
+    paras[-1] = cfg["draft"].get("opt_out_line", "").strip()
+    return "\n\n".join(paras)
+
+
+def reframe_draft(store, cfg, draft_id: str) -> dict:
+    """Bring a draft's closing frame (name, trading name, postal address, opt-out line) up to date with the current config after you changed
+    the address or opt-out line. Your own text is untouched. The text changes, so an AI-written draft must be read again."""
+    d = store.db.execute("SELECT * FROM drafts WHERE id=?", (draft_id,)).fetchone()
+    if d is None:
+        raise KeyError(draft_id)
+    if d["status"] not in OPEN_STATUSES:
+        raise ValueError(f"this draft is {d['status']}")
+    body = _reframed(cfg, d["body"])
+    if body is None:
+        raise ValueError("the end of this draft was edited, so I cannot tell which lines are the sender block; fix it by hand or use Write again with AI")
+    return edit_draft_text(store, cfg, d, body)
+
+
+def edit_draft_text(store, cfg, d, body: str) -> dict:
+    """Save new body text for a draft (same subject), re-run the gate, and leave it unread."""
+    from .send import hard_check
+    lead = store.get_lead(d["lead_id"])
+    res = Gate(store, cfg).check_draft(lead, d["subject"], body)
+    why = hard_check(cfg, d["subject"], body)
+    ok = res.passed and not why
+    store.db.execute("UPDATE drafts SET body=?, status=?, gate=? WHERE id=?", (body, "ready" if ok else "blocked", json.dumps(res.as_dict()), d["id"]))
+    store.log(d["lead_id"], "draft", "closing frame refreshed from the current config")
+    store.db.commit()
     return {"id": d["id"], "passed": ok, "reasons": res.reasons + [{"rule": "send_check", "detail": w} for w in why]}
