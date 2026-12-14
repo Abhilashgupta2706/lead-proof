@@ -126,7 +126,8 @@ class OsmSource:
                 raise RuntimeError(f"place not found: {task['place']!r}")
             return Result(new_tasks=[{"type": "osm_query", "bbox": box, "tag": tg, "n": task["n"], "place": task["place"]} for tg in task["tags"]])
         if t == "osm_query":
-            pg = fetcher.get(osm.overpass_url(task["bbox"], task["tag"], task["n"]), check_robots=False, accept="application/json")
+            pg = fetcher.get(osm.overpass_url(task["bbox"], task["tag"], task["n"]), check_robots=False, accept="application/json",
+                             timeout=60)  # public Overpass often needs 30-40 s
             if pg.status >= 400:
                 raise RuntimeError(f"Overpass HTTP {pg.status}")
             excl = _exclusions(cfg, task.get("segment", ""))

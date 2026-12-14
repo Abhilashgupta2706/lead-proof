@@ -1,6 +1,7 @@
 import json
 
 from leadproof import osm
+from leadproof.sources import OsmSource
 from leadproof.runner import run_find
 
 NOMI = json.dumps([{"boundingbox": ["18.4", "18.6", "73.7", "74.0"]}]).encode()
@@ -33,3 +34,18 @@ def test_osm_tag_and_bbox_handling():
         osm.overpass_url([1, 2, 3, 4], 'amenity=x"];out;//', 10)
     assert osm.parse_bbox(NOMI.decode()) == [18.4, 73.7, 18.6, 74.0] and osm.parse_bbox("[]") is None
     assert osm.parse_overpass(overpass({"website": "x.example", "name": "A"}))[0]["website"] == "https://x.example"
+
+
+
+def test_overpass_gets_a_longer_timeout_than_ordinary_pages():
+    from leadproof.fetch import Fetcher
+    seen = []
+
+    def transport(url, headers, timeout):
+        seen.append(timeout)
+        return 200, {"Content-Type": "application/json"}, b'{"elements": []}'
+
+    f = Fetcher(transport=transport, sleep=lambda _: None)
+    OsmSource().process({"type": "osm_query", "bbox": [1, 2, 3, 4], "tag": "amenity=clinic", "n": 5}, f, {})
+    f.get("https://a.example/", check_robots=False)
+    assert seen == [60, 20.0]
