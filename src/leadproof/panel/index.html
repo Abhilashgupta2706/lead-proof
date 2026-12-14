@@ -139,6 +139,8 @@ dt{color:var(--text-2)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 <script>
 'use strict';
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x==='class')e.className=y;else if(x.startsWith('on'))e.addEventListener(x.slice(2),y);else if(y===true)e.setAttribute(x,'');else if(y!==false&&y!=null)e.setAttribute(x,y)}for(const c of k.flat(Infinity))if(c!=null&&c!==false)e.append(c instanceof Node?c:document.createTextNode(String(c)));return e};
+const fmtTime=ts=>{if(!ts)return 'never';const d=new Date(String(ts).replace(/(\.\d{3})\d+Z$/,'$1Z'));return isNaN(d)?String(ts):d.toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})};
+const fmtAgo=h=>{if(h==null)return 'n/a';const m=Math.round(h*60);return m<1?'just now':m<60?m+' min ago':h<48?Math.round(h)+' h ago':Math.round(h/24)+' days ago'};
 const svg=(d,c)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');if(c)s.setAttribute('class',c);s.innerHTML=d;return s};
 const ICON={leads:'<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8"/>',
  shield:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/>',chart:'<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',
@@ -206,9 +208,9 @@ async function viewReport(){
  const max=Math.max(1,...Object.values(r.blocked_by_rule));
  const bars=Object.entries(r.blocked_by_rule).sort((a,b)=>b[1]-a[1]).map(([k,v])=>$('div',{class:'bar-row'},$('span',{},k),$('div',{class:'bar-track'},$('div',{class:'bar-fill',style:'width:'+Math.round(100*v/max)+'%'})),$('b',{class:'mono'},v)));
  main.replaceChildren($('h2',{},'Report'),$('p',{class:'sub'},'Measured from your own database. Nothing here is estimated.'),
-  $('div',{class:'tiles'},t(r.leads_total,'leads found'),t(r.with_verified_evidence+' ('+r.evidenced_pct+'%)','with verified evidence'),t(r.contactable_email,'published or provided email'),t(r.passed_gate,'passed the gate'),t(r.approved,'approved by you'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.optouts,'opt-outs')),
+  $('div',{class:'tiles'},t(r.leads_total,'leads found (rejected not counted)'),t(r.with_verified_evidence+' ('+r.evidenced_pct+'%)','with verified evidence'),t(r.contactable_email,'published or provided email'),t(r.passed_gate,'passed the gate'),t(r.approved,'approved by you'),t(r.drafts_ready+' / '+r.drafts_blocked,'drafts ready / blocked'),t(r.rejected||0,'rejected by you'),t(r.optouts,'opt-outs')),
   $('div',{class:'card'},$('h3',{},'Why leads were blocked'),bars.length?$('div',{class:'bars'},bars):$('p',{class:'sub'},'Nothing blocked.')),
-  $('div',{class:'card',style:'margin-top:12px'},$('dl',{},$('dt',{},'Last successful run'),$('dd',{},r.last_success||'never'),$('dt',{},'Hours since'),$('dd',{},r.hours_since_success==null?'n/a':String(r.hours_since_success)))))}
+  $('div',{class:'card',style:'margin-top:12px'},$('dl',{},$('dt',{},'Last successful run'),$('dd',{},fmtTime(r.last_success)),$('dt',{},'How long ago'),$('dd',{},fmtAgo(r.hours_since_success)))))}
 
 /*SEND-BEGIN*/
 /* Send tab. Appears only when the local panel server offers /api/send (not in the Apps Script or static builds).
@@ -222,7 +224,7 @@ async function viewSend(){
   $('p',{class:'sub'},S.mode==='auto'?'Mode: automatic. Nothing is sent unless YOU arm it below, for a limited time, and only to leads you approved.':'Nothing is ever sent unless you approve a batch here and click Send. No command, script or assistant can send for you.'),
   $('dl',{},$('dt',{},'Sending is'),$('dd',{},S.enabled?'enabled':'OFF (sending.enabled is false)'),$('dt',{},'Sent today'),$('dd',{},S.sent_today+' of '+S.cap_today),
    $('dt',{},'Send window'),$('dd',{},S.window),$('dt',{},'Kill switch'),$('dd',{},S.kill_switch||'off')));
- if(S.problems.length)head.append($('p',{class:'why'},S.problems.join(' | ')));
+ if(S.problems.length)head.append($('p',{class:S.enabled?'why':'sub'},S.enabled?S.problems.join(' | '):('Sending is off by default, which is the safe setting. To use it later: '+S.problems.filter(x=>!x.startsWith('sending.enabled')).concat(['set sending.enabled to true']).join(' | '))));
  head.append($('div',{class:'actions'},
   $('button',{class:'btn',type:'button',onclick:go(async()=>{const r=await sapi('/api/send/plan',{});toast(r.batch?('Batch '+r.batch+': '+r.count+' messages'):'No ready drafts to send');if(r.batch)batchOpen=r.batch},null)},'Prepare a batch from ready drafts'),
   S.kill_switch?$('button',{class:'btn',type:'button',onclick:go(()=>sapi('/api/send/resume',{}),'Kill switch cleared')},'Resume'):$('button',{class:'btn danger',type:'button',onclick:go(()=>sapi('/api/send/stop',{}),'Stopped')},'Stop everything')));

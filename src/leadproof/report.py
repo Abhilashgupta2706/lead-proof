@@ -15,26 +15,27 @@ def stale_hours(store):
 
 def build(store) -> dict:
     q = lambda sql, *a: store.db.execute(sql, a).fetchone()[0]  # noqa: E731
-    total = q("SELECT COUNT(*) FROM leads")
-    evidenced = q("SELECT COUNT(DISTINCT lead_id) FROM evidence WHERE verified=1")
-    contactable = q("SELECT COUNT(*) FROM leads WHERE email!='' AND email_origin IN ('published','provided')")
-    passed = q("SELECT COUNT(*) FROM gate_results WHERE passed=1")
+    total = q("SELECT COUNT(*) FROM leads WHERE status!='rejected'")
+    rejected = q("SELECT COUNT(*) FROM leads WHERE status='rejected'")
+    evidenced = q("SELECT COUNT(DISTINCT e.lead_id) FROM evidence e JOIN leads l ON l.id=e.lead_id WHERE e.verified=1 AND l.status!='rejected'")
+    contactable = q("SELECT COUNT(*) FROM leads WHERE status!='rejected' AND email!='' AND email_origin IN ('published','provided')")
+    passed = q("SELECT COUNT(*) FROM gate_results g JOIN leads l ON l.id=g.lead_id WHERE g.passed=1 AND l.status!='rejected'")
     blocked = {}
-    for r in store.db.execute("SELECT reasons FROM gate_results WHERE passed=0"):
+    for r in store.db.execute("SELECT g.reasons FROM gate_results g JOIN leads l ON l.id=g.lead_id WHERE g.passed=0 AND l.status!='rejected'"):
         for x in json.loads(r[0]):
             blocked[x["rule"]] = blocked.get(x["rule"], 0) + 1
     seg = {}
-    for r in store.db.execute("SELECT COALESCE(NULLIF(segment,''),'(none)') AS s, COUNT(*) AS n FROM leads GROUP BY s"):
+    for r in store.db.execute("SELECT COALESCE(NULLIF(segment,''),'(none)') AS s, COUNT(*) AS n FROM leads WHERE status!='rejected' GROUP BY s"):
         seg[r["s"]] = {"leads": r["n"]}
-    for r in store.db.execute("SELECT COALESCE(NULLIF(l.segment,''),'(none)') AS s, COUNT(DISTINCT l.id) AS n FROM leads l JOIN evidence e ON e.lead_id=l.id AND e.verified=1 GROUP BY s"):
+    for r in store.db.execute("SELECT COALESCE(NULLIF(l.segment,''),'(none)') AS s, COUNT(DISTINCT l.id) AS n FROM leads l JOIN evidence e ON e.lead_id=l.id AND e.verified=1 WHERE l.status!='rejected' GROUP BY s"):
         seg[r["s"]]["evidenced"] = r["n"]
-    for r in store.db.execute("SELECT COALESCE(NULLIF(l.segment,''),'(none)') AS s, COUNT(*) AS n FROM leads l JOIN gate_results g ON g.lead_id=l.id AND g.passed=1 GROUP BY s"):
+    for r in store.db.execute("SELECT COALESCE(NULLIF(l.segment,''),'(none)') AS s, COUNT(*) AS n FROM leads l JOIN gate_results g ON g.lead_id=l.id AND g.passed=1 WHERE l.status!='rejected' GROUP BY s"):
         seg[r["s"]]["passed_gate"] = r["n"]
     for v in seg.values():
         v.setdefault("evidenced", 0); v.setdefault("passed_gate", 0)
     h = stale_hours(store)
     return {
-        "leads_total": total, "with_verified_evidence": evidenced,
+        "leads_total": total, "rejected": rejected, "with_verified_evidence": evidenced,
         "evidenced_pct": round(100 * evidenced / total, 1) if total else 0.0,
         "contactable_email": contactable, "passed_gate": passed, "blocked_by_rule": blocked,
         "approved": q("SELECT COUNT(*) FROM leads WHERE status='approved'"),
@@ -54,6 +55,7 @@ def render(rep: dict) -> str:
              f"passed compliance gate    {rep['passed_gate']}",
              f"approved by you           {rep['approved']}",
              f"drafts ready / blocked    {rep['drafts_ready']} / {rep['drafts_blocked']}",
+             f"rejected (not counted)   {rep.get('rejected', 0)}",
              f"opt-outs on ledger        {rep['optouts']}"]
     if len(rep.get("by_segment", {})) > 1 or "(none)" not in rep.get("by_segment", {}):
         lines.append("by segment (leads / evidenced / passed gate):")

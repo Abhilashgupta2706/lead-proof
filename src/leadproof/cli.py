@@ -124,7 +124,12 @@ def cmd_run(a):
             print(f"AI run ({e['mode']}, {e['provider']}): up to {e['model_calls_max']} model calls, about {e['tokens_in_max']:,} tokens in and "
                   f"{e['tokens_out_max']:,} out at most" + (f", at most about ${e['usd_max']}" if e["usd_max"] is not None else "")
                   + ". Cap: budget.max_ai_calls_per_run.", file=sys.stderr)
-        stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch)
+        names = {sg["name"] for sg in cfg.get("segments") or []}
+        bad = [s for s in (a.segment or []) if s not in names]
+        if bad:
+            print(f"unknown segment(s): {', '.join(bad)}. Known: {', '.join(sorted(names)) or 'none'}", file=sys.stderr)
+            return 2
+        stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch, only_segments=set(a.segment or []))
         _out(a, stats, None if a.json else json.dumps(stats, indent=2))
         if cfg["telegram"]["enabled"] and not a.dry_run and not a.no_notify:
             _try_tg(cfg, st, lambda b: b.run_summary(stats))
@@ -554,6 +559,7 @@ def build_parser():
     s = add("run", cmd_run, help="find leads: fetch, extract, verify evidence, score, gate")
     s.add_argument("--dry-run", action="store_true", help="show what would be fetched and spent, fetch nothing")
     s.add_argument("--refetch", action="store_true", help="fetch every source again now, not only stale ones")
+    s.add_argument("--segment", action="append", help="run only this segment's sources (repeatable); default is every segment")
     s.add_argument("--no-notify", action="store_true"); s.add_argument("--no-backup", action="store_true")
     add("score", cmd_score, help="re-verify evidence, re-score, re-run the gate")
     add("gate", cmd_gate, help="re-run the compliance gate")
