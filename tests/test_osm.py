@@ -48,4 +48,4 @@ def test_overpass_gets_a_longer_timeout_than_ordinary_pages():
     f = Fetcher(transport=transport, sleep=lambda _: None)
     OsmSource().process({"type": "osm_query", "bbox": [1, 2, 3, 4], "tag": "amenity=clinic", "n": 5}, f, {})
     f.get("https://a.example/", check_robots=False)
-    assert seen == [60, 20.0]
+    assert seen == [120, 20.0]
