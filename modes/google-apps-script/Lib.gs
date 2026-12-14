@@ -121,6 +121,7 @@ var LP = (function () {
     var good = evidence.filter(function (e) { return String(e.verified) === '1' || e.verified === true; });
     if (!good.length && !(String(lead.manual_use) === '1' && (lead.manual_use_email || '') === (lead.email || ''))) fail('evidence', 'no verified quote with a source URL');
     if (good.some(function (e) { return e.terms_status === 'terms-violating'; }) && String(comp.allow_terms_violating_sources) !== 'true') fail('source_terms', 'evidence came from a source marked as breaching its terms');
+    if (lead.email && (lead.mail_dns === 'nxdomain' || lead.mail_dns === 'no_mail')) fail('email_domain', lead.mail_dns === 'nxdomain' ? 'domain does not exist: email will bounce' : 'the domain has no mail server: email will bounce');
     if (lead.email) {
       if (lead.email_origin === 'guess') fail('guessed_email', 'guessed addresses never pass');
       else if (lead.email_origin === 'none' || !lead.email_origin) fail('email_origin', 'address has no recorded origin');

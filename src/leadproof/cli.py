@@ -581,6 +581,20 @@ def cmd_ui(a):
     pin = os.environ.get("LEADPROOF_PANEL_PIN", "")
     srv, state = serve(cfg, lan=a.lan, pin=pin, port=a.port)
     host, port = srv.server_address[:2]
+
+    def _domains():                       # leads found before the domain check existed get checked once, in the background
+        try:
+            from . import dnscheck
+            if dnscheck.enabled(cfg):
+                s2 = Store(cfg.db_path)
+                try:
+                    dnscheck.refresh_all(s2, cfg, only_unchecked=True)
+                    comp.Gate(s2, cfg).run_all()
+                finally:
+                    s2.close()
+        except Exception:
+            pass
+    threading.Thread(target=_domains, daemon=True).start()
     if a.lan:
         print(f"Panel on all interfaces, port {port}. PIN protected. Plain HTTP: use only on a network you trust.")
     else:

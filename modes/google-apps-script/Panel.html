@@ -138,6 +138,7 @@ blockquote{margin:var(--s2) 0 0;padding:var(--s2) var(--s3);border-left:3px soli
 .src{display:block;font-size:var(--fs-xs);color:var(--text-2);margin-top:4px;overflow-wrap:anywhere}
 .why{font-size:var(--fs-sm);color:var(--bad);margin:var(--s2) 0 0;white-space:pre-line}
 .note{display:flex;gap:var(--s2);align-items:flex-start;font-size:var(--fs-sm);color:var(--text-2);margin:var(--s2) 0 0}
+.flink{color:inherit;text-decoration:underline;text-underline-offset:2px}.flink:hover{text-decoration-thickness:2px}
 .note svg{width:16px;height:16px;margin-top:2px}
 .dbox{margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--field)}.dbox h4{display:flex;gap:var(--s2);align-items:center;margin:0 0 var(--s2)}.dbox textarea{min-height:16rem;line-height:1.5}
 input.dsub,textarea{font:inherit;color:inherit;width:100%;margin-top:var(--s2);padding:var(--s2) var(--s3);border:1px solid var(--field);background:var(--bg);border-radius:10px;resize:vertical}
@@ -251,6 +252,13 @@ html{scroll-padding:72px 0 calc(110px + env(safe-area-inset-bottom))}
 [data-theme="light"] header{background:linear-gradient(180deg,#F3FAFC,#EEF0FB)}
 [data-theme="light"] .lead{background-image:linear-gradient(135deg,color-mix(in srgb,var(--primary) 9%,#fff),#fff 55%)}
 [data-theme="light"] .toolbar{background:color-mix(in srgb,var(--bg) 88%,var(--primary))}
+/* ---- pass 4: the score ring sits inline in the card header; everything else uses the full card width ---- */
+.lead{row-gap:var(--s2);align-items:start;align-content:start}
+.lead>div:last-child{display:contents}
+.lead>.ring{grid-column:1;grid-row:1;align-self:center}
+.lead>div:last-child>h3{grid-column:2;grid-row:1;align-self:center}
+.lead>div:last-child>:not(h3){grid-column:1/-1}
+.lead .ring small{display:none}
 </style>
 </head>
 <body>
@@ -318,7 +326,9 @@ function leadCard(l,reload){
  const act=(path,body,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{const r=await api(path,{method:'POST',body:JSON.stringify(body||{})});toast(typeof msg==='function'?msg(r):msg);await reload();main.focus({preventScroll:true})}catch(e){toast(e.message);b.disabled=false}};
  const use=ev=>{const b=ev.currentTarget;if(confirming.has(l.id)&&(heldKey||Date.now()-use.at<700))return;if(!confirming.has(l.id)){confirming.add(l.id);use.at=Date.now();b.textContent='Confirm: use, no evidence';b.classList.add('confirm');setTimeout(()=>{confirming.delete(l.id);if(b.isConnected){b.textContent='Use anyway';b.classList.remove('confirm')}},5000);return}
   confirming.delete(l.id);act('/api/lead/'+l.id+'/use-anyway',null,'Marked as your choice. The gate still checks everything else.')(ev)};
- const facts=[l.phone?['Phone',l.phone]:null,l.email?['Email',l.email]:null,l.notes?['Address',l.notes]:null,l.domain?['Site',l.domain]:(prospect?['Site','no website listed']:null),l.country?['Country',l.country]:null].filter(Boolean);
+ const lnk=(href,text,ext)=>$('a',{class:'flink',href,...(ext?{target:'_blank',rel:'noopener noreferrer'}:{}),'aria-label':text+(ext?' (opens in a new tab)':'')},text);
+ const hostOk=/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i,mailOk=/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/,telDigits=(l.phone||'').replace(/[^0-9+]/g,'');
+ const facts=[l.phone?['Phone',/^\+?[0-9]{6,15}$/.test(telDigits)?lnk('tel:'+telDigits,l.phone,false):l.phone]:null,l.email?['Email',mailOk.test(l.email)?lnk('mailto:'+l.email,l.email,false):l.email]:null,l.notes?['Address',l.notes]:null,l.domain?['Site',hostOk.test(l.domain)&&!/^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|aol|proton|protonmail|rediffmail)\./i.test(l.domain)?lnk('https://'+l.domain,l.domain,true):l.domain]:(prospect?['Site','no website listed']:null),l.country?['Country',l.country]:null].filter(Boolean);
  const c=$('article',{class:'card lead'+(prospect?' prospect':ok?' pass':l.gate&&!closed?' blocked':'')+(done?' done':'')},
   $('div',{class:'ring',role:'img','aria-label':'score '+Math.round(l.score)},ring(l.score),$('b',{},Math.round(l.score)),$('small',{},'score')),
   $('div',{},
@@ -328,6 +338,8 @@ function leadCard(l,reload){
     l.segment?$('span',{class:'tag warn'},l.segment):null,
     prospect?$('span',{class:'tag '+(l.manual_use?'warn':'')},l.manual_use?'No evidence · your choice':'No evidence'):$('span',{class:'tag ok'},svg(ICON.check),'Evidence verified'),
     state?$('span',{class:'tag '+(l.status==='suppressed'?'bad':done?'ok':'')},state):null,
+    l.mail_dns==='nxdomain'?$('span',{class:'tag bad'},svg(ICON.x),'Domain does not exist: email will bounce'):l.mail_dns==='no_mail'?$('span',{class:'tag bad'},svg(ICON.x),'No mail server: email will bounce'):null,
+    l.site_dns==='nxdomain'?$('span',{class:'tag warn'},'Website does not resolve'):null,
     closed||(prospect&&!l.manual_use)?null:l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet'))));
  const body=c.lastChild;
  for(const e of l.evidence)body.append($('blockquote',{},'\u201c'+e.quote+'\u201d',$('span',{class:'src'},e.source_url+' · '+(e.verified?'quote verified':'NOT verified'))));
@@ -349,6 +361,7 @@ function leadCard(l,reload){
    $('div',{class:'actions'},dr?$('button',{class:'btn primary',type:'button',onclick:save},'Save · I have read this'):null,
      stale?$('button',{class:'btn warn',type:'button',onclick:reframe},'Update address and opt-out line'):null,
      l.status==='approved'?$('button',{class:'btn',type:'button',onclick:dr?(ev=>twoClick(ev.currentTarget,'Confirm: replace this draft',()=>again(ev))):again},dr?'Write again with AI':'Write with AI'):null)))}
+ if(!closed&&(l.mail_dns==='nxdomain'||l.mail_dns==='no_mail'))body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'No email will be drafted or sent to this address.'+(l.phone?' Call or message '+l.phone+' instead.':' You have no other contact for it.')+' '),local?$('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/recheck-domain',null,r=>r.mail==='ok'?'The domain works now.':r.mail==='unknown'?'Could not check right now.':'Still no working mail domain.')},'Check domain again'):null));
  body.append($('div',{class:'actions'},
   closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. AI wrote the draft: read it on this card, then save.')},svg(ICON.check),'Approve'),
   closed||!l.manual_use?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),

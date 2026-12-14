@@ -88,14 +88,16 @@ def test_email_check_verdicts_and_mx_lookup():
     assert emailcheck.mx_status("a.example", F({}, 500)) == "unknown"
 
 
-def test_invalid_address_is_removed_from_the_lead_and_logged(cfg, store, fetcher, net):
-    cfg["email_check"] = {"mx": True}
-    net.pages["https://cloudflare-dns.com/dns-query?name=clinic-one.example&type=MX"] = (
-        200, {"Content-Type": "application/dns-json"}, json.dumps({"Status": 3}).encode())
+def test_dead_mail_domain_keeps_the_address_but_the_gate_blocks_it(cfg, store, fetcher, net, monkeypatch):
+    from leadproof import dnscheck
+    cfg["email_check"] = {"dns": True}
+    monkeypatch.setattr(dnscheck, "mail_status", lambda d, get=None: "nxdomain" if d == "clinic-one.example" else "ok")
+    monkeypatch.setattr(dnscheck, "site_status", lambda d, resolve=None: "ok")
     stats = run_find(cfg, store, fetcher)
     lead = {l["domain"]: l for l in store.all_leads()}["clinic-one.example"]
-    assert lead["email"] == "" and stats["emails_invalid"] == 1
-    assert store.db.execute("SELECT COUNT(*) FROM provenance WHERE action='email_check'").fetchone()[0] >= 1
+    assert lead["email"] and lead["mail_dns"] == "nxdomain" and stats["dead_mail_domains"] == 1
+    g = {r["lead_id"]: r for r in store.db.execute("SELECT * FROM gate_results")}[lead["id"]]
+    assert not g["passed"] and "email_domain" in g["reasons"]
 
 
 def test_global_cues_reach_segments_that_have_their_own_signals(cfg):
