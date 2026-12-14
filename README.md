@@ -110,7 +110,7 @@ leadproof optout add someone@example.com
 Sending is off until you set it up, and only a person clicking in the panel sends. No command, script or assistant can.
 
 1. Use a separate sending mailbox. In `leadproof.config.yaml` set `sending.enabled: true`, `sending.preset` (`gmail`, `outlook` or `custom`), `sending.daily_cap` and `sending.window`.
-2. Put `SMTP_USER` and `SMTP_PASSWORD` (an app password) in `.env`. Never in the config or git.
+2. Put `SMTP_USER` and `SMTP_PASSWORD` (an app password) in `.env`; copy `.env.example` to start. Add `SMTP_FROM` if the From address differs, and `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` only for `preset: custom`. Never in the config or git.
 3. `leadproof send test` checks the login and sends nothing.
 4. `leadproof draft generate`, then `leadproof send plan` prepares a batch. `leadproof ui`, Send tab: read every message, **Approve this exact batch**, type `SEND <count>`, click **Send now**.
 5. Record bounces and "stop" replies with `leadproof send bounce --email them@example.com`. `leadproof send stop` is the kill switch.
