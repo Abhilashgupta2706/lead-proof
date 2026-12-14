@@ -158,7 +158,7 @@ def make_handler(state: PanelState):
                                             "changed_since_approval": bool(b["approved_hash"]) and sendmod.batch_hash(ents) != b["approved_hash"],
                                             "messages": [{"to": e["to"], "subject": e["subject"], "body": e["body"]} for e in ents]})
                 if u.path == "/api/report":
-                    return self._send(200, report.build(st))
+                    return self._send(200, {**report.build(st), "engine": __import__("leadproof").build_info()})
                 if u.path == "/api/optouts":
                     return self._send(200, {"count": len(st.optouts())})
                 if u.path == "/api/rules":

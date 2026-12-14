@@ -114,6 +114,7 @@ dt{color:var(--text-2)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .skeleton{height:96px;border-radius:14px;background:linear-gradient(90deg,var(--surface-2),var(--surface),var(--surface-2));background-size:200% 100%;animation:sk 1.2s linear infinite}
 @keyframes sk{to{background-position:-200% 0}}
 
+.ver{max-width:1180px;margin:0 auto;padding:0 var(--s4) var(--s5);color:var(--text-2);font-size:var(--fs-xs)}
 /* ---- polish: spacing and type scale, quieter surfaces, clearer hierarchy ---- */
 :root{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r:12px;--fs-xs:.75rem;--fs-sm:.8125rem;--fs-md:.9375rem;--fs-lg:1.125rem;--fs-xl:1.5rem;
   --font:"Inter","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
@@ -183,6 +184,7 @@ details.why-score ul{margin:var(--s1) 0 0;padding-left:var(--s5)}
 </header>
 <main id="main" tabindex="-1" aria-live="polite"></main>
 <nav class="bottom" role="tablist" aria-label="Sections" id="bottom"></nav>
+<footer id="ver" class="ver"></footer>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 'use strict';
@@ -207,7 +209,7 @@ const TABS=[['leads','Leads',ICON.leads],['compliance','Compliance',ICON.shield]
 function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{role:'tab','aria-selected':String(tab===k),type:'button',onclick:()=>{tab=k;drawTabs();render()}},svg(i),l)))}}
 
 async function banner(){const r=await api('/api/report');const b=document.getElementById('banner');
- if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}return r}
+ if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}if(r.engine){const f=document.getElementById('ver');f.textContent='LeadProof '+r.engine.version+(r.engine.short?' \u00b7 '+r.engine.short:'')+' \u00b7 '+r.engine.source;f.title='Engine build running this panel'}return r}
 
 const confirming=new Set();
 function leadCard(l,reload){

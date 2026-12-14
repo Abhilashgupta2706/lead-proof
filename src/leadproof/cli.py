@@ -544,9 +544,19 @@ def cmd_ui(a):
     return 0
 
 
+def cmd_version(a):
+    import leadproof
+    i = leadproof.build_info()
+    if getattr(a, "json", False):
+        print(json.dumps(i))
+    else:
+        print(leadproof.build_label())
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="leadproof", description="Evidence-first lead finder with a local compliance gate.")
-    p.add_argument("--version", action="version", version=f"leadproof {__version__}")
+    p.add_argument("--version", action="version", version=__import__("leadproof").build_label())
     p.add_argument("-c", "--config", default=None, help="path to leadproof.config.yaml (default: ./)")
     p.add_argument("--json", action="store_true", help="machine-readable output where supported")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -556,6 +566,7 @@ def build_parser():
         sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="machine-readable output"); return sp
 
     s = add("init", cmd_init, help="write a starter config, .env and .gitignore entries"); s.add_argument("--dir"); s.add_argument("--force", action="store_true")
+    add("version", cmd_version, help="show the engine version and commit that is running")
     add("doctor", cmd_doctor, help="check config and environment")
     s = add("run", cmd_run, help="find leads: fetch, extract, verify evidence, score, gate")
     s.add_argument("--dry-run", action="store_true", help="show what would be fetched and spent, fetch nothing")
