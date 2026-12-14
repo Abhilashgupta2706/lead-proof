@@ -163,7 +163,7 @@ def test_a_run_says_which_fetch_failed_and_why(cfg, store, fetcher, net):
 
 def test_overpass_falls_back_to_the_next_server(cfg, store, fetcher, net):
     net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
-    first, second = osm.DEFAULT_SERVERS
+    first, second = osm.DEFAULT_SERVERS[:2]
     net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=first)] = (502, H, b"")
     net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=second)] = (200, H, overpass({"name": "Quiet Clinic", "amenity": "clinic"}))
     cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
@@ -212,7 +212,7 @@ def test_cli_run_prints_progress_on_stderr_and_json_on_stdout(cfg, store, fetche
 @pytest.mark.parametrize("body", [b"", b"<html>busy</html>", b'{"version": 0.6}', b'{"elements": [], "remark": "runtime error: Query timed out"}'])
 def test_overpass_200_with_a_useless_body_falls_through_to_the_next_server(cfg, store, fetcher, net, body):
     net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
-    first, second = osm.DEFAULT_SERVERS
+    first, second = osm.DEFAULT_SERVERS[:2]
     net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=first)] = (200, H, body)
     net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=second)] = (200, H, overpass({"name": "Quiet Clinic", "amenity": "clinic"}))
     cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
@@ -227,3 +227,14 @@ def test_overpass_all_useless_bodies_are_reported_with_the_start_of_the_body(cfg
     cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
     stats = run_find(cfg, store, fetcher)
     assert stats["errors"] == 1 and "not JSON (starts: <html>busy</html>)" in stats["failures"][0]["error"]
+
+
+def test_overpass_answer_with_old_data_is_skipped_for_the_next_server(cfg, store, fetcher, net):
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    first, second = osm.DEFAULT_SERVERS[:2]
+    old = json.dumps({"osm3s": {"timestamp_osm_base": "2022-01-29T00:00:00Z"}, "elements": [{"type": "node", "id": 1, "tags": {"name": "Old Clinic", "amenity": "clinic"}}]}).encode()
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=first)] = (200, H, old)
+    net.pages[osm.overpass_url([18.4, 73.7, 18.6, 74.0], "amenity=clinic", 50, server=second)] = (200, H, overpass({"name": "Quiet Clinic", "amenity": "clinic"}))
+    cfg["sources"] = [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]
+    run_find(cfg, store, fetcher)
+    assert set(by_name(store)) == {"Quiet Clinic"}

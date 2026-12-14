@@ -9,6 +9,7 @@ Data is ODbL: attribute "OpenStreetMap contributors" wherever you republish it. 
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import re
 from urllib.parse import quote
 
@@ -17,7 +18,8 @@ NOMINATIM = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=
 # private.coffee says "feel free to use our service in any project, no rate limit" (tell them in advance for large scale use).
 # overpass-api.de is the community server: its usage policy discourages apps and any commercial use, and it has banned tools before, so it is the fallback.
 # Others exist (a VK Maps instance, and keyed or paid ones). Add them under `overpass_servers:` in the osm source if you want them.
-DEFAULT_SERVERS = ("https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter")
+DEFAULT_SERVERS = ("https://overpass.openstreetmap.fr/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter")
+MAX_DATA_AGE_DAYS = 14   # an answer whose OSM data is older than this is treated as a failed try (a server that stopped updating)
 OVERPASS = DEFAULT_SERVERS[0] + "?data={data}"
 TAG_RE = re.compile(r"^[a-z_:]{1,40}=[A-Za-z0-9_:.\- ]{1,40}$")
 DEFAULT_TAGS = ("amenity=dentist", "amenity=clinic", "amenity=doctors")
@@ -72,13 +74,21 @@ def _bad_overpass_body(raw) -> str:
         return "HTTP 200 but not JSON (starts: " + " ".join(text[:60].split()) + ")"
     if not isinstance(data, dict) or "elements" not in data:
         return "HTTP 200 but no 'elements' in the answer"
+    stamp = str((data.get("osm3s") or {}).get("timestamp_osm_base") or "")
+    if stamp:
+        try:
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).days
+            if age > MAX_DATA_AGE_DAYS:
+                return f"data is {age} days old (stopped updating?)"
+        except ValueError:
+            pass
     remark = str(data.get("remark") or "")
     if not data["elements"] and any(w in remark.lower() for w in ("error", "timed out", "out of memory")):
         return "server said: " + remark[:80]
     return ""
 
 
-def fetch_overpass(fetcher, bbox, tag: str, limit: int, servers=None, rounds: int = 2, pause: float = 8.0, timeout: float = 60) -> str:
+def fetch_overpass(fetcher, bbox, tag: str, limit: int, servers=None, rounds: int = 2, pause: float = 30.0, timeout: float = 120) -> str:
     """Try each server in turn, then wait and go round once more. Returns the JSON text of the first good answer.
     Raises RuntimeError naming every server and why it failed, so a run can say exactly what happened."""
     servers = [x for x in (servers or DEFAULT_SERVERS) if str(x).startswith("https://")] or list(DEFAULT_SERVERS)
