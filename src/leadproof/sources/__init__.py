@@ -5,6 +5,8 @@ Add your own by registering a class in REGISTRY.
 """
 from __future__ import annotations
 
+import re
+
 import csv
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -43,15 +45,31 @@ class Result:
     new_tasks: list = field(default_factory=list)
 
 
+def _alnum(s: str) -> str:
+    return "".join(ch for ch in (s or "").casefold() if ch.isalnum())
+
+
+_SLOGAN_START = {"explore", "welcome", "home", "discover", "best", "top", "find", "book", "your", "contact", "about", "get", "learn",
+                 "see", "visit", "shop", "buy", "call", "we", "our", "the", "a", "an"}
+
+
 def _company_from_title(title: str, domain: str) -> str:
-    t = (title or "").strip()
-    for sep in (" | ", " - ", " – ", " — ", " :: "):
-        if sep in t:
-            parts = [p.strip() for p in t.split(sep) if p.strip()]
-            if parts:
-                t = parts[-1] if len(parts[-1]) >= 3 else parts[0]
-                break
-    return t or domain
+    """A page title is often a slogan ("Explore the Luxurious"). A title part that matches the site's domain name wins. A lone short
+    title that does not read like a slogan is kept. Anything else falls back to the bare domain, which is at least true."""
+    host = (domain or "").lower().removeprefix("www.")
+    label = _alnum(host.split(".")[0])
+    raw = (title or "").strip()
+    parts = [p.strip() for p in re.split(r"\s+[|\u2013\u2014:\-]+\s+|\s*::\s*", raw) if p.strip()]
+    best = None
+    for p in parts:
+        n = _alnum(p)
+        if len(n) >= 3 and len(label) >= 3 and (n in label or label in n):
+            if best is None or len(n) > len(_alnum(best)):
+                best = p
+    if best:
+        return best
+    keep = [p for p in parts if len(p.split()) <= 5 and p.split()[0].casefold() not in _SLOGAN_START]
+    return keep[-1] if keep else (host or raw)
 
 
 class WebSource:

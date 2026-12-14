@@ -15,8 +15,9 @@ CUES = {
         "call to book", "call us to book", "call to schedule", "call to make an appointment", "book by phone", "book your appointment by phone",
         "appointments by phone", "phone to book", "call us to schedule", "to book an appointment call", "to make an appointment call"]},
     "outdated-site": {"weight": 20, "keywords": [
-        "under construction", "coming soon", "best viewed in internet explorer", "best viewed with", "flash player required",
+        "best viewed in internet explorer", "best viewed with", "flash player required",
         "this site is not mobile friendly"]},
+    "placeholder-page": {"weight": 8, "keywords": ["under construction", "coming soon"]},
     "stale-copyright": {"weight": 8, "keywords": [r"re:(?:©|&copy;|copyright)\s*(?:19\d\d|200\d|201[0-8])\b"]},
     "manual-forms": {"weight": 20, "keywords": [
         "download the form", "print and fill", "fill out and email", "fill in and email", "email us the completed form", "send us a fax", "fax us",
@@ -27,13 +28,13 @@ CUES = {
 }
 
 
-BOOSTERS = frozenset({"stale-copyright"})
+BOOSTERS = frozenset({"stale-copyright", "placeholder-page"})
 
 
 def expand(cfg_signals: list, names: list) -> list:
     """Return the cue signals for `names`, skipping any name the user already defined themselves."""
     have = {s.get("name") for s in cfg_signals or []}
     names = list(names or [])
-    if "outdated-site" in names and "stale-copyright" not in names:      # the old footer-year check is now a booster that rides along
-        names.append("stale-copyright")
+    if "outdated-site" in names:      # these two used to be part of outdated-site; they are boosters now and ride along
+        names += [b for b in ("stale-copyright", "placeholder-page") if b not in names]
     return [{"name": n, "keywords": list(CUES[n]["keywords"]), "weight": CUES[n]["weight"]} for n in names if n in CUES and n not in have]

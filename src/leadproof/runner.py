@@ -17,10 +17,12 @@ from .sources import REGISTRY, Candidate
 from .util import domain_of, normalize_email
 
 
-def plan_tasks(cfg) -> list:
+def plan_tasks(cfg, only_segments=None) -> list:
     """Global sources have no segment. Each segment's own sources are tagged with its name."""
     tasks = []
     groups = [("", cfg["sources"])] + [(sg["name"], sg.get("sources") or []) for sg in cfg.get("segments") or []]
+    if only_segments:
+        groups = [(s, sp_) for s, sp_ in groups if s in only_segments]
     for seg, specs in groups:
         for spec in specs:
             src = REGISTRY[spec["type"]]
@@ -148,8 +150,8 @@ def check_emails(store, cfg, fetcher, stats: dict) -> None:
             stats["emails_risky"] += 1
 
 
-def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None) -> dict:
-    planned = plan_tasks(cfg)
+def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None, only_segments=None) -> dict:
+    planned = plan_tasks(cfg, only_segments)
     skipped = sp.missing_keys(cfg)           # search sources without a key are skipped, not fatal
     if dry_run:
         return {"dry_run": True, "search_skipped_no_key": skipped, "planned_fetches": len(planned),

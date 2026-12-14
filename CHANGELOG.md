@@ -19,4 +19,5 @@ First version.
 - Mode 3A (Apps Script) and mode 3B (GitHub Actions runner, static panel for Pages or Netlify).
 - Configurable targeting: industries, company sizes, buyer roles, regions, exclusions, tone, language, and multiple audiences (`segments`) with their own sources, signals, offer line and score bonus. Funnel report by segment.
 - Five Agent Skills and a Claude Code plugin manifest.
+- `run --segment NAME` (repeatable) runs only that segment's sources. The report and panel no longer count rejected leads, show the last run in local time, and show "sending is off" as information, not an error. Company names fall back to the domain when a page title is a slogan. `coming soon` and `under construction` are boosters (`placeholder-page`), never evidence on their own.
 - Not tested live: Google, Telegram, Apps Script, GitHub Actions, Netlify, plugin installs.

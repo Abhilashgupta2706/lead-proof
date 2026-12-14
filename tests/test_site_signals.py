@@ -103,7 +103,7 @@ def test_global_cues_reach_segments_that_have_their_own_signals(cfg):
     cfg["segments"] = [{"name": "a", "signals": [{"name": "mine", "keywords": ["x y z"], "weight": 5}]}]
     cfg["signals"] = []
     cfgmod._apply_builtin_cues(cfg)
-    assert [s["name"] for s in cfg["segments"][0]["signals"]] == ["mine", "outdated-site", "stale-copyright"]
+    assert [s["name"] for s in cfg["segments"][0]["signals"]] == ["mine", "outdated-site", "stale-copyright", "placeholder-page"]
 
 
 def test_a_footer_year_alone_never_makes_a_lead(cfg, store, fetcher, net):
