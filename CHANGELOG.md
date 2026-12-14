@@ -22,3 +22,4 @@ First version.
 - `run --segment NAME` (repeatable) runs only that segment's sources. The report and panel no longer count rejected leads, show the last run in local time, and show "sending is off" as information, not an error. Company names fall back to the domain when a page title is a slogan. `coming soon` and `under construction` are boosters (`placeholder-page`), never evidence on their own.
 - Not tested live: Google, Telegram, Apps Script, GitHub Actions, Netlify, plugin installs.
 - OpenStreetMap (Overpass) requests wait 60 s instead of 20 s; slow answers no longer count as failures.
+- Windows: `.env`, exports and the Google token are now readable by your account only (chmod does nothing there).

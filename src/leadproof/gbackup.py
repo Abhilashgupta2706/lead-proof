@@ -113,7 +113,7 @@ class GoogleBackup:
     def _save_refresh(self, refresh: str):
         self.token_path.parent.mkdir(parents=True, exist_ok=True)
         self.token_path.write_text(json.dumps({"refresh_token": refresh, "saved_at": now_iso()}))
-        os.chmod(self.token_path, 0o600)
+        restrict_to_owner(self.token_path)
 
     def _refresh_token(self) -> str:
         if self.env_refresh:

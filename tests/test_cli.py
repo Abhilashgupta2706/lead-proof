@@ -1,12 +1,26 @@
 import json
+import os
+import subprocess
 
 from leadproof.cli import main
+
+
+def assert_private(path):
+    if os.name != "nt":
+        assert path.stat().st_mode & 0o077 == 0
+        return
+    who = subprocess.run(["whoami"], capture_output=True, text=True).stdout.strip().lower()
+    acl = subprocess.run(["icacls", str(path)], capture_output=True, text=True).stdout.replace(str(path), "")
+    entries = [line.strip().lower() for line in acl.splitlines() if ":(" in line]
+    assert len(entries) == 1 and entries[0].startswith(who), entries
+    path.read_bytes()                       # the owner can still read and rewrite it
+    path.write_bytes(path.read_bytes())
 
 
 def test_init_doctor_dry_run(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["init"]) == 0
-    assert (tmp_path / ".env").stat().st_mode & 0o077 == 0
+    assert_private(tmp_path / ".env")
     assert ".env" in (tmp_path / ".gitignore").read_text()
     assert main(["init"]) == 1                      # refuses to overwrite
     assert main(["doctor"]) == 0
@@ -32,7 +46,7 @@ def test_export_import_via_cli(tmp_path, capsys, monkeypatch):
     s = db.Store(cfg.db_path); s.add_lead({"email": "a@x.example", "company": "A"}); s.close()
     out = tmp_path / "o.xlsx"
     assert main(["export", "--out", str(out)]) == 0
-    assert (out.stat().st_mode & 0o077) == 0
+    assert_private(out)
     s = db.Store(cfg.db_path); s.erase_lead(s.all_leads()[0]["id"], add_optout=False); s.close()
     capsys.readouterr()
     assert main(["import", str(out)]) == 0
