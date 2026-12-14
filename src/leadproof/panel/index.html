@@ -57,6 +57,8 @@ header{position:sticky;top:0;z-index:20;background:var(--glass);border-bottom:1p
 .brand .logo svg{width:20px;height:20px}
 .grow{flex:1}
 .pii{font-size:var(--fs-xs);color:var(--text-2);display:none}
+.sidefoot,.sidefoot-row{display:contents}
+.ver2{display:none;font:var(--fs-xs) var(--mono);color:var(--text-2);overflow-wrap:anywhere;line-height:1.5}
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--surface);border-radius:12px;cursor:pointer;transition:background-color .15s,border-color .15s}
 .icon-btn:hover{background:var(--surface-2);border-color:var(--field)}
 .icon-btn .sun{display:none}[data-theme="dark"] .icon-btn .sun{display:block}[data-theme="dark"] .icon-btn .moon{display:none}
@@ -73,11 +75,12 @@ nav.bottom button{flex:1;flex-direction:column;justify-content:center;gap:2px;fo
  nav.tabs{display:flex;flex-direction:column;gap:var(--s1)}
  nav.bottom{display:none}
  .grow{display:none}
- .pii{display:block;order:3;margin-top:auto}
- .icon-btn{order:4;align-self:flex-start}
- .ver{position:fixed;z-index:21;overflow-wrap:anywhere;left:var(--s4);bottom:var(--s4);width:calc(var(--rail) - 32px);padding:0;margin:0}
+ .sidefoot{display:flex;flex-direction:column;gap:var(--s3);margin-top:auto;padding-top:var(--s4);border-top:1px solid var(--line)}
+ .pii{display:block;line-height:1.45}
+ .sidefoot-row{display:flex;align-items:center;gap:var(--s3)}
+ .ver2{display:block}
+ footer.ver{display:none}
 }
-@media(min-width:960px){#theme{margin-bottom:64px}}
 
 main{max-width:1240px;margin:0 auto;padding:var(--s5) max(var(--s4),env(safe-area-inset-right)) var(--s5) max(var(--s4),env(safe-area-inset-left))}
 #banner{display:none;background:var(--bad-soft);color:var(--bad);border-bottom:1px solid var(--bad);padding:10px 16px;font-weight:600}
@@ -314,6 +317,11 @@ body.noscroll{overflow:hidden}
 nav.bottom button{font-size:.625rem;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:959px){.btn,.chip,select.statusel,.fbtn{min-height:44px}
  .kpis{grid-auto-rows:1fr}}
+.codeblock{position:relative;margin:var(--s2) 0}
+.codeblock pre{margin:0;padding:var(--s3) 84px var(--s3) var(--s3);background:var(--surface-2);border:1px solid var(--line);border-radius:12px;overflow-x:auto;font:var(--fs-sm) var(--mono);white-space:pre}
+.codeblock .btn{position:absolute;top:10px;right:10px;min-height:36px;padding:0 12px}
+@media(max-width:560px){.codeblock pre{padding-right:var(--s3)}.codeblock .btn{position:static;margin-top:var(--s2);width:100%;min-height:44px}}
+@media(min-width:960px){.pii,.ver2{font-size:var(--fs-sm)}}
 /* bulk select */
 .page-h .ptr{flex:1 1 100%;margin:0;font-size:var(--fs-sm,.875rem)}
 .card.lead:has(.bsel) h3{padding-right:44px}
@@ -341,11 +349,16 @@ nav.bottom button{font-size:.625rem;letter-spacing:0;overflow:hidden;text-overfl
     </div>
     <nav class="tabs" aria-label="Sections" id="tabs"></nav>
     <div class="grow"></div>
+    <div class="sidefoot">
     <span class="pii">Contains personal data. Stays on your machine.</span>
+    <div class="sidefoot-row">
     <button class="icon-btn" id="theme" type="button" aria-label="Switch colour theme">
       <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
       <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
     </button>
+    <span class="ver2" id="ver2"></span>
+    </div>
+    </div>
   </div>
 </header>
 <main id="main" tabindex="-1"></main>
@@ -388,7 +401,7 @@ const TABS=[['leads','Leads',ICON.leads],['approved','Approved','<path d="M20 6L
 function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{'aria-current':tab===k?'page':false,type:'button',onclick:()=>{tab=k;drawTabs();el.querySelector('[aria-current]').focus();render()}},svg(i),l)))}}
 
 async function banner(){const r=await api('/api/report');const b=document.getElementById('banner');
- if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}if(r.engine){const f=document.getElementById('ver');f.textContent='LeadProof '+r.engine.version+(r.engine.short?' \u00b7 '+r.engine.short:'')+' \u00b7 '+r.engine.source;f.title='Engine build running this panel'}return r}
+ if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}if(r.engine){const f=document.getElementById('ver');f.textContent='LeadProof '+r.engine.version+(r.engine.short?' \u00b7 '+r.engine.short:'')+' \u00b7 '+r.engine.source;f.title='Engine build running this panel';const f2=document.getElementById('ver2');f2.textContent=f.textContent.replace(' \u00b7 ','\n');f2.style.whiteSpace='pre-line'}return r}
 
 const ring=sc=>{const f=Math.max(0,Math.min(100,+sc||0))/100,n='http://www.w3.org/2000/svg',v=document.createElementNS(n,'svg');v.setAttribute('viewBox','0 0 60 60');v.setAttribute('aria-hidden','true');
  for(const[c,st]of[['trk',''],['arc','stroke-dashoffset:'+(157*(1-f)).toFixed(1)]]){const e=document.createElementNS(n,'circle');e.setAttribute('class',c);e.setAttribute('cx',30);e.setAttribute('cy',30);e.setAttribute('r',25);e.setAttribute('fill','none');if(c==='arc'){e.setAttribute('stroke-linecap','round');e.setAttribute('style',st)}v.append(e)}return v};
@@ -525,22 +538,32 @@ async function viewLeads(mode){
  const goTab=(k,t)=>$('button',{class:'linkbtn',type:'button',onclick:()=>{tab=k;drawTabs();render()}},t);
  const head=mode==='approved'
   ?$('div',{class:'page-h'},$('h2',{},'Approved'),$('p',{class:'sub'},'Leads you approved. Open each card, read the email draft, edit it if you like, and click "Save · I have read this". A saved draft can go to the Send tab, where you still approve the exact batch and click Send yourself. Nothing here sends.'),goSend)
-  :$('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A lead with a verified quote is ready to review; a prospect is a suggestion you can still pick yourself.'),nAppr?$('p',{class:'ptr'},nAppr+(nAppr===1?' approved lead is':' approved leads are')+' in the ',goTab('approved','Approved tab'),'.'):null);
+  :$('div',{class:'page-h'},$('h2',{},'Leads'),$('p',{class:'sub'},'Best matches first. A prospect has no verified quote yet; you can still pick one yourself.'),nAppr?$('p',{class:'ptr'},nAppr+(nAppr===1?' approved lead is':' approved leads are')+' in the ',goTab('approved','Approved tab'),'.'):null);
  const kpis=mode==='approved'
   ?$('div',{class:'kpis'},kp(ls.length,'Approved',''),kp(ls.filter(l=>match0(l,'unread')).length,'To read','k-bad'),kp(ls.filter(l=>match0(l,'saved')).length,'Draft saved','k-ok'))
   :$('div',{class:'kpis'},kp(live.length,'Open',''),kp(live.filter(l=>!l.prospect).length,'Evidenced','k-violet'),kp(live.filter(l=>l.gate&&l.gate.passed).length,'Gate pass','k-ok'),kp(live.filter(l=>l.gate&&!l.gate.passed).length,'Blocked','k-bad'));
  main.replaceChildren(head,kpis,$('div',{class:'toolbar'},search,chips,statusel,fbtn),fbar,sum,bulk,sheet,grid,bar)}
 
-const ABOUT_DEFAULT={show:true,author:'Abhilash Gupta',links:[{label:'Portfolio',url:'https://abhilash-gupta.web.app'},{label:'X',url:'https://x.com/abhilashgupta27'},{label:'Source code',url:'https://github.com/Abhilashgupta2706/lead-proof'}],credits:['The wording rules for AI-written emails follow the humanization skill made by Abhilash Gupta.']};
+const ABOUT_DEFAULT={show:true,author:'Abhilash Gupta',bio:'Full stack developer and cloud architect in Pune, India. Builds web, cloud and industrial software, and publishes small open-source tools.',projects:[{"name": "lead-proof", "url": "https://github.com/Abhilashgupta2706/lead-proof", "text": "This engine. Finds public business contacts, checks them against a legal gate, drafts emails. A person approves and sends."}, {"name": "humanization-kit", "url": "https://github.com/Abhilashgupta2706/humanization-kit", "text": "An open skill that helps AI agents write text and voice-over scripts that sound like a person."}, {"name": "intentscout", "url": "https://github.com/Abhilashgupta2706/intentscout", "text": "A free, read-only Claude skill that finds clients, jobs, people to hire or software from public sources. It never posts or messages."}, {"name": "lean-token-setup", "url": "https://github.com/Abhilashgupta2706/lean-token-setup", "text": "A Claude Code plugin that cuts token use by routing subagent work to cheaper models and auditing always-on context."}, {"name": "reels-shorts-autopilot", "url": "https://github.com/Abhilashgupta2706/reels-shorts-autopilot", "text": "A self-hosted AI agent that writes, animates, reviews and schedules one short video a day."}],skill:{name:'Humanization Kit',url:'https://github.com/Abhilashgupta2706/humanization-kit',text:'An open skill, in the Agent Skills format, that gives an AI agent a method for writing plain text and voice-over scripts. It starts from the real facts, drafts from them, and checks the draft for known AI-writing patterns. LeadProof\'s email prompt follows its rules.',install:['npx skills add abhilashgupta2706/humanization-kit','/plugin marketplace add abhilashgupta2706/humanization-kit']},links:[{label:'Portfolio',url:'https://abhilash-gupta.web.app'},{label:'X',url:'https://x.com/abhilashgupta27'},{label:'Source code',url:'https://github.com/Abhilashgupta2706/lead-proof'}],credits:['The wording rules for AI-written emails follow the humanization skill made by Abhilash Gupta.']};
 let ABOUT=null;
 async function loadAbout(){if(ABOUT)return ABOUT;try{ABOUT=await api('/api/about')}catch(e){ABOUT=ABOUT_DEFAULT}return ABOUT}
+const SETUP=['pip install git+https://github.com/Abhilashgupta2706/lead-proof','mkdir my-leads && cd my-leads','leadproof init','leadproof doctor','leadproof run --dry-run','leadproof run','leadproof ui'];
+const copyText=async t=>{try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.append(a);a.select();try{document.execCommand('copy')}catch(_){}a.remove()}toast('Copied')};
+const codeBlock=(lines,label)=>$('div',{class:'codeblock'},$('pre',{tabindex:'0','aria-label':label},lines.join('\n')),$('button',{class:'btn',type:'button','aria-label':'Copy: '+label,onclick:()=>copyText(lines.join('\n'))},'Copy'));
 async function viewAbout(){
- const a=await loadAbout(),e=a.engine||{};
+ const a=await loadAbout(),e=a.engine||{},ok=u=>/^https:\/\//.test(u||''),ext=(h,t)=>$('a',{class:'btn',href:h,target:'_blank',rel:'noopener noreferrer'},t);
  main.replaceChildren($('div',{class:'page-h'},$('h2',{},'About')),
   $('div',{class:'card'},$('h3',{},'LeadProof'),
-   $('p',{class:'sub'},'An open-source, compliance-first lead finder. It finds, checks and drafts; a person approves and sends.'+(e.version?' Version '+e.version+(e.commit?' ('+String(e.commit).slice(0,7)+')':'')+'.':'')),
-   a.author?$('p',{},'Made by ',$('b',{},a.author),'.'):null,
-   a.links&&a.links.length?$('div',{class:'actions'},...a.links.filter(x=>/^https:\/\//.test(x.url)).map(x=>$('a',{class:'btn',href:x.url,target:'_blank',rel:'noopener noreferrer'},x.label||x.url))):null),
+   $('p',{class:'sub'},'An open-source lead finder with a legal gate. It finds public business contacts, checks them, and drafts emails. A person approves each one and clicks Send.'+(e.version?' Version '+e.version+'.':'')),
+   a.author?$('p',{},'Made by ',$('b',{},a.author),a.bio?'. '+a.bio:'.'):null,
+   a.links&&a.links.length?$('div',{class:'actions'},...a.links.filter(x=>ok(x.url)).map(x=>ext(x.url,x.label||x.url))):null),
+  $('div',{class:'card'},$('h3',{},'Quick setup'),$('p',{class:'sub'},'Needs Python 3.10 or newer. Copy the block, paste it in a terminal, and work through the output of leadproof doctor.'),codeBlock(SETUP,'LeadProof setup commands'),
+   $('p',{class:'sub'},'Update later with the same pip command plus --force-reinstall --no-deps. Nothing is sent until you click Send in this panel.')),
+  a.skill?$('div',{class:'card'},$('h3',{},a.skill.name||'Writing skill'),$('p',{class:'sub'},a.skill.text),
+   a.skill.install&&a.skill.install.length?codeBlock(a.skill.install,'Install commands for '+(a.skill.name||'the skill')):null,
+   $('div',{class:'actions'},ext(a.skill.url,'Open the repo'))):null,
+  a.projects&&a.projects.length?$('div',{class:'card'},$('h3',{},'Open-source projects by the author'),
+   ...a.projects.filter(x=>ok(x.url)).map(x=>$('div',{class:'srow'},$('a',{class:'flink',href:x.url,target:'_blank',rel:'noopener noreferrer'},$('b',{},x.name)),$('p',{class:'meta'},x.text)))):null,
   a.credits&&a.credits.length?$('div',{class:'card'},$('h3',{},'Credits'),...a.credits.map(c=>$('p',{},c))):null)}
 
 async function viewCompliance(){

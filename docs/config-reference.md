@@ -8,7 +8,7 @@ File: `leadproof.config.yaml`. Secrets never go in it; they go in `.env`. Unknow
 | `data_dir` | `leadproof-data` | Where the SQLite file, `snapshots/` and `exports/` live. Relative to the config file. Keep it out of git. |
 
 ## about
-Optional. `show` (default true), `author`, `links` (list of `{label, url}`, https only) and `credits` (list of text). Shown on the About tab. Public information only.
+Optional. `show` (default true), `author`, `bio`, `links` (list of `{label, url}`, https only), `projects` (list of `{name, url, text}`), `skill` (`{name, url, text, install: [commands]}`) and `credits` (list of text). Shown on the About tab. Public information only.
 
 ## `offer`
 | Key | Meaning |
