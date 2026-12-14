@@ -170,6 +170,9 @@ class Gate:
                 reasons.append({"rule": "source_disclosure", "detail": "draft must say where the contact was found (include the lead's source URL)"})
         elif rules["require_source_disclosure"] and not any(e["source_url"] in body for e in ev):
             reasons.append({"rule": "source_disclosure", "detail": "draft must say where the contact was found (include the source URL)"})
+        from .draft import has_placeholder
+        if has_placeholder(body) or has_placeholder(subject):
+            reasons.append({"rule": "placeholder", "detail": "the draft still has an unfilled slot ([[ ]]); write your own opening line in the panel"})
         opt = norm_ws(self.cfg["draft"].get("opt_out_line", ""))
         if rules["require_opt_out_line"] and (not opt or opt.casefold() not in nbody.casefold()):
             reasons.append({"rule": "opt_out_line", "detail": "draft must contain the configured opt-out line exactly"})

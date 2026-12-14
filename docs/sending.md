@@ -74,3 +74,5 @@ What auto mode does NOT do: it does not read the drafts for you. You approve lea
 The gate can enforce your opt-out and address rules. It cannot decide whether you may email a given person. You are the sender and the responsible party.
 
 **Also:** send only from accounts you own. Never from an employer's mailbox or network. Replies and complaints are your job: answer them, and add an opt-out for anyone who asks. If a message needs a lawyer, ask one before sending.
+
+A draft with an unfilled `[[ ]]` slot (a Use anyway draft before you write your opening line) is never planned, approved or sent: the gate and the send-time check both refuse it.

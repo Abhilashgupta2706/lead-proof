@@ -193,6 +193,9 @@ def hard_check(cfg, d_subject: str, body: str) -> list[str]:
         out.append("postal address missing")
     if not (d_subject or "").strip():
         out.append("subject empty")
+    from .draft import has_placeholder
+    if has_placeholder(body) or has_placeholder(d_subject):
+        out.append("unfilled [[ ]] slot")
     return out
 
 
