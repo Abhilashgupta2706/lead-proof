@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fixed: `run --segment X` read old queued pages from every segment first and could spend the whole page cap before its own map search ran. Discovery searches now go first, and a segment run (and `--refetch`) touches only that segment's tasks. A run also lists which fetches failed and why (`failures`, first 15, no page contents).
 - Fixed: a fetch that failed three times was never tried again, not even with `run --refetch`. On an existing database this could leave the map queries stuck and show no prospects.
 - Panel polish: leads start higher (count tiles removed, filter chips carry the counts), denser cards, approved leads are marked, plain labels instead of internal keys, better contrast and keyboard behaviour. Fixed: "Use anyway" could apply with one click after filtering while armed.
 - Map listings without a website are kept as **prospects** (no evidence, score capped at 40, ranked below evidenced leads) instead of being dropped. The OpenStreetMap query no longer requires a website tag.

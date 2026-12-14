@@ -140,3 +140,22 @@ def test_a_task_that_failed_three_times_is_retried_by_refetch_and_after_the_stal
     before = net.calls.count(url)
     run_find(cfg, store, fetcher)
     assert net.calls.count(url) == before + 1
+
+
+def test_search_for_the_chosen_segment_runs_before_an_old_page_queue(cfg, store, fetcher, net):
+    """A page cap of 1 used to be spent on whatever old page task came first; the map search must go first and only the chosen segment runs."""
+    net.pages[osm.nominatim_url("Sampletown")] = (200, H, NOMI)
+    cfg["segments"] = [{"name": "firms", "keywords": ["clinic"], "sources": [{"type": "osm", "places": ["Sampletown"], "tags": ["amenity=clinic"]}]},
+                       {"name": "other", "keywords": ["clinic"], "sources": [{"type": "web", "urls": ["https://old.example/"]}]}]
+    store.enqueue("web", "other|https://old.example/", {"type": "web", "url": "https://old.example/", "segment": "other"})
+    store.enqueue("osm", "firms|osm_geo:Sampletown#amenity=clinic", {"type": "osm_geo", "place": "Sampletown", "tags": ["amenity=clinic"], "n": 5, "segment": "firms"})
+    cfg["budget"]["max_pages_per_run"] = 1
+    run_find(cfg, store, fetcher, only_segments={"firms"})
+    assert any("nominatim" in c for c in net.calls) and not any("old.example" in c for c in net.calls)
+
+
+def test_a_run_says_which_fetch_failed_and_why(cfg, store, fetcher, net):
+    cfg["sources"] = [{"type": "osm", "places": ["Nowhereville"], "tags": ["amenity=clinic"]}]
+    net.pages[osm.nominatim_url("Nowhereville")] = (200, H, b"[]")
+    stats = run_find(cfg, store, fetcher)
+    assert stats["errors"] == 1 and "place not found" in stats["failures"][0]["error"] and "osm_geo" in stats["failures"][0]["target"]
