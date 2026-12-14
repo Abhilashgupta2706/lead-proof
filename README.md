@@ -119,7 +119,7 @@ Details and risks: [Sending](docs/sending.md). `sending.mode: auto` exists as an
 
 ### 9. Keep it tidy
 
-`leadproof purge` deletes leads older than `compliance.retention_days`. `leadproof erase <lead-id>` erases one person and keeps an opt-out hash. `leadproof status` shows the last successful run. `leadproof verify` re-checks every saved quote.
+`leadproof purge` deletes leads older than `compliance.retention_days`. `leadproof erase <lead-id>` erases one person and keeps an opt-out hash. `leadproof status` shows the last successful run. `leadproof verify` re-checks every saved quote. `leadproof reset` clears test data before real use: it writes a dated backup zip first (default `~/leadproof-backups`, or `--backup-dir`), keeps the opt-out ledger, config and `.env`, and refuses if you have sent mail unless you pass `--include-sent-log`. It asks you to type `RESET` (or pass `--yes`).
 
 ### Install the skills
 
