@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leadproof"
-version = "0.1.0"
-description = "Evidence-first lead finder with a local compliance gate. Every lead carries a verified quote and a source URL, or it is dropped."
+version = "0.2.0"
+description = "Evidence-first lead finder with a local compliance gate. A lead with a verified quote and source URL ranks first; map listings without evidence are kept as ranked prospects that you can pick yourself."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
