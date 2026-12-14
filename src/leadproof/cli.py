@@ -464,6 +464,56 @@ def cmd_purge(a):
     return 0
 
 
+def cmd_reset(a):
+    """Wipe test data: leads, evidence, drafts, queues, saved pages and exports. Always backs up first. Never touches the opt-out ledger."""
+    import datetime
+    import shutil
+    import zipfile
+    cfg, st = _open(a)
+    try:
+        counts = st.reset_counts()
+        print("This will delete:", json.dumps({k: v for k, v in counts.items() if k not in ("optouts_kept", "sent_log")}))
+        print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries, your config and .env" + ("" if a.include_sent_log else f", and {counts['sent_log']} sent-message records"))
+        if counts["sent_log"] and not a.include_sent_log:
+            print(f"Stopped: {counts['sent_log']} sent messages are on record. Reset refuses so nobody is contacted twice. Pass --include-sent-log to delete that record too.", file=sys.stderr)
+            return 2
+        if not a.yes and (not sys.stdin.isatty() or input("Type RESET to continue: ").strip() != "RESET"):
+            print("Nothing changed. Re-run with --yes, or type RESET at the prompt.", file=sys.stderr)
+            return 1
+        data = cfg.data_dir.resolve()
+        out = Path(a.backup_dir).expanduser().resolve() if a.backup_dir else Path.home() / "leadproof-backups"
+        if data == out or data in out.parents:
+            print(f"Stopped: the backup folder {out} is inside the data folder. Choose --backup-dir outside it.", file=sys.stderr)
+            return 2
+        out.mkdir(parents=True, exist_ok=True)
+        zpath = out / f"leadproof-backup-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
+        st.db.commit()
+        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in data.rglob("*"):
+                if f.is_file() and "runtime" not in f.relative_to(data).parts[:1] and f.name != "leadproof.db" and not f.name.endswith(("-wal", "-shm")):
+                    z.write(f, f.relative_to(data).as_posix())
+            dbcopy = data / "_backup_copy.db"
+            import sqlite3
+            dst = sqlite3.connect(dbcopy)
+            st.db.backup(dst); dst.close()
+            z.write(dbcopy, "leadproof.db")
+            dbcopy.unlink()
+        try:
+            os.chmod(zpath, 0o600)
+        except OSError:
+            pass
+        print(f"Backup written: {zpath} (contains personal data; keep it private or delete it)")
+        done = st.reset_all(include_sent_log=a.include_sent_log)
+        for d in (cfg.snapshot_dir, cfg.export_dir):
+            if d.is_dir():
+                shutil.rmtree(d)
+        print("Cleared:", json.dumps({k: v for k, v in done.items() if k != "optouts_kept"}), "and saved pages and exports.")
+        print(f"Kept: {done['optouts_kept']} opt-out ledger entries, config and .env.")
+        return 0
+    finally:
+        st.close()
+
+
 def cmd_verify(a):
     cfg, st = _open(a)
     s = evmod.reverify(st, cfg.snapshot_dir)
@@ -597,6 +647,9 @@ def build_parser():
     s = add("optout", cmd_optout, help="manage the opt-out ledger"); s.add_argument("action", choices=["add", "list", "reconsent"]); s.add_argument("value", nargs="?", default="")
     s.add_argument("--note"); s.add_argument("--reason")
     s = add("erase", cmd_erase, help="erase one person's data and keep only an opt-out hash"); s.add_argument("lead"); s.add_argument("--no-optout", action="store_true")
+    s = add("reset", cmd_reset, help="wipe test data (leads, evidence, drafts, queues, saved pages, exports) after a backup; keeps the opt-out ledger")
+    s.add_argument("--yes", action="store_true", help="skip the typed confirmation"); s.add_argument("--backup-dir", help="where the dated zip goes (default ~/leadproof-backups; must be outside the data folder)")
+    s.add_argument("--include-sent-log", action="store_true", help="also delete the record of sent messages (refused otherwise)")
     add("purge", cmd_purge, help="delete leads older than the retention window")
     add("verify", cmd_verify, help="re-open saved snapshots and re-check every quote")
     s = add("backup", cmd_backup, help="back up to your own Google Sheet"); s.add_argument("action", choices=["login", "push", "pull", "sync", "token"])

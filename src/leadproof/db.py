@@ -292,6 +292,30 @@ class Store:
         self.db.commit()
         return n
 
+    # ---- reset
+    RESET_TABLES = ("leads", "lead_aliases", "evidence", "provenance", "drafts", "gate_results", "tasks", "ai_jobs", "ai_results",
+                    "send_batches", "runs")
+
+    def reset_counts(self) -> dict:
+        """What `reset` would delete. The opt-out ledger and its re-consent log are never touched; sent_log is kept unless asked."""
+        c = {t: self.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in self.RESET_TABLES}
+        c["sent_log"] = self.db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0]
+        c["optouts_kept"] = self.db.execute("SELECT COUNT(*) FROM optouts").fetchone()[0]
+        return c
+
+    def reset_all(self, include_sent_log: bool = False) -> dict:
+        """Delete every lead, evidence row, draft, queue entry and run. Keeps the opt-out ledger always. Refuses to delete the record
+        of sent messages unless include_sent_log is set, because deleting it could let you contact someone twice."""
+        before = self.reset_counts()
+        if before["sent_log"] and not include_sent_log:
+            raise ValueError(f"{before['sent_log']} sent messages are on record; reset keeps them (and so refuses) unless you pass --include-sent-log")
+        for t in self.RESET_TABLES + (("sent_log",) if include_sent_log else ()):
+            self.db.execute(f"DELETE FROM {t}")
+        self.db.execute("DELETE FROM meta WHERE key IN ('last_success')")
+        self.db.commit()
+        self.db.execute("VACUUM")
+        return before
+
     # ---- erase and retention
     def erase_lead(self, lead_id: str, add_optout: bool = True) -> bool:
         r = self.get_lead(lead_id)
