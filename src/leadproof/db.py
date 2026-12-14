@@ -10,7 +10,7 @@ from .util import domain_of, new_id, normalize_email, now_iso, sha256
 
 MERGEABLE = ("email", "domain", "company", "name", "role_title", "url", "country", "phone", "notes")
 LISTING_HOSTS = ("openstreetmap.org",)
-PROTECTED_COLUMNS = ("manual_use", "manual_use_email", "mail_dns", "site_dns", "dns_checked_at")
+PROTECTED_COLUMNS = ("manual_use", "manual_use_email", "mail_dns", "site_dns", "dns_checked_at", "fetch_status")
 STATUSES = ("new", "evidenced", "gated", "approved", "rejected", "exported", "contacted", "suppressed")
 
 DDL = """
@@ -107,7 +107,7 @@ class Store:
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
         lcols = {r[1] for r in self.db.execute("PRAGMA table_info(leads)")}
         for col, ddl in (("manual_use", "INTEGER DEFAULT 0"), ("manual_use_email", "TEXT DEFAULT ''"), ("mail_dns", "TEXT DEFAULT ''"),
-                         ("site_dns", "TEXT DEFAULT ''"), ("dns_checked_at", "TEXT DEFAULT ''")):
+                         ("site_dns", "TEXT DEFAULT ''"), ("dns_checked_at", "TEXT DEFAULT ''"), ("fetch_status", "TEXT DEFAULT ''")):
             if col not in lcols:
                 self.db.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
         dcols = {r[1] for r in self.db.execute("PRAGMA table_info(drafts)")}
@@ -155,6 +155,14 @@ class Store:
             if len(rows) == 1:
                 r = rows[0]
         return r
+
+    def set_fetch_status(self, lead_id: str, kind: str) -> None:
+        """Why the business's own website could not be read ('' when it was). Written only by the find run."""
+        r = self.get_lead(lead_id)
+        if r is not None and (r["fetch_status"] or "") != (kind or ""):
+            self.log(lead_id, "fetch_status", f"{r['fetch_status'] or 'ok'} -> {kind or 'ok'}")
+            self.db.execute("UPDATE leads SET fetch_status=? WHERE id=?", (kind or "", lead_id))
+            self.db.commit()
 
     def find_match(self, *, lead_id="", email="", domain="", url=""):
         """Match order: stable id, alias, normalized email, then domain when neither side has an email."""

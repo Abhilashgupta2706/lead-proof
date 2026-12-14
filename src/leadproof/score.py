@@ -18,8 +18,13 @@ def _prospect_score(lead, seg, icp):
         d.append({"reason": "prospect:published_email", "points": 15.0, "evidence_id": ""})
     if lead["phone"]:
         d.append({"reason": "prospect:phone", "points": 10.0, "evidence_id": ""})
+    working = lead["domain"] and (lead["fetch_status"] if "fetch_status" in lead.keys() else "") != "dns" and (lead["site_dns"] if "site_dns" in lead.keys() else "") != "nxdomain"
     if not lead["domain"]:
         d.append({"reason": "prospect:no_website_listed", "points": 10.0, "evidence_id": ""})
+    elif not working:
+        d.append({"reason": "prospect:website_does_not_resolve", "points": 10.0, "evidence_id": ""})
+    else:
+        d.append({"reason": "prospect:website_listed", "points": 10.0, "evidence_id": ""})
     if icp and keyword_hit(" ".join([lead["company"] or "", lead["notes"] or ""]), icp):
         d.append({"reason": "prospect:segment_match", "points": 5.0, "evidence_id": ""})
     return min(sum(x["points"] for x in d), PROSPECT_CAP), d

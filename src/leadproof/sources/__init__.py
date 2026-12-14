@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 from .. import osm
 from .. import search_providers as sp
 from ..extract import exclude_hit
-from ..fetch import Blocked, Fetcher, html_to_page
+from ..fetch import Blocked, Fetcher, classify_fetch_error, html_to_page
 from ..util import domain_of, normalize_email
 
 TERMS = ("open-data", "official-api", "public-pages", "user-supplied", "terms-violating")
@@ -39,12 +39,15 @@ class Candidate:
     segment: str = ""
     notes_addr: str = ""
     listing: bool = False         # a directory record with no website of its own: its URL is not the business's domain
+    fetch_status: str = ""        # '' = page read; else why the business's own website could not be read (see fetch.classify_fetch_error)
 
 
 @dataclass
 class Result:
     candidates: list = field(default_factory=list)
     new_tasks: list = field(default_factory=list)
+    error: str = ""               # the task failed but still produced a candidate (a map listing whose website could not be read)
+    blocked: bool = False
 
 
 def _alnum(s: str) -> str:
@@ -74,6 +77,23 @@ def _company_from_title(title: str, domain: str) -> str:
     return keep[-1] if keep else (host or raw)
 
 
+# Addresses on a page that are never the business's own contact (platform and tooling noise).
+_NOISE_MAIL = ("wixpress.com", "sentry.io", "sentry-next.wixpress.com", "example.com", "example.org", "domain.com", "yourdomain.com", "email.com",
+               "godaddy.com", "wordpress.com", "wordpress.org", "w3.org", "schema.org", "google.com", "googlemail.com", "facebook.com", "cloudflare.com")
+
+
+def site_email(emails, host: str) -> str:
+    """The business's address from its own page. An address on the site's own domain wins. Otherwise a page often shows the
+    practice's address on a sister domain (thewhitearch.com shows an address on another domain), so one address on a
+    different non-platform domain is taken, but only when it is the only such address: two make it a guess between a business
+    and an agency or a plugin, and then none is used."""
+    own = [e for e in emails if domain_of(e) == host or domain_of(e).endswith("." + host) or host.endswith("." + domain_of(e))]
+    if own:
+        return own[0]
+    other = list(dict.fromkeys(e for e in emails if domain_of(e) and not any(domain_of(e) == n or domain_of(e).endswith("." + n) for n in _NOISE_MAIL)))
+    return other[0] if len(other) == 1 else ""
+
+
 class WebSource:
     name, terms_status = "web", "public-pages"
 
@@ -101,8 +121,7 @@ class WebSource:
         if pg.status >= 400:
             raise RuntimeError(f"HTTP {pg.status}")
         host = domain_of(pg.url)
-        own = [e for e in pg.emails if domain_of(e) == host or domain_of(e).endswith("." + host)]
-        email = own[0] if own else ""
+        email = site_email(pg.emails, host)
         return Result([Candidate(
             source="web", url=pg.url, text=pg.text, title=pg.title, domain=host, company=_company_from_title(pg.title, host),
             email=email, email_origin="published" if email else "none", emails_seen=pg.emails, terms_status="public-pages")])
@@ -148,7 +167,11 @@ class OsmSource:
                 seen.add(host)
                 out.append({"type": "web", "url": b["website"], "osm_name": b["name"], "osm_email": b["email"], "osm_phone": b["phone"]})
             return Result(listed, out)
-        res = _WEB.process(task, fetcher, cfg)           # the business's own website
+        try:
+            res = _WEB.process(task, fetcher, cfg)       # the business's own website
+        except Exception as e:
+            # The map says this business has a website, so keep the listing (name, phone, any address on the map) and say why the site was not read.
+            return _keep_listing(task, str(e), isinstance(e, Blocked))
         for c in res.candidates:
             c.source, c.terms_status = "osm", "public-pages"
             if task.get("osm_name"):
@@ -157,6 +180,14 @@ class OsmSource:
             if not c.email and task.get("osm_email"):
                 c.email, c.email_origin = normalize_email(task["osm_email"]), "published"
         return res
+
+
+def _keep_listing(task, why: str, blocked: bool) -> Result:
+    site = task["url"]
+    mail = normalize_email(task.get("osm_email", ""))
+    return Result([Candidate(source="osm", url=site, text="", company=task.get("osm_name", ""), email=mail, email_origin="published" if mail else "none",
+                             phone=task.get("osm_phone", ""), domain=domain_of(site), terms_status="open-data", fetch_status=classify_fetch_error(why))],
+                  error=why, blocked=blocked)
 
 
 class CsvSource:

@@ -174,6 +174,16 @@ dl+p{margin-top:var(--s3)}
 .form label{display:grid;gap:4px;font-size:var(--fs-sm);color:var(--text-2);flex:1 1 220px}
 .form input{min-height:44px;padding:0 var(--s3);border:1px solid var(--field);background:var(--bg);border-radius:10px}
 .form>h3,.form>p{flex-basis:100%;margin:0}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2);padding:0;margin:0 0 var(--s3)}
+.step{width:100%;min-height:64px;text-align:left;display:flex;flex-direction:column;gap:2px;padding:var(--s2) var(--s3);border:1px solid var(--line);background:var(--surface);border-radius:12px;cursor:pointer;font-weight:650;color:var(--text)}
+.step b{font:600 var(--fs-xs) var(--mono);color:var(--text-2)}.step small{font-weight:500;color:var(--text-2)}
+.step.now{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft,transparent)}
+.srow{padding:var(--s3) 0;border-top:1px solid var(--line)}.srow:first-of-type{border-top:0}
+.srow .actions{margin-top:var(--s2);padding-top:0;border-top:0}
+.pick{display:flex;gap:var(--s3);align-items:flex-start;cursor:pointer}.pick input{width:22px;height:22px;margin-top:2px;flex:none}
+.tblwrap{overflow-x:auto}.stbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}.stbl th,.stbl td{text-align:left;padding:var(--s2);border-top:1px solid var(--line);vertical-align:top}
+.how{text-align:left;max-width:520px;margin:var(--s3) auto 0;padding-left:var(--s5)}
+@media(max-width:640px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .empty{padding:var(--s6) var(--s4);text-align:center;color:var(--text-2);border:1px dashed var(--line);border-radius:var(--r)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:40;max-width:min(92vw,520px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
@@ -315,6 +325,9 @@ const loadSel=()=>{let o={};try{o=JSON.parse(localStorage.getItem('lp-filters')|
 let fsel=loadSel();const saveSel=()=>{try{localStorage.setItem('lp-filters',JSON.stringify(fsel))}catch(e){}};
 const FREE_HOST=/^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|aol|proton|protonmail|rediffmail)\./i,HOST_RE=/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 /* A dead mail domain counts as no email: it cannot be reached by email. */
+const FREEMAIL=/^(gmail|googlemail|yahoo|yahoo\.co|ymail|outlook|hotmail|live|msn|icloud|me|aol|proton|protonmail|rediffmail|zoho)\./i;
+const freeMail=e=>!!e&&FREEMAIL.test((e.split('@')[1]||'')+'.');
+const otherDomain=l=>{const ed=((l.email||'').split('@')[1]||'').toLowerCase(),sd=(l.domain||'').toLowerCase().replace(/^www\./,'');return !!ed&&!!sd&&!freeMail(l.email)&&ed!==sd&&!ed.endsWith('.'+sd)&&!sd.endsWith('.'+ed)};
 const facets=l=>{const dead=l.mail_dns==='nxdomain'||l.mail_dns==='no_mail',em=!!l.email&&!dead,ph=!!(l.phone||'').trim();
  return{score:l.score>=60?'best':l.score>=30?'medium':'weak',contact:em&&ph?'both':em?'email':ph?'phone':'none',site:l.domain&&HOST_RE.test(l.domain)&&!FREE_HOST.test(l.domain)?'yes':'no'}};
 const label=k=>({evidence:'No verified quote',personal_email:'Personal address'}[k]||String(k).replace(/_/g,' '));
@@ -363,7 +376,9 @@ function leadCard(l,reload){
     prospect?$('span',{class:'tag '+(l.manual_use?'warn':'')},l.manual_use?'No evidence · your choice':'No evidence'):$('span',{class:'tag ok'},svg(ICON.check),'Evidence verified'),
     state?$('span',{class:'tag '+(l.status==='suppressed'?'bad':done?'ok':'')},state):null,
     l.mail_dns==='nxdomain'?$('span',{class:'tag bad'},svg(ICON.x),'Domain does not exist: email will bounce'):l.mail_dns==='no_mail'?$('span',{class:'tag bad'},svg(ICON.x),'No mail server: email will bounce'):null,
-    l.site_dns==='nxdomain'?$('span',{class:'tag warn'},'Website does not resolve'):null,
+    (l.site_dns==='nxdomain'||l.fetch_status==='dns')?$('span',{class:'tag warn'},'Website does not resolve'):null,
+    l.fetch_status==='robots'?$('span',{class:'tag warn'},'Site asks not to be read (robots.txt)'):l.fetch_status==='ssl'?$('span',{class:'tag warn'},'Site certificate is invalid or expired'):/^http_/.test(l.fetch_status||'')?$('span',{class:'tag warn'},'Site returned an error ('+l.fetch_status.slice(5)+')'):(l.fetch_status==='timeout'||l.fetch_status==='other')?$('span',{class:'tag warn'},'Site could not be read'):null,
+    freeMail(l.email)?$('span',{class:'tag bad'},svg(ICON.x),'Personal mail address ('+(l.email.split('@')[1]||'')+'): not a business inbox. Check it is really theirs.'):otherDomain(l)?$('span',{class:'tag warn'},'Email is on a different domain than the website: check it is theirs'):null,
     closed||(prospect&&!l.manual_use)?null:l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet'))));
  const body=c.lastChild;
  for(const e of l.evidence)body.append($('blockquote',{},'\u201c'+e.quote+'\u201d',$('span',{class:'src'},e.source_url+' · '+(e.verified?'quote verified':'NOT verified'))));
@@ -389,7 +404,7 @@ function leadCard(l,reload){
      l.status==='approved'?$('button',{class:'btn',type:'button',onclick:dr?(ev=>twoClick(ev.currentTarget,'Confirm: replace this draft',()=>again(ev))):again},dr?'Write again with AI':'Write with AI'):null)))}
  if(!closed&&(l.mail_dns==='nxdomain'||l.mail_dns==='no_mail'))body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'No email will be drafted or sent to this address.'+(l.phone?' Call or message '+l.phone+' instead.':' You have no other contact for it.')+' '),local?$('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/recheck-domain',null,r=>r.mail==='ok'?'The domain works now.':r.mail==='unknown'?'Could not check right now.':'Still no working mail domain.')},'Check domain again'):null));
  body.append($('div',{class:'actions'},
-  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved':r.draft.no_email?'Approved. It has no email address: call or message it instead.':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. AI wrote the draft: read it on this card, then save.')},svg(ICON.check),'Approve'),
+  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button',title:'Approving never sends an email','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved':r.draft.no_email?'Approved. It has no email address: call or message it instead.':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. AI wrote the draft: read it on this card, then save. Nothing is sent: use the Send tab.')},svg(ICON.check),'Approve (does not send)'),
   closed||!l.manual_use?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),
   closed?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/lead/'+l.id+'/reject',null,'Rejected');twoClick(ev.currentTarget,'Confirm: reject',()=>go(ev))}},svg(ICON.x),'Reject'),
   !(l.email||l.domain)?null:$('button',{class:'btn danger',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger');twoClick(ev.currentTarget,'Confirm: opt out (permanent)',()=>go(ev))}},svg(ICON.ban),'Opt out')));
@@ -448,46 +463,74 @@ async function viewReport(){
 
 /*SEND-BEGIN*/
 /* Send tab. Appears only when the local panel server offers /api/send (not in the Apps Script or static builds).
-   Sending needs a human click here: a per-session CSRF token, an approval of the exact batch, and a typed confirmation. */
-let SEND=null,batchOpen=null;
+   Nothing here sends on Approve. Sending needs a human click here: a per-session CSRF token, an approval of the exact batch, and a typed confirmation. */
+let SEND=null,batchOpen=null,picked=new Set();
 const sapi=(p,body)=>fetch(p,{method:body===undefined?'GET':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-LP-CSRF':SEND?SEND.csrf:''},body:body===undefined?undefined:JSON.stringify(body)}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Request failed ('+r.status+')'));return j});
 async function viewSend(){
  SEND=await api('/api/send');
- const S=SEND,go=(fn,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await fn();if(msg)toast(msg);render()}catch(e){toast(e.message);b.disabled=false}};
- const head=$('div',{class:'card'},$('h3',{},'Sending'),
-  $('p',{class:'sub'},S.mode==='auto'?'Mode: automatic. Nothing is sent unless YOU arm it below, for a limited time, and only to leads you approved.':'Nothing is ever sent unless you approve a batch here and click Send. No command, script or assistant can send for you.'),
-  $('dl',{},$('dt',{},'Sending is'),$('dd',{},S.enabled?'enabled':'OFF (sending.enabled is false)'),$('dt',{},'Sent today'),$('dd',{},S.sent_today+' of '+S.cap_today),
-   $('dt',{},'Send window'),$('dd',{},S.window),$('dt',{},'Kill switch'),$('dd',{},S.kill_switch||'off')));
- if(S.problems.length)head.append($('p',{class:S.enabled?'why':'note'},S.enabled?S.problems.join(' | '):('Sending is off by default, which is the safe setting. To use it later: '+S.problems.filter(x=>!x.startsWith('sending.enabled')).concat(['set sending.enabled to true']).join(' | '))));
- head.append($('div',{class:'actions'},
-  $('button',{class:'btn',type:'button',onclick:go(async()=>{const r=await sapi('/api/send/plan',{});toast(r.batch?('Batch '+r.batch+': '+r.count+' messages'):'No ready drafts to send');if(r.batch)batchOpen=r.batch},null)},'Prepare a batch from ready drafts'),
-  S.kill_switch?$('button',{class:'btn',type:'button',onclick:go(()=>sapi('/api/send/resume',{}),'Kill switch cleared')},'Resume'):$('button',{class:'btn danger stop',type:'button',onclick:go(()=>sapi('/api/send/stop',{}),'Stopped')},'Stop everything')));
+ const S=SEND,O=await sapi('/api/send/overview'),go=(fn,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await fn();if(msg)toast(msg);render()}catch(e){toast(e.message);b.disabled=false}};
+ const left=Math.max(0,S.cap_today-S.sent_today),sec=(id,title,n,sub,...kids)=>$('section',{class:'card ssec',id:'s-'+id,style:'margin-top:12px'},$('h3',{},title,' ',$('span',{class:'tag'},String(n))),sub?$('p',{class:'sub'},sub):null,...kids);
+ const jump=id=>()=>{const e=document.getElementById('s-'+id);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})};
+ for(const id of[...picked])if(!O.ready.some(r=>r.draft_id===id))picked.delete(id);
+ const openBatch=S.batches.find(b=>b.id===batchOpen);
+ const steps=$('ol',{class:'steps','aria-label':'How sending works'},
+  $('li',{},$('button',{type:'button',class:'step',onclick:()=>{tab='leads';drawTabs();render()}},$('b',{},'1'),'Approve leads',$('small',{},'On the Leads tab. Approving never sends.'))),
+  $('li',{},$('button',{type:'button',class:'step'+(O.review.length?' now':''),onclick:jump('review')},$('b',{},'2'),'Read drafts',$('small',{},O.review.length+' waiting'))),
+  $('li',{},$('button',{type:'button',class:'step'+(!O.review.length&&O.ready.length&&!openBatch?' now':''),onclick:jump('ready')},$('b',{},'3'),'Pick and prepare',$('small',{},O.ready.length+' ready'))),
+  $('li',{},$('button',{type:'button',class:'step'+(openBatch?' now':''),onclick:jump('batch')},$('b',{},'4'),'Send',$('small',{},openBatch?'batch '+openBatch.id+' open':'you click it'))));
+ const kids=[$('div',{class:'page-h'},$('h2',{},'Send'),$('p',{class:'sub'},S.mode==='auto'?'Mode: automatic (only while you have armed it below). Approving a lead never sends; sending is its own step.':'Mode: manual. Approving a lead never sends. Mail leaves only when you click Send on a batch here.')),steps];
+ const stat=$('div',{class:'card'},$('dl',{},$('dt',{},'Sent today'),$('dd',{},S.sent_today+' of '+S.cap_today+' ('+left+' left)'),$('dt',{},'Mode'),$('dd',{},S.mode==='auto'?(S.armed?'automatic, armed until '+S.armed.until:'automatic, not armed'):'manual'),
+  $('dt',{},'Send window'),$('dd',{},S.window),$('dt',{},'Kill switch'),$('dd',{},S.kill_switch||'off')),
+  $('div',{class:'actions'},S.kill_switch?$('button',{class:'btn',type:'button',onclick:go(()=>sapi('/api/send/resume',{}),'Kill switch cleared')},'Resume'):$('button',{class:'btn danger stop',type:'button',onclick:go(()=>sapi('/api/send/stop',{}),'Stopped')},'Stop everything')));
+ if(!S.enabled)kids.push($('div',{class:'note',role:'status'},svg(ICON.ban),$('span',{},'Sending is switched off, so there is no Send button. Everything below still works for reading and preparing. To turn it on, set '),$('code',{},'sending.enabled: true'),$('span',{},' in your config and fix: '+(S.problems.filter(x=>!x.startsWith('sending.enabled')).join(' | ')||'nothing else is missing')+'.')));
+ else if(S.problems.length)kids.push($('p',{class:'why'},S.problems.join(' | ')));
+ kids.push(stat);
+ if(S.job&&S.job.running)kids.push($('div',{class:'card',style:'margin-top:12px',role:'status'},$('h3',{},'Sending now...'),$('p',{class:'sub'},'Messages go out with random gaps. Keep this panel open. "Stop everything" halts it between messages.')));
+ if(S.job&&S.job.result)kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Last send'),$('p',{class:'meta'},S.job.result.error?S.job.result.error:(S.job.result.sent+' sent, '+S.job.result.skipped+' skipped, '+S.job.result.failed+' failed'+(S.job.result.stopped?' - stopped: '+S.job.result.stopped:'')))));
+ const empty=!O.review.length&&!O.ready.length&&!O.blocked.length&&!O.sent.length&&!S.batches.length;
+ if(empty)kids.push($('div',{class:'empty',style:'margin-top:12px'},$('h3',{},'Nothing to send yet'),$('ol',{class:'how'},$('li',{},'On the Leads tab, click Approve on a lead that has an email address.'),$('li',{},'The AI writes the email. Open the lead, read it, and click "Save, I have read this".'),$('li',{},'Come back here: the draft appears under "Ready to send". Tick it, prepare a batch, then click Send.'))));
+ const rowTop=r=>$('div',{class:'srow-h'},$('b',{},r.company||r.to),$('span',{class:'meta'},' '+r.to),r.ai?$('span',{class:'tag'},'AI-written'):null);
+ const toLead=r=>$('button',{class:'btn',type:'button',onclick:()=>{tab='leads';query=(r.company||r.to).toLowerCase();drawTabs();render()}},'Open in Leads');
+ if(O.review.length)kids.push(sec('review','Needs your read',O.review.length,'These AI-written drafts cannot be sent until you have read them and clicked "Save, I have read this" on the lead card.',
+  ...O.review.map(r=>$('div',{class:'srow'},rowTop(r),$('p',{class:'meta'},'Subject: '+r.subject),r.reasons.length?$('p',{class:'why'},r.reasons.join('\n')):null,$('div',{class:'actions'},toLead(r))))));
+ if(O.ready.length||openBatch||!empty){
+  const cap=Math.min(left,100),n=picked.size,over=n>cap;
+  const rows=O.ready.map(r=>{const id='pk'+r.draft_id,cb=$('input',{type:'checkbox',id,checked:picked.has(r.draft_id),disabled:!picked.has(r.draft_id)&&picked.size>=cap,onchange:e=>{e.target.checked?picked.add(r.draft_id):picked.delete(r.draft_id);render()}});
+   return $('div',{class:'srow'},$('label',{class:'pick',for:id},cb,$('span',{},rowTop(r),$('span',{class:'meta',style:'display:block'},'Subject: '+r.subject))),
+    $('details',{class:'why-score'},$('summary',{},'Preview the email'),$('pre',{style:'white-space:pre-wrap;margin:6px 0 0;font:inherit'},r.body)))});
+  kids.push(sec('ready','Ready to send',O.ready.length,O.ready.length?'Nothing is ticked by default. Tick what you want in this batch (at most '+cap+' today).':'No draft is ready. Approve leads, then read their drafts.',
+   ...rows,O.ready.length?$('div',{class:'actions'},
+    $('button',{class:'btn',type:'button',disabled:!cap,onclick:()=>{picked=new Set(O.ready.slice(0,cap).map(r=>r.draft_id));render()}},'Tick the first '+Math.min(cap,O.ready.length)),
+    $('button',{class:'btn',type:'button',disabled:!n,onclick:()=>{picked=new Set();render()}},'Clear'),
+    $('button',{class:'btn primary',type:'button',disabled:!n||over||!S.enabled,onclick:go(async()=>{const r=await sapi('/api/send/plan',{drafts:[...picked]});toast(r.batch?('Batch '+r.batch+' prepared: '+r.count+' messages. Nothing is sent yet.'):'Nothing could be prepared');if(r.batch){batchOpen=r.batch;picked=new Set()}},null)},(n?'Prepare a batch of '+n:'Prepare a batch'))):null))}
+ {const box=sec('batch','Batch',S.batches.length,'A prepared batch is a frozen list. Read it, approve that exact text, then send. If a draft changes after you approve, the batch stops and must be approved again.');
+  if(!S.batches.length)box.append($('p',{class:'meta'},'No batch yet. Prepare one from "Ready to send".'));
+  for(const b of S.batches.slice(0,5))box.append($('div',{class:'srow'},$('b',{},'Batch '+b.id),$('span',{class:'meta'},' '+b.count+(b.count===1?' email, ':' emails, ')+(b.state==='sent'?'all sent':b.state==='partial'?'partly sent':b.approved?'approved, not sent':'not approved yet')+', prepared '+fmtTime(b.created_at)),
+   $('div',{class:'actions'},$('button',{class:'btn'+(batchOpen===b.id?' primary':''),type:'button',onclick:()=>{batchOpen=batchOpen===b.id?null:b.id;render()}},batchOpen===b.id?'Hide':'Open'))));
+  if(batchOpen){const B=await sapi('/api/send/batch/'+batchOpen),done=(S.batches.find(x=>x.id===B.id)||{}).state==='sent',phrase=$('input',{placeholder:'type SEND '+B.messages.length,autocomplete:'off','aria-label':'Type the confirmation phrase'});
+   const inner=$('div',{class:'form',style:'margin-top:12px'},$('h4',{},'Batch '+B.id+': '+B.messages.length+(B.messages.length===1?' email':' emails')),$('p',{class:'sub'},'First email goes to '+(B.messages[0]?B.messages[0].to:'-')+'. '+left+' sends left today. A sent email cannot be taken back.'));
+   if(B.changed_since_approval)inner.append($('p',{class:'why'},'A draft changed after approval. This batch is out of date: approve it again, or prepare a new one.'));
+   for(const m of B.messages)inner.append($('blockquote',{},$('b',{},'To: '+m.to+' - '+m.subject),$('pre',{style:'white-space:pre-wrap;margin:6px 0 0;font:inherit'},m.body)));
+   if(!done){
+    inner.append($('div',{class:'actions'},$('button',{class:'btn',type:'button',onclick:go(async()=>{const r=await sapi('/api/send/dryrun',{batch:B.id});toast('Preview: '+r.sent+' would send, '+r.skipped+' skipped. Nothing sent.')},null)},'Preview (sends nothing)'),
+     B.approved&&!B.changed_since_approval?$('button',{class:'btn done',type:'button',disabled:true},'Approved'):$('button',{class:'btn primary',type:'button',onclick:go(()=>sapi('/api/send/approve',{batch:B.id,hash:B.hash}),'Approved this exact batch. Nothing is sent yet.')},'Approve this exact batch')));
+    if(B.approved&&!B.changed_since_approval&&S.enabled)inner.append($('div',{class:'form',style:'margin-top:12px'},$('label',{},'To send, type SEND '+B.messages.length+' then click the button',phrase),
+     $('button',{class:'btn danger',type:'button',onclick:async ev=>{const b=ev.currentTarget;if(phrase.value.trim()!=='SEND '+B.messages.length){toast('Type SEND '+B.messages.length+' first');phrase.focus();return}b.disabled=true;try{const c=await sapi('/api/send/confirm',{batch:B.id});await sapi('/api/send/run',{batch:B.id,token:c.token,phrase:phrase.value});toast('Sending started');render()}catch(e){toast(e.message);b.disabled=false}}},'Send '+B.messages.length+(B.messages.length===1?' email now':' emails now'))))}
+   else inner.append($('p',{class:'meta'},'This batch has been sent.'));
+   box.append(inner)}
+  kids.push(box)}
+ if(O.blocked.length)kids.push(sec('blocked','Cannot be sent',O.blocked.length,'Fix the reason, or leave them.',...O.blocked.map(r=>$('div',{class:'srow'},rowTop(r),$('p',{class:'why'},r.reasons.join('\n')),$('div',{class:'actions'},toLead(r))))));
+ const bad=O.sent.filter(x=>x.result!=='sent'),good=O.sent.filter(x=>x.result==='sent');
+ const tbl=rows=>$('div',{class:'tblwrap'},$('table',{class:'stbl'},$('thead',{},$('tr',{},...['When','To','Subject','How','Result'].map(h=>$('th',{scope:'col'},h)))),
+  $('tbody',{},...rows.map(x=>$('tr',{},$('td',{},fmtTime(x.at)),$('td',{},x.to),$('td',{},x.subject),$('td',{},x.mode),$('td',{},$('span',{class:'tag '+(x.result==='sent'?(x.bounced?'bad':'ok'):'bad')},x.result==='sent'?(x.bounced?'sent, bounced':'sent'):x.result),x.detail?$('span',{class:'meta',style:'display:block'},(x.result==='failed'?'Outcome unknown, check your Sent folder before trying again. ':'')+x.detail):null))))));
+ kids.push(sec('sent','Sent',good.length,good.length?'Every email this panel has sent.':'Nothing sent yet.',good.length?tbl(good):null));
+ if(bad.length)kids.push(sec('failed','Failed or refused',bad.length,'Refused means a last-minute check stopped it. Failed means the mail server errored; the draft stays in "Ready to send".',tbl(bad)));
  if(S.mode==='auto'){const days=$('input',{type:'number',min:'1',max:'14',value:'1','aria-label':'Days to arm'}),ph=$('input',{placeholder:'type ARM n DAYS',autocomplete:'off','aria-label':'Type the arming phrase'});
-  head.append($('div',{class:'form',style:'margin-top:12px'},$('h3',{},'Automatic sending'),
+  kids.push($('div',{class:'card form',style:'margin-top:12px'},$('h3',{},'Automatic sending'),
    $('p',{class:'sub'},S.armed?('ARMED until '+S.armed.until+'. A scheduler running `leadproof send auto` may send to leads you approved, within the window and daily cap, re-checking the gate and opt-outs for each message.'):'Not armed. Nothing will be sent automatically.'),
    $('label',{},'Arm for how many days',days),$('label',{},'To arm, type ARM <days> DAYS',ph),
    $('div',{class:'actions'},$('button',{class:'btn danger',type:'button',onclick:go(()=>sapi('/api/send/arm',{days:+days.value,phrase:ph.value}),'Armed')},'Arm automatic sending'),
     S.armed?$('button',{class:'btn',type:'button',onclick:go(()=>sapi('/api/send/disarm',{}),'Disarmed')},'Disarm'):'')))}
- const kids=[$('div',{class:'page-h'},$('h2',{},'Send')),head];
- if(S.job&&S.job.running)kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Sending now...'),$('p',{class:'sub'},'Messages go out with random gaps. Keep this panel running. Stop everything above halts it.')));
- if(S.job&&S.job.result)kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Last send'),$('p',{class:'meta'},JSON.stringify(S.job.result))));
- const list=$('div',{class:'grid',style:'margin-top:12px'});
- for(const b of S.batches)list.append($('article',{class:'card'},$('h3',{},'Batch '+b.id),$('p',{class:'meta'},b.count+' messages · '+b.state+(b.approved?' · approved':'')),
-  $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',onclick:()=>{batchOpen=b.id;render()}},'Review'))));
- kids.push(list);
- if(batchOpen){const B=await sapi('/api/send/batch/'+batchOpen);
-  const box=$('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Batch '+B.id+' · '+B.messages.length+' messages'),
-   $('p',{class:'sub'},'Read every message. Approval is tied to this exact text (hash '+B.hash+'). Edit a draft later and you must approve again.'));
-  if(B.changed_since_approval)box.append($('p',{class:'why'},'A draft changed after approval. Approve again.'));
-  for(const m of B.messages)box.append($('blockquote',{},$('b',{},'To: '+m.to+' · '+m.subject),$('pre',{style:'white-space:pre-wrap;margin:6px 0 0;font:inherit'},m.body)));
-  const phrase=$('input',{placeholder:'type SEND '+B.messages.length,autocomplete:'off','aria-label':'Type the confirmation phrase'});
-  box.append($('div',{class:'actions'},
-   $('button',{class:'btn',type:'button',onclick:go(async()=>{const r=await sapi('/api/send/dryrun',{batch:B.id});toast('Preview: '+r.sent+' would send, '+r.skipped+' skipped. Nothing sent.')},null)},'Preview (sends nothing)'),
-   $('button',{class:'btn primary',type:'button',onclick:go(()=>sapi('/api/send/approve',{batch:B.id,hash:B.hash}),'Approved this exact batch')},'Approve this exact batch')));
-  if(B.approved&&!B.changed_since_approval){
-   box.append($('div',{class:'form',style:'margin-top:12px'},$('label',{},'To send, type SEND '+B.messages.length,phrase),
-    $('button',{class:'btn danger',type:'button',onclick:async ev=>{const b=ev.currentTarget;b.disabled=true;try{const c=await sapi('/api/send/confirm',{batch:B.id});await sapi('/api/send/run',{batch:B.id,token:c.token,phrase:phrase.value});toast('Sending started');render()}catch(e){toast(e.message);b.disabled=false}}},'Send now')))}
-  kids.push(box)}
  main.replaceChildren(...kids);
  if(S.job&&S.job.running)setTimeout(()=>{if(tab==='send')render()},4000)}
 

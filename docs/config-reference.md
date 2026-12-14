@@ -70,8 +70,8 @@ List of entries with a `type`:
 ## `budget`
 | Key | Default | Meaning |
 |---|---|---|
-| `max_pages_per_run` | 50 | Hard cap on tasks processed per run. Leftovers resume next run. |
-| `max_new_leads_per_run` | 100 | Cap on created leads. |
+| `max_pages_per_run` | 50 | Hard cap on business pages read per run (map and search lookups do not count). Leftovers resume next run. |
+| `max_new_leads_per_run` | 100 | Cap on created leads, and separately the same cap on map listings that have no website and no address. |
 | `request_delay_seconds` | 2 | Minimum gap per host. |
 | `refetch_after_days` | 7 | Pages already fetched are fetched again after this many days. `leadproof run --refetch` forces it now (use it after changing signals). |
 | `max_model_spend_usd` | 0 | A reminder for agent skills. The CLI cannot see prices. |

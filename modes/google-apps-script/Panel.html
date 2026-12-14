@@ -174,6 +174,16 @@ dl+p{margin-top:var(--s3)}
 .form label{display:grid;gap:4px;font-size:var(--fs-sm);color:var(--text-2);flex:1 1 220px}
 .form input{min-height:44px;padding:0 var(--s3);border:1px solid var(--field);background:var(--bg);border-radius:10px}
 .form>h3,.form>p{flex-basis:100%;margin:0}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2);padding:0;margin:0 0 var(--s3)}
+.step{width:100%;min-height:64px;text-align:left;display:flex;flex-direction:column;gap:2px;padding:var(--s2) var(--s3);border:1px solid var(--line);background:var(--surface);border-radius:12px;cursor:pointer;font-weight:650;color:var(--text)}
+.step b{font:600 var(--fs-xs) var(--mono);color:var(--text-2)}.step small{font-weight:500;color:var(--text-2)}
+.step.now{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft,transparent)}
+.srow{padding:var(--s3) 0;border-top:1px solid var(--line)}.srow:first-of-type{border-top:0}
+.srow .actions{margin-top:var(--s2);padding-top:0;border-top:0}
+.pick{display:flex;gap:var(--s3);align-items:flex-start;cursor:pointer}.pick input{width:22px;height:22px;margin-top:2px;flex:none}
+.tblwrap{overflow-x:auto}.stbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}.stbl th,.stbl td{text-align:left;padding:var(--s2);border-top:1px solid var(--line);vertical-align:top}
+.how{text-align:left;max-width:520px;margin:var(--s3) auto 0;padding-left:var(--s5)}
+@media(max-width:640px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .empty{padding:var(--s6) var(--s4);text-align:center;color:var(--text-2);border:1px dashed var(--line);border-radius:var(--r)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:40;max-width:min(92vw,520px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
@@ -315,6 +325,9 @@ const loadSel=()=>{let o={};try{o=JSON.parse(localStorage.getItem('lp-filters')|
 let fsel=loadSel();const saveSel=()=>{try{localStorage.setItem('lp-filters',JSON.stringify(fsel))}catch(e){}};
 const FREE_HOST=/^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|aol|proton|protonmail|rediffmail)\./i,HOST_RE=/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 /* A dead mail domain counts as no email: it cannot be reached by email. */
+const FREEMAIL=/^(gmail|googlemail|yahoo|yahoo\.co|ymail|outlook|hotmail|live|msn|icloud|me|aol|proton|protonmail|rediffmail|zoho)\./i;
+const freeMail=e=>!!e&&FREEMAIL.test((e.split('@')[1]||'')+'.');
+const otherDomain=l=>{const ed=((l.email||'').split('@')[1]||'').toLowerCase(),sd=(l.domain||'').toLowerCase().replace(/^www\./,'');return !!ed&&!!sd&&!freeMail(l.email)&&ed!==sd&&!ed.endsWith('.'+sd)&&!sd.endsWith('.'+ed)};
 const facets=l=>{const dead=l.mail_dns==='nxdomain'||l.mail_dns==='no_mail',em=!!l.email&&!dead,ph=!!(l.phone||'').trim();
  return{score:l.score>=60?'best':l.score>=30?'medium':'weak',contact:em&&ph?'both':em?'email':ph?'phone':'none',site:l.domain&&HOST_RE.test(l.domain)&&!FREE_HOST.test(l.domain)?'yes':'no'}};
 const label=k=>({evidence:'No verified quote',personal_email:'Personal address'}[k]||String(k).replace(/_/g,' '));
@@ -363,7 +376,9 @@ function leadCard(l,reload){
     prospect?$('span',{class:'tag '+(l.manual_use?'warn':'')},l.manual_use?'No evidence · your choice':'No evidence'):$('span',{class:'tag ok'},svg(ICON.check),'Evidence verified'),
     state?$('span',{class:'tag '+(l.status==='suppressed'?'bad':done?'ok':'')},state):null,
     l.mail_dns==='nxdomain'?$('span',{class:'tag bad'},svg(ICON.x),'Domain does not exist: email will bounce'):l.mail_dns==='no_mail'?$('span',{class:'tag bad'},svg(ICON.x),'No mail server: email will bounce'):null,
-    l.site_dns==='nxdomain'?$('span',{class:'tag warn'},'Website does not resolve'):null,
+    (l.site_dns==='nxdomain'||l.fetch_status==='dns')?$('span',{class:'tag warn'},'Website does not resolve'):null,
+    l.fetch_status==='robots'?$('span',{class:'tag warn'},'Site asks not to be read (robots.txt)'):l.fetch_status==='ssl'?$('span',{class:'tag warn'},'Site certificate is invalid or expired'):/^http_/.test(l.fetch_status||'')?$('span',{class:'tag warn'},'Site returned an error ('+l.fetch_status.slice(5)+')'):(l.fetch_status==='timeout'||l.fetch_status==='other')?$('span',{class:'tag warn'},'Site could not be read'):null,
+    freeMail(l.email)?$('span',{class:'tag bad'},svg(ICON.x),'Personal mail address ('+(l.email.split('@')[1]||'')+'): not a business inbox. Check it is really theirs.'):otherDomain(l)?$('span',{class:'tag warn'},'Email is on a different domain than the website: check it is theirs'):null,
     closed||(prospect&&!l.manual_use)?null:l.gate?$('span',{class:'tag '+(ok?'ok':'bad')},svg(ok?ICON.check:ICON.x),ok?('Gate pass · '+l.gate.channel):'Gate blocked'):$('span',{class:'tag warn'},'Not gated yet'))));
  const body=c.lastChild;
  for(const e of l.evidence)body.append($('blockquote',{},'\u201c'+e.quote+'\u201d',$('span',{class:'src'},e.source_url+' · '+(e.verified?'quote verified':'NOT verified'))));
@@ -389,7 +404,7 @@ function leadCard(l,reload){
      l.status==='approved'?$('button',{class:'btn',type:'button',onclick:dr?(ev=>twoClick(ev.currentTarget,'Confirm: replace this draft',()=>again(ev))):again},dr?'Write again with AI':'Write with AI'):null)))}
  if(!closed&&(l.mail_dns==='nxdomain'||l.mail_dns==='no_mail'))body.append($('div',{class:'note'},svg(ICON.ban),$('span',{},'No email will be drafted or sent to this address.'+(l.phone?' Call or message '+l.phone+' instead.':' You have no other contact for it.')+' '),local?$('button',{class:'btn',type:'button',onclick:act('/api/lead/'+l.id+'/recheck-domain',null,r=>r.mail==='ok'?'The domain works now.':r.mail==='unknown'?'Could not check right now.':'Still no working mail domain.')},'Check domain again'):null));
  body.append($('div',{class:'actions'},
-  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved':r.draft.no_email?'Approved. It has no email address: call or message it instead.':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. AI wrote the draft: read it on this card, then save.')},svg(ICON.check),'Approve'),
+  closed?null:(prospect&&!l.manual_use)?(local?$('button',{class:'btn warn',type:'button','aria-describedby':hid,onclick:use},'Use anyway'):null):done?$('button',{class:'btn done',type:'button',disabled:true},svg(ICON.check),state):$('button',{class:'btn primary',type:'button',title:'Approving never sends an email','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/approve',null,r=>!r.draft?'Reviewed and approved':r.draft.no_email?'Approved. It has no email address: call or message it instead.':r.draft.error?('Approved. AI draft not written: '+r.draft.error):r.draft.kept?'Approved. Your existing draft is kept.':'Approved. AI wrote the draft: read it on this card, then save. Nothing is sent: use the Send tab.')},svg(ICON.check),'Approve (does not send)'),
   closed||!l.manual_use?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:act('/api/lead/'+l.id+'/undo-use-anyway',null,'Back to a plain prospect')},'Undo'),
   closed?null:$('button',{class:'btn',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/lead/'+l.id+'/reject',null,'Rejected');twoClick(ev.currentTarget,'Confirm: reject',()=>go(ev))}},svg(ICON.x),'Reject'),
   !(l.email||l.domain)?null:$('button',{class:'btn danger',type:'button','aria-describedby':hid,onclick:ev=>{const go=act('/api/optout',{value:l.email||l.domain,kind:l.email?'email':'domain'},'Added to opt-out ledger');twoClick(ev.currentTarget,'Confirm: opt out (permanent)',()=>go(ev))}},svg(ICON.ban),'Opt out')));

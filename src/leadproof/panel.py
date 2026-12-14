@@ -173,7 +173,7 @@ def make_handler(state: PanelState):
                     out = []
                     for l in st.all_leads():
                         g = gate.get(l["id"])
-                        out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score", "phone", "notes", "url", "source", "manual_use", "mail_dns", "site_dns")},
+                        out.append({**{k: l[k] for k in ("id", "email", "domain", "company", "name", "country", "segment", "status", "score", "phone", "notes", "url", "source", "manual_use", "mail_dns", "site_dns", "fetch_status")},
                                     "prospect": not any(e["verified"] for e in st.evidence_for(l["id"])),
                                     "draft": _draft_view(st, l["id"], state.cfg),
                                     "score_detail": json.loads(l["score_detail"] or "[]"),
@@ -193,6 +193,10 @@ def make_handler(state: PanelState):
                         "csrf": state.sessions[self._sid()],
                         "batches": [{"id": r["id"], "state": r["state"], "count": len(json.loads(r["draft_ids"])), "approved": bool(r["approved_hash"]),
                                      "created_at": r["created_at"]} for r in rows]})
+                if u.path == "/api/send/overview":
+                    if not self._send_ok(False):
+                        return
+                    return self._send(200, sendmod.overview(st, state.cfg))
                 m = re.fullmatch(r"/api/send/batch/(\d+)", u.path)
                 if m:
                     if not self._send_ok(False):
@@ -220,7 +224,8 @@ def make_handler(state: PanelState):
             cfg, act, sid = state.cfg, self.path[len("/api/send/"):], self._sid()
             try:
                 if act == "plan":
-                    r = sendmod.plan(st, cfg)
+                    ids = body.get("drafts")
+                    r = sendmod.plan(st, cfg, only_drafts=set(map(str, ids)) if isinstance(ids, list) else None)
                     return self._send(200, {k: v for k, v in r.items() if k != "entries"})
                 if act == "arm":
                     days = int(body.get("days", 0))

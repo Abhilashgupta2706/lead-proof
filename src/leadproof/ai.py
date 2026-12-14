@@ -180,6 +180,32 @@ GROUNDS_NONE = ("You have read NOTHING about this business. Use only: its name, 
                 "sender offers and that a short reply is welcome.")
 
 
+GROUNDS_PAGE = ("The data includes text from the business's OWN website. Write one sentence that refers to ONE concrete thing the page states about the business "
+                "(a service, a specialty, a place), in your own words, then in one sentence say how the sender's offer may help. Do not claim any problem, weakness or "
+                "need that the page does not state, and do not praise it. Do not mention the sender's results. On a third line give the exact words you relied on, "
+                "copied letter for letter from the page text (between 4 and 14 words).")
+PAGE_MAX = 3000
+_PAGE_PII = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+?\d[\d\s().-]{7,}\d|https?://\S+|www\.\S+", re.I)
+PROBLEM_WORDS = re.compile(r"\b(slow|broken|outdated|out of date|hacked|lack(?:s|ing)?|missing|poor(?:ly)?|bad|weak|struggl\w*|fail\w*|problem\w*|issues?|mistakes?)\b", re.I)
+
+
+def page_excerpt(text: str, limit: int = PAGE_MAX) -> str:
+    """Saved page text, cut for the model: no addresses, phone numbers or links, hidden characters removed, at most `limit` characters."""
+    t = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u2060\ufeff<>]", " ", text or "")
+    t = _PAGE_PII.sub(" ", t)
+    return re.sub(r"\s+", " ", t).strip()[:limit]
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").casefold()).strip()
+
+
+def fact_in_page(fact: str, excerpt: str) -> bool:
+    """True when the quoted words really are on the page: case, spacing and punctuation ignored, and long enough to mean something."""
+    f = _norm(fact)
+    return len(f) >= 16 and len(f.split()) >= 3 and f in _norm(excerpt)
+
+
 def _field(v, n=100) -> str:
     t = re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u2060\ufeff<>]", " ", str(v or ""))
     return re.sub(r"\s+", " ", t).strip()[:n]
@@ -211,22 +237,37 @@ def clean_generated(text: str, *, max_words: int, max_chars: int, no_claims: boo
     return t
 
 
-def compose(cfg, lead, evidence, offer_line: str, tone: str, language: str, transport=None, timeout: int = 25) -> tuple[str, str]:
+def compose(cfg, lead, evidence, offer_line: str, tone: str, language: str, transport=None, timeout: int = 25, page: str = "", want_fact: bool = False):
     """(subject, paragraph). The model sees: business name, type, has-website, country, the offer, tone, and for a lead with evidence its quote.
     Never a person's name, email, phone or address."""
     d = [f"company: {_field(lead['company'] or lead['domain'])}", f"type: {_field(lead['segment'])}",
          f"has_website: {'yes' if (lead['domain'] or '') else 'no'}", f"country: {_field(lead['country'], 20)}"]
+    excerpt = page_excerpt(page) if (page and not evidence) else ""
     if evidence:
         d.append(f"public quote from their own page: \"{_field(evidence['quote'], 300)}\"")
+    if excerpt:
+        d.append("text from their own website: " + excerpt)
     user = "<data>\n" + "\n".join(d) + "\n</data>\n" + f"Sender's offer: {_field(offer_line, 300)}\nTone: {_field(tone, 40)}\nLanguage: {_field(language, 20)}"
-    system = COMPOSE_SYSTEM.format(grounds=GROUNDS_EVIDENCE if evidence else GROUNDS_NONE)
+    system = COMPOSE_SYSTEM.format(grounds=GROUNDS_EVIDENCE if evidence else GROUNDS_PAGE if excerpt else GROUNDS_NONE)
+    if excerpt:
+        system = system.replace("Reply with exactly two lines:\nSUBJECT: <at most 60 characters>\nPARAGRAPH: <the paragraph>",
+                                "Reply with exactly three lines:\nSUBJECT: <at most 60 characters>\nPARAGRAPH: <the paragraph>\nFACT: <the exact words from the page>")
     reply = complete(cfg, system, user, transport, timeout=timeout)
-    m = re.search(r"SUBJECT:\s*(.+?)\s*(?:\n|\r)+\s*PARAGRAPH:\s*(.+)", reply or "", re.S | re.I)
+    m = re.search(r"SUBJECT:\s*(.+?)\s*(?:\n|\r)+\s*PARAGRAPH:\s*(.+?)(?:\s*(?:\n|\r)+\s*FACT:\s*(.+))?\s*$", reply or "", re.S | re.I)
     if not m:
         raise AIError("model reply was not in the SUBJECT / PARAGRAPH form; discarded")
+    fact = ""
+    if excerpt:
+        fact = re.sub(r"\s+", " ", (m.group(3) or "")).strip().strip('"\u201c\u201d')
+        if not fact_in_page(fact, excerpt):
+            raise AIError("the words the model said it relied on are not on the page; discarded")
     forbid = [cfg["draft"].get("opt_out_line", ""), cfg["offer"].get("postal_address", ""), cfg["offer"].get("sender_name", "")]
     subject = clean_generated(m.group(1), max_words=12, max_chars=70, no_claims=bool(not evidence), forbid=forbid)
     if subject.casefold().startswith(BAD_SUBJECT):
         raise AIError("model subject looked like a reply, forward or pressure line; discarded")
-    para = clean_generated(m.group(2), max_words=70, max_chars=500, no_claims=not evidence, digits=bool(evidence), forbid=forbid)
-    return subject, para
+    para = clean_generated(m.group(2), max_words=70, max_chars=500, no_claims=not evidence and not excerpt, digits=bool(evidence), forbid=forbid)
+    if excerpt:
+        if re.search(r"\b(best|leading|top-rated|number one|award|guarantee[ds]?)\b", para, re.I) or PROBLEM_WORDS.search(para) or PROBLEM_WORDS.search(subject):
+            raise AIError("model reply praised the business or named a problem the sender cannot know about; discarded")
+        return (subject, para, fact) if want_fact else (subject, para)
+    return (subject, para, "") if want_fact else (subject, para)

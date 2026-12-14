@@ -9,7 +9,7 @@ from . import ai
 from .compliance import Gate
 from .config import segment_settings
 from .extract import exclude_hit, find_decision_maker, find_signals, keyword_hit
-from .fetch import Blocked, Fetcher
+from .fetch import Blocked, Fetcher, classify_fetch_error, describe_fetch_failure
 from .score import score_all
 from . import search_providers as sp
 from .site_cues import BOOSTERS
@@ -57,8 +57,12 @@ def _note_failure(stats: dict, task: dict, why: str) -> None:
         stats["notice"] = ("The map search failed on every server (see failures). Nothing was lost: run again later, with --refetch to retry those searches. "
                            "You can add more servers under overpass_servers in the osm source.")
     f = stats.setdefault("failures", [])
+    kind = classify_fetch_error(why)
     if len(f) < 15:
-        f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "error": why[:160]})
+        f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "kind": kind, "error": describe_fetch_failure(kind) + " | " + why[:120]})
+
+
+PAGE_TASKS = {"web", "sitemap", "csvrow"}      # tasks that read a business's page; only these count toward budget.max_pages_per_run
 
 
 def _task_key(t: dict) -> str:
@@ -75,15 +79,17 @@ def upsert_lead(store, cfg, c: dict, stats: dict):
         if up is not None:
             store.update_fields(up["id"], {"email": email}, email_origin=origin)
             lead = store.get_lead(up["id"])
+    listing_only = not email and not domain          # a map entry with no website and no address: counted apart, so a long list of them cannot use up the cap and crowd out businesses with a website
+    bucket = "new_listings" if listing_only else "new_leads"
     if lead is None:
-        if stats["new_leads"] >= cfg["budget"]["max_new_leads_per_run"]:
+        if stats.get(bucket, 0) >= cfg["budget"]["max_new_leads_per_run"]:
             stats["capped"] += 1
             return None
         lid = store.add_lead(
             {"email": email, "domain": domain, "company": c.get("company", ""), "name": c.get("name", ""), "role_title": c.get("role_title", ""), "url": c.get("url", ""),
              "country": c.get("country") or cfg["compliance"].get("default_country", ""), "phone": c.get("phone", ""), "notes": c.get("notes", "")},
             source=c.get("source", ""), segment=c.get("segment", ""), email_origin=origin if email else "none")
-        stats["new_leads"] += 1
+        stats[bucket] = stats.get(bucket, 0) + 1
         return lid
     return lead["id"]
 
@@ -98,7 +104,9 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         stats["excluded"] += 1
         store.log("", "excluded", f"matched exclude keyword {ex!r} at {cand.url}")
         return
-    if seg["keywords"] and engine_ai.mode(cfg) != "ai_full" and not keyword_hit(hay, seg["keywords"]):
+    # A map result was already chosen by its tag (dentist, accountant...), so the segment keywords are not asked of it again:
+    # "dental" would otherwise throw away every "dentist" and every doctor listing.
+    if seg["keywords"] and engine_ai.mode(cfg) != "ai_full" and cand.source != "osm" and not keyword_hit(hay, seg["keywords"]):
         stats["off_icp"] += 1
         return
     email = normalize_email(cand.email)
@@ -136,11 +144,13 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
                                    "email_origin": cand.email_origin}, stats)
     if lid is None:
         return
+    store.set_fetch_status(lid, cand.fetch_status)
     if prospect:
         # Kept without evidence: shown in the panel as "no evidence", ranked below evidenced leads, and still blocked by the gate
         # unless the owner clicks 'use anyway' for it. No evidence row is ever invented for it.
         stats["prospects"] = stats.get("prospects", 0) + 1
-        store.log(lid, "prospect", json.dumps({"source": cand.source, "url": cand.url, "terms": cand.terms_status}))
+        snap = ev.save_snapshot(cfg.snapshot_dir, text) if text else ""      # the page text stays on this computer; a draft may later quote a line from it
+        store.log(lid, "prospect", json.dumps({"source": cand.source, "url": cand.url, "terms": cand.terms_status, "snapshot": snap}))
         return
     h = ev.save_snapshot(cfg.snapshot_dir, text)
     added = 0
@@ -208,17 +218,19 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
         stats["requeued"] = store.requeue_stale(float(cfg["budget"].get("refetch_after_days", 7)), force=refetch, segments=only_segments)
         cap = cfg["budget"]["max_pages_per_run"]
         tried: set = set()
-        while stats["pages"] < cap:
-            batch = [r for r in store.pending_tasks(50, only_segments) if r["id"] not in tried][: cap - stats["pages"]]
+        while True:
+            batch = [r for r in store.pending_tasks(50, only_segments) if r["id"] not in tried]
             if not batch:
                 break
             tried.update(r["id"] for r in batch)
             for row in batch:
-                if stats["pages"] >= cap:
-                    break
                 task, src = json.loads(row["payload"]), REGISTRY[row["source"]]
-                stats["pages"] += 1
-                say(f"[{stats['pages']}/{cap}] {_describe(task)}")
+                reads_page = task.get("type") in PAGE_TASKS
+                if reads_page and stats["pages"] >= cap:
+                    continue                      # stays pending for the next run; map and search lookups never use up the page cap
+                if reads_page:
+                    stats["pages"] += 1
+                say(f"[{stats['pages']}/{cap}] {_describe(task)}" if reads_page else f"[lookup] {_describe(task)}")
                 try:
                     res = src.process(task, fetcher, cfg)
                 except Blocked as e:
@@ -240,6 +252,19 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                 for cand in res.candidates:
                     cand.segment = task.get("segment", "")
                     ingest(store, cfg, cand, stats)
+                if res.error:      # the listing was kept, but its website could not be read: say why, and try again next run unless robots.txt said no
+                    if res.blocked:
+                        stats["blocked"] += 1
+                        _note_failure(stats, task, "blocked: " + res.error)
+                        store.log("", "fetch_blocked", f"{_task_key(task)}: {res.error}")
+                        store.finish_task(row["id"], "blocked", res.error)
+                    else:
+                        stats["errors"] += 1
+                        _note_failure(stats, task, res.error)
+                        store.log("", "fetch_error", f"{_task_key(task)}: {res.error}")
+                        store.db.execute("UPDATE tasks SET attempts=attempts+1, error=?, done_at=? WHERE id=?", (res.error[:300], now_iso(), row["id"]))
+                        store.db.commit()
+                    continue
                 store.finish_task(row["id"], "done")
         say("Fetching done. Checking addresses, scoring and running the compliance gate...")
         if engine_ai.uses_ai(cfg):
