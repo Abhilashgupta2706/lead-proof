@@ -1,8 +1,8 @@
 # LeadProof
 
-**Every lead comes with proof, and the tool says no when it should.**
+**Every lead comes with proof. A business without proof is only ever a suggestion.**
 
-LeadProof finds potential customers from OpenStreetMap, an optional web-search API, and pages you choose, and keeps a lead only if it can show a real sentence from a real page that explains why that person or company is worth contacting. It then runs every lead through a compliance gate before anything is exported or drafted. It does not send email unless you turn that on yourself (off by default, see below). It runs on your own computer by default, stores data in one SQLite file, and has no server, no account and no telemetry.
+LeadProof finds potential customers from OpenStreetMap, an optional web-search API, and pages you choose, and ranks what it finds. A **lead** has a real sentence from a real page that explains why that person or company is worth contacting. A **prospect** is a business found on the map with no such sentence yet: it is listed, ranked lower and clearly labelled, and you can pick it yourself. Every lead goes through a compliance gate before anything is exported or drafted. It does not send email unless you turn that on yourself (off by default, see below). It runs on your own computer by default, stores data in one SQLite file, and has no server, no account and no telemetry.
 
 It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (setup, find, score, draft, export, judge) that work in Claude Code and other agents. Licence: MIT. Unofficial, and not affiliated with Anthropic, Google, Telegram or any lead-data vendor.
 
@@ -12,7 +12,7 @@ It is a command line tool plus a set of [Agent Skills](https://agentskills.io) (
 
 | Question | LeadProof |
 |---|---|
-| Why is this lead on my list? | Each lead stores a quoted sentence, its source URL, the fetch time and a hash of the saved page. `leadproof verify` re-opens the saved page and checks the quote is still there. No quote, no lead. |
+| Why is this lead on my list? | Each lead stores a quoted sentence, its source URL, the fetch time and a hash of the saved page. `leadproof verify` re-opens the saved page and checks the quote is still there. No quote means it is a prospect, never a lead, and the gate blocks it unless you click **Use anyway** on that one business. |
 | Can I trust the contact address? | Only addresses published on the source page, or supplied by you, can pass. Guessed addresses never pass. Named personal addresses need your review. |
 | What stops me emailing someone who opted out? | An append-only opt-out ledger, stored as hashes, applied last on every import and every run. An old backup cannot bring someone back. |
 | Does it send for me? | Not unless you turn it on. By default it only writes drafts that quote the evidence and carry your opt-out line and postal address. Optional sending uses your own SMTP (`sending.enabled`, app password in `.env`) in one of two modes. **`sending.mode: manual` (default):** you click Send in the local panel after approving an exact batch. **`sending.mode: auto` (opt-in):** you set it in your own config AND arm it in the panel for 1 to 14 days; a scheduler running `leadproof send auto` then sends only to leads you approved. No skill or assistant can arm it or send. Both modes: daily cap with warm-up, send window, random spacing, kill switch, and a gate and opt-out re-check before every message. See [Sending](docs/sending.md) and its risks. |
@@ -36,7 +36,90 @@ leadproof run
 leadproof ui                # local panel with dark and light themes
 ```
 
-Needs Python 3.10 or newer. Not on PyPI yet.
+Needs Python 3.10 or newer. Not on PyPI yet. The full walkthrough is under **Step by step** below.
+
+## Step by step
+
+Everything you need to run it is below. Deeper detail is linked from each step.
+
+### 1. Install and check the version
+
+```bash
+pip install git+https://github.com/Abhilashgupta2706/lead-proof     # Python 3.10+
+leadproof version            # prints the version, the commit and how it was installed
+```
+
+`pip show leadproof` only shows the version number. `leadproof version` (and the panel footer) also show the commit, so you can tell whether your environment has the latest engine. To update, run the same `pip install` again with `--force-reinstall --no-deps`.
+
+### 2. Make a working folder and a config
+
+```bash
+mkdir my-leads && cd my-leads
+leadproof init              # writes leadproof.config.yaml, .env and .gitignore lines
+leadproof doctor            # lists what is missing
+```
+
+Edit `leadproof.config.yaml`: your `offer` (name, company, a **real postal address**), `compliance.packs` for the countries you contact, `sources`, `signals` (phrases that mean "this business has my problem") and `icp.exclude_keywords` (anyone you must never contact). You can split it into `segments`, each with its own sources, signals and offer line. Full list: [config reference](docs/config-reference.md). In Claude Code, `/leadproof-setup` asks the questions and writes the same files.
+
+### 3. Find businesses
+
+```bash
+leadproof run --dry-run                 # shows what would be fetched, fetches nothing
+leadproof run                           # runs every source
+leadproof run --segment clinics         # only one segment; a segment run touches only that segment's queued work
+leadproof run --refetch                 # put finished and failed fetches back in the queue and fetch them again
+leadproof report                        # funnel: found, evidenced, prospects, contactable, passed the gate
+```
+
+The run result lists `failures` (which fetch failed and why, first 15). The free map servers sometimes answer with errors; run again with `--refetch`. `--refetch` only touches the segment you name if you pass `--segment`.
+
+### 4. Read the results: leads and prospects
+
+| | What it is | Gate | Score |
+|---|---|---|---|
+| **Lead** | A business with at least one verified quote from a real page | Normal gate | Up to 100 from signals, contact and fit |
+| **Prospect** | A listing with no verified quote (a map record, often with no website) | Blocked by the "evidence" rule | Capped at 40 from facts such as a published email or a phone number. **Not evidence of need.** |
+
+Open the panel with `leadproof ui`. The Leads tab shows a count for each filter (Evidenced, Prospects, My picks, Gate pass, Blocked, Approved) and a "Why this score" list on every card. The footer shows the engine version and commit.
+
+**Use anyway.** On a prospect card, **Use anyway** (confirm on the second click) marks that one business as your choice. It skips only the verified-quote rule. Everything else still applies: the opt-out ledger, your stop list, source terms, the guessed-address block, and your opt-out line, postal address and sender name in any message. Its draft makes no claim about the business; it says where you found it. **Undo** takes it back. It is only available in the local panel, only by your click, and it is tied to the email address it had when you clicked. Prospects with a phone number and no email have no email route; use the phone and keep your own notes.
+
+### 5. Optional AI judging with no API key
+
+AI judging finds real evidence on pages. With Claude Code on a Claude plan you need no key:
+
+1. In `leadproof.config.yaml` set `engine.mode: ai_assisted` and `ai.provider: agent`.
+2. `leadproof run` fetches pages and queues jobs, with no model call.
+3. In Claude Code run `/leadproof-judge`. It answers each job with a fit score and exact quotes and submits them. The code verifies every quote against the saved page, so the model can lose leads but cannot invent them. See [engine modes](docs/engine-modes.md) and [AI providers](docs/ai-providers.md) for keys (Anthropic, Gemini, OpenAI, Ollama).
+
+### 6. Optional search keys
+
+`search` is skipped unless a key is in `.env`: `BRAVE_SEARCH_API_KEY` (Brave) or SerpApi's key (see [sources](docs/sources.md)). It finds pages where a business states a need, which is the main way to get real evidence. Check the vendor's current free limits.
+
+### 7. Review, draft and export
+
+```bash
+leadproof approve <lead-id>      # you reviewed it (named personal addresses need this)
+leadproof draft generate         # drafts for leads that pass the gate (a Use anyway pick included)
+leadproof export --format xlsx   # leads, evidence and the opt-out ledger
+leadproof optout add someone@example.com
+```
+
+### 8. Optional sending, by your click only
+
+Sending is off until you set it up, and only a person clicking in the panel sends. No command, script or assistant can.
+
+1. Use a separate sending mailbox. In `leadproof.config.yaml` set `sending.enabled: true`, `sending.preset` (`gmail`, `outlook` or `custom`), `sending.daily_cap` and `sending.window`.
+2. Put `SMTP_USER` and `SMTP_PASSWORD` (an app password) in `.env`. Never in the config or git.
+3. `leadproof send test` checks the login and sends nothing.
+4. `leadproof draft generate`, then `leadproof send plan` prepares a batch. `leadproof ui`, Send tab: read every message, **Approve this exact batch**, type `SEND <count>`, click **Send now**.
+5. Record bounces and "stop" replies with `leadproof send bounce --email them@example.com`. `leadproof send stop` is the kill switch.
+
+Details and risks: [Sending](docs/sending.md). `sending.mode: auto` exists as an opt-in; read that page first.
+
+### 9. Keep it tidy
+
+`leadproof purge` deletes leads older than `compliance.retention_days`. `leadproof erase <lead-id>` erases one person and keeps an opt-out hash. `leadproof status` shows the last successful run. `leadproof verify` re-checks every saved quote.
 
 ### Install the skills
 
@@ -63,9 +146,9 @@ Details: [docs/modes/overview.md](docs/modes/overview.md). Nothing is hosted und
 
 ## What was tested, and what was not
 
-- 193 automated tests pass: evidence verification, the gate and rule packs, robots.txt handling, opt-out ledger, export and import (xlsx and CSV, formula payloads, newer-wins, schema versions), the Telegram message filter, the Google client against a fake API, the panel's security checks, and parity between the Python gate and the JavaScript gate used in modes 3A and 3B.
+- 227 automated tests pass: evidence verification, the gate and rule packs, robots.txt handling, opt-out ledger, export and import (xlsx and CSV, formula payloads, newer-wins, schema versions), the Telegram message filter, the Google client against a fake API, the panel's security checks, and parity between the Python gate and the JavaScript gate used in modes 3A and 3B.
 - **Not tested live:** real Google OAuth and Sheets, a real Telegram bot, Apps Script inside Google, GitHub Actions and Pages runs, Netlify, and the plugin install paths. These need your accounts. Each mode's guide lists the checks to run the first time.
-- **Yield is unmeasured.** Nobody has yet reported what share of pages in a given niche produce a usable, evidenced lead. Run `leadproof report` on your own data and post the numbers in an issue (there is a template). Treat any figure you read elsewhere, including from other tools, as unproven.
+- **Yield is small and was measured once.** In one live run on Pune, India (14 Dec 2026), free map data gave 32 dental-clinic prospects (1 with a published email, 6 with a phone) and 24 prospects for accountants, lawyers and estate agents (3 with an email, 10 with a phone), and **no** verified-quote leads. Map data finds businesses, not need; email addresses are rare in it; the public map server often returns errors. Evidence needs the website's own text, a search key or AI judging. One city, two niches, one machine: treat it as an example, not a benchmark. Run `leadproof report` on your own data and post the numbers in an issue (there is a template).
 
 ## Compared with other tools (read from each project's README on 12 Dec 2026)
 
@@ -75,7 +158,7 @@ Details: [docs/modes/overview.md](docs/modes/overview.md). Nothing is hosted und
 | Sends email | Optional, off by default: manual click, or opt-in auto armed by you | Yes, with limits | No | via Instantly |
 | Quote-verified evidence per lead | Yes, re-checkable | No | No | Yes, in drafts |
 | Compliance gate runs locally | Yes, on by default | Partly (opt-out, address, do-not-contact) | No | Checks before a batch |
-| Maturity | New, 0.1.0 | Large, about 10.8k stars | New, 0 stars | Unversioned |
+| Maturity | New, 0.2.x | Large, about 10.8k stars | New, 0 stars | Unversioned |
 
 LeadProof is smaller on purpose. If you want a full find-write-send-reply loop, look at Sellbird. If you want a crawler engine for local businesses, look at datix. These notes may be out of date; check the projects.
 

@@ -40,7 +40,7 @@ Applied in this order, each counted in the run report:
 
 1. `icp.exclude_keywords` (global, plus the segment's own): a match drops the page and writes a line to the provenance log. This is how you keep out industries you must not contact.
 2. The segment's `keywords` (or `icp.keywords` with no segments): if set, a page must match at least one.
-3. No signal sentence found: dropped (`dropped_no_evidence`).
+3. No signal sentence found: a map listing (`osm`) is kept as a **prospect** (no evidence row, score capped at 40, blocked by the gate unless you click Use anyway); any other page is dropped (`dropped_no_evidence`).
 4. Domain or address already on the opt-out ledger: skipped.
 5. `budget.max_new_leads_per_run`.
 
