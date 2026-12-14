@@ -106,3 +106,25 @@ def test_dns_columns_have_one_writer():
     import pathlib, re
     src = pathlib.Path(__file__).resolve().parents[1] / "src"
     assert {p.name for p in src.rglob("*.py") if re.search(r"\.set_dns\(", p.read_text(encoding="utf-8"))} == {"dnscheck.py"}
+
+
+def test_no_ai_call_is_made_for_a_lead_with_no_usable_email(dead):
+    """No email, a dead domain or a blocked lead: skipped before any model call, so no tokens are spent."""
+    cfg, store, q, state = dead
+    calls = []
+    def counting(url, headers, payload):
+        calls.append(1)
+        return reply()
+    dnscheck.refresh_lead(store, cfg, q["id"])                                      # dead domain
+    with pytest.raises(ValueError):
+        draftmod.write_with_ai(store, cfg, q["id"], force=True, transport=counting)
+    store.db.execute("UPDATE leads SET status='approved' WHERE id=?", (q["id"],)); store.db.commit()
+    cfg["ai"]["provider"] = "anthropic"
+    assert draftmod.generate_all(store, cfg, use_ai=True)["ready"] == 0           # the --ai batch path skips it too
+    store.db.execute("UPDATE leads SET email='', mail_dns='' WHERE id=?", (q["id"],)); store.db.commit()   # no email at all
+    with pytest.raises(draftmod.NoEmail):
+        draftmod.write_with_ai(store, cfg, q["id"], force=True, transport=counting)
+    assert draftmod.generate_all(store, cfg, use_ai=True)["ready"] == 0
+    from leadproof import panel
+    assert panel._draft_view(store, q["id"], cfg) is None
+    assert calls == []                                                               # not a single model call

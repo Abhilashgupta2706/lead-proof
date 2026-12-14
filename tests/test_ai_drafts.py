@@ -222,3 +222,32 @@ def test_saving_an_edit_rebuilds_the_closing_lines_from_the_current_config(appro
     out = draftmod.edit_draft(store, cfg, r["draft"], "My subject", mine)             # the box still holds the OLD address
     row = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
     assert out["passed"] and "000000 411033" in row["body"] and "my own words go here" in row["body"]
+
+
+def test_a_lead_without_an_email_never_gets_an_email_draft(osm_run, monkeypatch):
+    cfg, store, _ = osm_run
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    cfg["ai"]["provider"] = "anthropic"
+    q = by_name(store)["Phone Only Clinic"]                              # phone only
+    store.set_manual_use(q["id"], True, "t"); comp.Gate(store, cfg).run_all()
+    store.set_status(q["id"], "approved", "panel")
+    with pytest.raises(draftmod.NoEmail):
+        draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    assert draftmod.generate_all(store, cfg)["ready"] == 0
+    assert store.db.execute("SELECT COUNT(*) FROM drafts WHERE lead_id=?", (q["id"],)).fetchone()[0] == 0
+    from leadproof import panel
+    store.db.execute("INSERT INTO drafts (id,lead_id,subject,body,status,created_at) VALUES ('d9',?, 'x','y','blocked','2026-12-14T00:00:00.000Z')", (q["id"],))
+    store.db.commit()
+    assert panel._draft_view(store, q["id"], cfg) is None                # an old stray draft is not shown either
+
+
+def test_postal_address_reason_says_what_it_expects(approved):
+    cfg, store, q = approved
+    cfg["offer"]["postal_address"] = "Pune, MH, India 411033"
+    cfg["offer"]["sender_company"] = ""
+    r = draftmod.write_with_ai(store, cfg, q["id"], transport=tr(reply()))
+    body = store.db.execute("SELECT body FROM drafts WHERE id=?", (r["draft"],)).fetchone()[0]
+    assert r["passed"] and "Pune, MH, India 411033" in body                      # a brand-new draft carries the full address
+    cfg["offer"]["postal_address"] = "Other Road 5"
+    res = comp.Gate(store, cfg).check_draft(store.get_lead(q["id"]), "S", body)
+    assert any("it expects: Other Road 5" in x["detail"] for x in res.reasons if x["rule"] == "postal_address")

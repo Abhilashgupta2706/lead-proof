@@ -182,7 +182,7 @@ class Gate:
         if rules["require_postal_address"]:
             addr = norm_ws(offer.get("postal_address", ""))
             if not addr or addr.casefold() not in nbody.casefold():
-                reasons.append({"rule": "postal_address", "detail": "draft must include the sender's postal address from config"})
+                reasons.append({"rule": "postal_address", "detail": "draft must include the sender's postal address from config" + (f" (it expects: {addr})" if addr else " (offer.postal_address is empty in the config)")})
         if rules["require_sender_identity"]:
             who = norm_ws(offer.get("sender_name", ""))
             if not who or who.casefold() not in nbody.casefold():
