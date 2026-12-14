@@ -121,7 +121,14 @@ def refresh_lead(store, cfg, lead_id: str, cache: dict | None = None) -> dict:
     mail = site = ""
     if lead["email"]:
         dom = domain_of(lead["email"])
-        mail = cache.setdefault(("m", dom), mail_status(dom))
+        if ("m", dom) not in cache:
+            m = mail_status(dom)
+            if m == "unknown":
+                import time as _t
+                _t.sleep(0.5)
+                m = mail_status(dom)
+            cache[("m", dom)] = m
+        mail = cache[("m", dom)]
     if lead["domain"]:
         site = cache.setdefault(("s", lead["domain"]), site_status(lead["domain"]))
     store.set_dns(lead_id, mail, site)
@@ -134,7 +141,7 @@ def refresh_all(store, cfg, only_unchecked: bool = False, cache: dict | None = N
     for lead in store.all_leads():
         if lead["status"] in ("suppressed", "contacted", "rejected") or not (lead["email"] or lead["domain"]):
             continue
-        if only_unchecked and (lead["dns_checked_at"] or ""):
+        if only_unchecked and (lead["dns_checked_at"] or "") and "unknown" not in (lead["mail_dns"] or "", lead["site_dns"] or ""):
             continue
         r = refresh_lead(store, cfg, lead["id"], cache)
         n["checked"] += 1

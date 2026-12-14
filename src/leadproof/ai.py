@@ -115,6 +115,20 @@ def _post(url, headers, payload, timeout, transport=None):
         raise AIError(f"could not reach the AI provider: {getattr(e, 'reason', e)}") from None
 
 
+ANTHROPIC_MIN_TOKENS = 2000      # headroom for models that think before they answer: thinking tokens count toward max_tokens
+
+
+def _anthropic_thinking(model: str) -> dict:
+    """Short replies do not need thinking. Haiku 5.x thinks by default and used up the old 400-token limit, which looked like a format error.
+    Haiku 5.x accepts thinking off at the default effort; Sonnet 5.5 takes between_tools; other models are left alone (the larger limit covers them)."""
+    m = (model or "").lower()
+    if m.startswith("claude-haiku-5"):
+        return {"thinking": {"type": "disabled"}}
+    if m.startswith("claude-sonnet-5-5"):
+        return {"thinking": {"type": "between_tools"}}
+    return {}
+
+
 def complete(cfg, system: str, user: str, transport=None, timeout: int | None = None) -> str:
     """Send one prompt to the configured provider and return the reply text."""
     s = settings(cfg)
@@ -131,9 +145,15 @@ def complete(cfg, system: str, user: str, transport=None, timeout: int | None = 
         raise AIConfigError(f"{KEY_ENV[p]} is missing. Put it in .env (never in the config or in chat).")
     t, n = (timeout or s["timeout"]), s["max_output_tokens"]
     if p == "anthropic":
-        r = _post(f"{s['base_url']}/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                  {"model": s["model"], "max_tokens": n, "system": system, "messages": [{"role": "user", "content": user}]}, t, transport)
-        return "".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text").strip()
+        body = {"model": s["model"], "max_tokens": max(n, ANTHROPIC_MIN_TOKENS), "system": system, "messages": [{"role": "user", "content": user}]}
+        body.update(_anthropic_thinking(s["model"]))
+        r = _post(f"{s['base_url']}/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"}, body, t, transport)
+        text = "".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text").strip()
+        if r.get("stop_reason") == "max_tokens" or not text:
+            # Thinking tokens count toward max_tokens: an empty or cut-off reply is a budget problem, not a format problem.
+            raise AIError(f"the model stopped with stop_reason={r.get('stop_reason')!r} and {'no text' if not text else 'a cut-off reply'}; "
+                          "raise ai.max_output_tokens or choose another ai.draft_model")
+        return text
     if p == "gemini":
         r = _post(f"{s['base_url']}/v1beta/models/{s['model']}:generateContent", {"x-goog-api-key": key},
                   {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],

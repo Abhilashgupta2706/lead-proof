@@ -10,6 +10,7 @@ from .util import domain_of, new_id, normalize_email, now_iso, sha256
 
 MERGEABLE = ("email", "domain", "company", "name", "role_title", "url", "country", "phone", "notes")
 LISTING_HOSTS = ("openstreetmap.org",)
+from .emailcheck import FREE as FREE_MAIL
 PROTECTED_COLUMNS = ("manual_use", "manual_use_email", "mail_dns", "site_dns", "dns_checked_at", "fetch_status")
 STATUSES = ("new", "evidenced", "gated", "approved", "rejected", "exported", "contacted", "suppressed")
 
@@ -110,6 +111,7 @@ class Store:
                          ("site_dns", "TEXT DEFAULT ''"), ("dns_checked_at", "TEXT DEFAULT ''"), ("fetch_status", "TEXT DEFAULT ''")):
             if col not in lcols:
                 self.db.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
+        self.db.execute("UPDATE leads SET domain='' WHERE domain IN (%s)" % ",".join("?" * len(FREE_MAIL)), tuple(FREE_MAIL))   # older runs took gmail.com as a site
         dcols = {r[1] for r in self.db.execute("PRAGMA table_info(drafts)")}
         for col, ddl in (("ai", "INTEGER DEFAULT 0"), ("reviewed_hash", "TEXT DEFAULT ''"), ("note", "TEXT DEFAULT ''")):
             if col not in dcols:
@@ -191,7 +193,7 @@ class Store:
         lid = lead_id or new_id()
         f = {k: (fields.get(k) or "") for k in MERGEABLE}
         f["email"] = normalize_email(f["email"])
-        f["domain"] = domain_of(f["domain"] or f["email"] or f["url"])
+        f["domain"] = domain_of(f["domain"] or (f["email"] if domain_of(f["email"]) not in FREE_MAIL else "") or f["url"])   # gmail.com is not a business's website
         if f["domain"] in LISTING_HOSTS:       # a directory record's own host is not the business's domain
             f["domain"] = ""
         meta = {k: (field_ts or {}).get(k, ts) for k in MERGEABLE if f[k]}
@@ -294,6 +296,8 @@ class Store:
     def add_optout(self, kind: str, value: str, source: str = "manual", note: str = "", added_at: str | None = None, key_hash: str | None = None):
         if kind not in ("email", "domain"):
             raise ValueError("kind must be email or domain")
+        if kind == "domain" and domain_of(value) in FREE_MAIL and not key_hash:
+            raise ValueError("a free mail provider cannot be opted out as a whole: opt out the address instead")
         key = key_hash or optout_key(kind, value)
         cur = self.db.execute("INSERT OR IGNORE INTO optouts VALUES (?,?,?,?,?)", (key, kind, added_at or now_iso(), source, note))
         self.db.commit()

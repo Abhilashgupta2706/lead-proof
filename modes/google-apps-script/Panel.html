@@ -403,6 +403,7 @@ function leadCard(l,reload){
     prospect?$('span',{class:'tag '+(l.manual_use?'warn':'')},l.manual_use?'No evidence · your choice':'No evidence'):$('span',{class:'tag ok'},svg(ICON.check),'Evidence verified'),
     state?$('span',{class:'tag '+(l.status==='suppressed'?'bad':done?'ok':'')},state):null,
     l.mail_dns==='nxdomain'?$('span',{class:'tag bad'},svg(ICON.x),'Domain does not exist: email will bounce'):l.mail_dns==='no_mail'?$('span',{class:'tag bad'},svg(ICON.x),'No mail server: email will bounce'):null,
+    l.mail_dns==='unknown'?$('span',{class:'tag warn'},'Mail domain could not be checked: will retry'):null,
     (l.site_dns==='nxdomain'||l.fetch_status==='dns')?$('span',{class:'tag warn'},'Website does not resolve'):null,
     l.fetch_status==='robots'?$('span',{class:'tag warn'},'Site asks not to be read (robots.txt)'):l.fetch_status==='ssl'?$('span',{class:'tag warn'},'Site certificate is invalid or expired'):/^http_/.test(l.fetch_status||'')?$('span',{class:'tag warn'},'Site returned an error ('+l.fetch_status.slice(5)+')'):(l.fetch_status==='timeout'||l.fetch_status==='other')?$('span',{class:'tag warn'},'Site could not be read'):null,
     freeMail(l.email)?$('span',{class:'tag bad'},svg(ICON.x),'Personal mail address ('+(l.email.split('@')[1]||'')+'): not a business inbox. Check it is really theirs.'):otherDomain(l)?$('span',{class:'tag warn'},'Email is on a different domain than the website: check it is theirs'):null,

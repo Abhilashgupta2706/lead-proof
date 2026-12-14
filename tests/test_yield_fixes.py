@@ -124,3 +124,15 @@ def test_classify_fetch_error():
     assert classify_fetch_error("<urlopen error [Errno 11001] getaddrinfo failed>") == "dns"
     assert classify_fetch_error("blocked: robots.txt disallows https://x.example") == "robots"
     assert classify_fetch_error("HTTP 503") == "http_503" and classify_fetch_error("timed out") == "timeout" and classify_fetch_error("weird") == "other"
+
+
+def test_cloudflare_email_decoding():
+    from leadproof.fetch import decode_cfemail, _TextParser
+    key = 0x5A
+    addr = "info@clinic.example"
+    h = "%02x" % key + "".join("%02x" % (ord(c) ^ key) for c in addr)
+    assert decode_cfemail(h) == addr
+    p = _TextParser("https://clinic.example/")
+    p.feed('<a href="/cdn-cgi/l/email-protection#%s">x</a><span data-cfemail="%s"></span>' % (h, h))
+    assert p.emails == [addr, addr] and p.links == []
+    assert decode_cfemail("zz") == ""
