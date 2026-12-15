@@ -86,3 +86,14 @@ def test_draft_warning_is_printed(tmp_path, monkeypatch, capsys):
     assert "WARNING: Get written approval before client work." in capsys.readouterr().err
     main(["draft", "list"])
     assert "WARNING" not in capsys.readouterr().err
+
+
+def test_doctor_agent_provider_needs_no_key_and_prints_no_empty_name(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    cfgp = tmp_path / "leadproof.config.yaml"
+    cfgp.write_text(cfgp.read_text() + "\nai:\n  provider: agent\n")
+    capsys.readouterr()
+    main(["doctor"])
+    out = capsys.readouterr().out
+    assert "AI:  is not set" not in out and "is not set; `--ai`" not in out
