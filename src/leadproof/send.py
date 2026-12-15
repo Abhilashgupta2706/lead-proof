@@ -212,7 +212,8 @@ def plan(store, cfg, limit: int = 100, only_approved: bool = False, only_drafts=
     gate = Gate(store, cfg)
     entries, skipped, seen = [], [], set()
     dns_cache: dict = {}
-    for d in store.db.execute("SELECT * FROM drafts WHERE status='ready' ORDER BY created_at DESC"):
+    # fetchall: an open cursor pins a read snapshot, and a write after another connection committed then fails at once with "database is locked"
+    for d in store.db.execute("SELECT * FROM drafts WHERE status='ready' ORDER BY created_at DESC").fetchall():
         lead, e = _entry(store, d)
         if lead is None or lead["id"] in seen:
             continue
