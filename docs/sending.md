@@ -47,7 +47,7 @@ Honest limit: a program running as you on your own computer that can read the pa
 - **Checked again just before each message:** the compliance gate, the opt-out ledger (your stop list lives there), your opt-out line and postal address in the body (required whatever rule packs say), and that the lead has not been contacted.
 - **Pacing:** an optional send window (none by default, so you choose your own hours; worth setting if you use auto mode), a daily cap (default 25) with a warm-up ramp (starts at 5, adds 2 a day, up to the cap), and a random wait of 45 to 180 seconds between messages.
 - **Kill switch:** `leadproof send stop` or the panel's Stop. It also trips by itself after 3 failures in a row, or when 2 or more of your last 20 messages bounced and that is 10% or more. `send resume` clears it after you fix the cause.
-- **Bounces:** LeadProof does not read your inbox. When you see a bounce or a "stop" reply, run `leadproof send bounce --email them@example.com`. That adds the address to the permanent opt-out ledger and counts toward the kill switch.
+- **Bounces:** By default LeadProof does not read your inbox (an optional read-only check exists: [Inbox](inbox.md)). When you see a bounce or a "stop" reply, run `leadproof send bounce --email them@example.com`. That adds the address to the permanent opt-out ledger and counts toward the kill switch.
 - **Log:** every attempt (sent, failed, refused, bounce) goes to the `sent_log` table in your local database. The password is never stored or printed.
 - Sent leads become `contacted`, and a lead is never sent a second cold message.
 

@@ -107,9 +107,10 @@ DEFAULT_SUBJECT = "A question about {company}"
 
 
 def sender_block(offer) -> str:
-    """Name, trading name and postal address, one per line, each once (a trading name equal to the name is not repeated)."""
+    """Name, trading name, your own signature lines (offer.signature_lines, e.g. a portfolio link) and postal address, one per line, each once."""
     lines, seen = [], set()
-    for v in (offer.get("sender_name", ""), offer.get("sender_company", ""), offer.get("postal_address", "")):
+    extra = [str(x) for x in (offer.get("signature_lines") or [])]
+    for v in (offer.get("sender_name", ""), offer.get("sender_company", ""), *extra, offer.get("postal_address", "")):
         v = (v or "").strip()
         if v and norm_ws(v).casefold() not in seen:
             seen.add(norm_ws(v).casefold())

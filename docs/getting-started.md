@@ -1,5 +1,7 @@
 # Getting started
 
+New here? The [Setup checklist](setup-checklist.md) lists every step you must do and every setting you may change.
+
 This takes about ten minutes. You need Python 3.10 or newer and a folder to keep your data in.
 
 ## 1. Install

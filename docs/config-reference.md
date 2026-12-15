@@ -17,6 +17,7 @@ Optional. `show` (default true), `author`, `bio`, `links` (list of `{label, url}
 | `sender_name`, `sender_company` | Named in every draft. The gate blocks a draft that does not contain `sender_name`. |
 | `postal_address` | Required in drafts by the `strict`, `can-spam` and `casl` packs. |
 | `reply_to` | Informational. |
+| `signature_lines` | Default empty. Up to 4 short one-line texts printed in the signature, between your name or company and your postal address, in every template and AI draft. Typical use: `["Portfolio: https://example.com"]`. They are plain text you wrote, never sent to a model as instructions. Leave empty for no extra lines. Only the engine's template drafts use it; drafts you write by hand are yours. |
 
 ## `icp`
 | Key | Meaning |
@@ -36,29 +37,12 @@ List of `{name, keywords: [..], weight}`. `weight` 1 to 100. A keyword matches w
 If the page names an owner or manager in one sentence (for example "Priya Nair, Founder"), the lead gets `name` and `role_title`, plus a verified `decision-maker` evidence row (worth 5 points). Nothing is guessed from outside the page. A named personal email still goes through `compliance.personal_email`.
 
 ### `email_check`
-`email_check: {mx: false}`. After each run every lead address is checked for syntax, disposable domains, free providers and role addresses. With `mx: true` the domain (never the address) is looked up through Cloudflare DNS over HTTPS. Invalid addresses (bad syntax, disposable, no MX) are removed from the lead and logged; risky ones (free provider, role address) stay and are logged. "ok" never proves a mailbox exists.
+`email_check: {mx: false, dns: true}`. After each run every lead address is checked for syntax, disposable domains, free providers and role addresses. Invalid addresses (bad syntax, disposable) are removed from the lead and logged; risky ones (free provider, role address) stay and are logged. "ok" never proves a mailbox exists.
 
-## `segments` (several audiences in one config)
-
-Each segment is its own audience with its own targeting. Leads are tagged with the segment that found them, and `leadproof report` breaks the funnel down by segment so you can see which audience actually yields.
-
-```yaml
-segments:
-  - name: startups                 # required, unique
-    keywords: [startup, seed]      # page must mention one (falls back to icp.keywords if omitted)
-    exclude_keywords: []           # added to the global icp.exclude_keywords, never replaces them
-    signals:                       # falls back to the global signals if omitted
-      - {name: needs-cto, keywords: ["need a fractional cto"], weight: 40}
-    sources:                       # same format as global sources, fetched for this segment only
-      - {type: search, queries: ["seed startup need a fractional cto"]}
-    offer_line: "I act as a fractional CTO for early teams."   # replaces offer.description in drafts
-    score_bonus: 20                # added to the score of leads with verified evidence (use it for priority)
-    buyer_roles: [founder, ceo]    # who to address; used by agents when drafting
-    regions: [US, GB]              # informational
-    tone: warm and brief           # overrides draft.tone
-```
-
-Global `sources` and `signals` still work and have no segment. Global `icp.exclude_keywords` always apply to every segment, which is how you keep an industry out of everything. If two segments list the same page it is fetched once per segment, because what counts as evidence differs. Google-only mode (Apps Script) ignores segments; run one Sheet per audience there.
+| Key | Default | Meaning and when to change it |
+|---|---|---|
+| `mx` | `false` | Old extra check: look up the domain's mail server while checking the address. Leave it off; `dns` does this better. |
+| `dns` | `true` | Checks whether the mail domain exists and has a mail server. Only the DOMAIN (never the address) goes to Cloudflare, then Google, over DNS-over-HTTPS. A domain that does not exist or has no mail server makes the gate block email for that lead (the phone stays). It is rechecked at Approve and before every batch. A lookup that fails is "unknown" and blocks nothing. Set `false` to stay fully offline (tests do), at the cost of sending to dead domains. |
 
 ## `sources`
 List of entries with a `type`:
@@ -110,8 +94,26 @@ List of entries with a `type`:
 | `GOOGLE_REFRESH_TOKEN` | CI only. Print with `leadproof backup token`. |
 | `LEADPROOF_SHEET_ID` | CI only. The backup Sheet id. |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot. |
+| `BRAVE_SEARCH_API_KEY`, `SERPAPI_API_KEY` | Optional `search` source. Without one the search source is skipped. |
+| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` | Sending (off by default). `SMTP_FROM` only if it differs from the user; host, port and security only for `preset: custom`. See [Sending](sending.md). |
+| `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_PORT` | Optional read-only inbox check. See [Inbox](inbox.md). |
 | `LEADPROOF_PANEL_PIN` | Required for `leadproof ui --lan`, at least 6 characters. |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Read only by `draft generate --ai`, for the provider you chose in `ai.provider`. Ollama needs none. |
+
+## `ai`
+Only used when you ask for AI (see [AI providers](ai-providers.md)). Keys go in `.env`, never here.
+
+| Key | Default | Meaning and when to change it |
+|---|---|---|
+| `provider` | `anthropic` | `none` (no AI at all), `agent` (no key: your own agent session answers), `anthropic`, `gemini`, `openai` or `ollama`. Set `none` if you never want a model call. |
+| `model` | blank | Blank picks a default for anthropic and gemini. Required for openai and ollama. Models get retired: check the vendor's list. |
+| `base_url` | blank | Blank is the vendor's address. Set it for Ollama on another machine or an OpenAI-compatible server. |
+| `max_output_tokens` | 400 | Most tokens a reply may use. Raise it only if replies are cut off (the engine raises small values for some models). |
+| `timeout_seconds` | 60 | Wait for the provider before giving up on one call. |
+| `draft_on_approve` | `true` | In the panel, Approve makes the AI write the subject and body, which you then read, edit and save. Needs a draft provider with a key. `false` keeps template drafts. |
+| `draft_provider`, `draft_model`, `draft_base_url` | blank | Use a different provider/model only for that draft. Blank follows `provider`. Typical: judging on `agent` (free), drafting on `anthropic`. |
+| `gemini_paid_tier_confirmed` | `false` | Gemini's free quota may train on your data. Turn billing on, then set `true`. Gemini is refused until you do. |
+| `price_in_per_mtok_usd`, `price_out_per_mtok_usd` | 0 | Your provider's list prices, only for the dollar estimate in `run --dry-run`. |
 
 ## engine
 
@@ -124,11 +126,22 @@ List of entries with a `type`:
 | `allowed_hosts` | `[]` | Hosts an AI plan may point web or feed sources at (https only). Empty means search queries only. |
 | `use_plan` | false | Use the accepted `leadproof-data/ai-plan.yaml`. |
 
-`ai` also takes `price_in_per_mtok_usd` and `price_out_per_mtok_usd` (your provider's list prices, for the dollar estimate in `run --dry-run`) and `provider: agent` (no key; your agent does the AI).
-
 ## How exclusion keywords match
 
 Case-insensitive, at the start of a word, with any punctuation or spaces between words. `rfid` also catches `rfids`. Company names are matched on their core: trailing legal suffixes (Pvt, Private, Ltd, Limited, LLP, Inc, Corp, Co, GmbH, LLC, Pte, PLC, and "India" or "(I)" after one of those) are dropped, so `Acme Pvt Ltd`, `Acme Private Limited` and `Acme (I) Ltd` all exclude each other's pages. A short ALL-CAPS acronym such as `ACMX` matches as a whole word only. Domains work too: `example-corp.in` also catches `hr@example-corp.in`. Matching errs toward excluding: a generic core such as `Global Pvt Ltd` excludes every page that says "Global". Use the full distinctive name.
+
+## inbox
+
+Optional and off. Read-only: see [Inbox](inbox.md). Credentials are never in the config: `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD` (and `IMAP_PORT` if not 993) go in `.env`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | false | Turns the inbox check on. |
+| `allowed_users` | `[]` | The one mailbox it may read. If `IMAP_USER` is not listed, nothing connects. |
+| `mailbox` | `INBOX` | Folder to read. |
+| `port` | 993 | IMAP port (TLS). `IMAP_PORT` in `.env` overrides it. Leave it unless your provider says otherwise. |
+| `max_per_run` | 100 | Most messages fetched per check. |
+| `retention_days` | 90 | Stored reply snippets are deleted after this. |
 
 ## sending
 
