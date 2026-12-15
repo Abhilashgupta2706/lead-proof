@@ -9,7 +9,8 @@ import unicodedata
 from .compliance import Gate, waived
 from .config import segment_settings
 from .site_cues import BOOSTERS
-from .util import new_id, norm_ws, now_iso
+from .db import LISTING_HOSTS
+from .util import domain_of, new_id, norm_ws, now_iso
 
 DEFAULT_TEMPLATE = """Hi {first_name},
 
@@ -119,7 +120,11 @@ def sender_block(offer) -> str:
 
 
 def source_name(lead) -> str:
-    return "OpenStreetMap, a public map" if (lead["source"] or "").startswith("osm") else "a public listing"
+    if not (lead["source"] or "").startswith("osm"):
+        return "a public listing"
+    if domain_of(lead["url"]) in LISTING_HOSTS:
+        return "OpenStreetMap, a public map"
+    return "OpenStreetMap, a public map that lists your website"      # the link that follows is the business's own site
 
 
 def render(cfg, lead, evidence, offer_override: str | None = None, paragraph: str | None = None) -> tuple[str, str]:

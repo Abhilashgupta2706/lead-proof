@@ -79,6 +79,13 @@ def upsert_lead(store, cfg, c: dict, stats: dict):
         if up is not None:
             store.update_fields(up["id"], {"email": email}, email_origin=origin)
             lead = store.get_lead(up["id"])
+    if lead is None and domain:
+        # an earlier run could not read this site and kept the map entry: this is the same business, not a second lead
+        r = store.db.execute("SELECT * FROM leads WHERE domain=? AND url=? AND fetch_status!='' AND status='new' AND source='osm'", (domain, c.get("url", ""))).fetchone()
+        if r is not None:
+            if email and r["email_origin"] == "provided":      # the map's own address: the site's address replaces it
+                store.update_fields(r["id"], {"email": email}, email_origin=origin)
+            lead = store.get_lead(r["id"])
     listing_only = not email and not domain          # a map entry with no website and no address: counted apart, so a long list of them cannot use up the cap and crowd out businesses with a website
     bucket = "new_listings" if listing_only else "new_leads"
     if lead is None:
@@ -91,6 +98,8 @@ def upsert_lead(store, cfg, c: dict, stats: dict):
             source=c.get("source", ""), segment=c.get("segment", ""), email_origin=origin if email else "none")
         stats[bucket] = stats.get(bucket, 0) + 1
         return lid
+    if email and origin == "published":
+        store.mark_published(email, domain)
     return lead["id"]
 
 
@@ -110,6 +119,8 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         stats["off_icp"] += 1
         return
     email = normalize_email(cand.email)
+    if cand.fetch_status and domain and not store.find_match(email=email) and store.db.execute("SELECT 1 FROM leads WHERE domain=? AND url=?", (domain, cand.url)).fetchone():
+        return     # this site could not be read this time and its map entry is already a lead: nothing to add
     if engine_ai.mode(cfg) == "ai_full":
         # AI reads the page. Exclusions ran above, the ledger runs now, both BEFORE any text goes to a model.
         if store.is_opted_out(email, domain) or not text:
@@ -118,6 +129,8 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
         if stats["ai_queued"] >= cfg["budget"]["max_new_leads_per_run"]:
             stats["capped"] += 1
             return
+        if email and cand.email_origin == "published":
+            store.mark_published(email, domain)    # an unchanged page queues no new job, so the upgrade cannot wait for one
         h = ev.save_snapshot(cfg.snapshot_dir, text)
         payload = {"cand": {"source": cand.source, "url": cand.url, "title": cand.title, "company": cand.company, "name": cand.name,
                             "email": email, "email_origin": cand.email_origin if email else "none", "country": cand.country,

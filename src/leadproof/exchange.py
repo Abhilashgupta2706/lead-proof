@@ -299,7 +299,7 @@ def apply_plan(store: Store, plan: Plan, snapshot_dir: Path | None = None) -> di
         if it["action"] == "new":
             lid = store.add_lead(
                 {k: row.get(k, "") for k in MERGEABLE}, lead_id=it["lead_id"] if len(it["lead_id"]) == 32 else None,
-                source=row.get("source", "import"), segment=row.get("segment", "") or "", email_origin=row["email_origin"],
+                source=row.get("source", "import"), segment=row.get("segment", "") or "", email_origin="provided" if row.get("source") == "osm" and row["email_origin"] == "published" else row["email_origin"],   # a map address is never "published by the business" on import
                 ts=row.get("created_at") or now_iso(), field_ts=row["_fu"], status=row.get("status") or "new")
             store.db.execute("UPDATE leads SET score=?, reviewed=?, updated_at=? WHERE id=?",
                              (row["score"], row["reviewed"], row.get("updated_at") or now_iso(), lid))

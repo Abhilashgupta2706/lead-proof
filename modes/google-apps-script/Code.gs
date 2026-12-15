@@ -86,9 +86,11 @@ function get_(url, state) {
   if (!state.robots[origin]) {
     var rr = UrlFetchApp.fetch(origin + '/robots.txt', { muteHttpExceptions: true, headers: { 'User-Agent': UA } });
     var code = rr.getResponseCode();
-    state.robots[origin] = code === 200 ? { txt: rr.getContentText(), all: false } : { txt: '', all: code === 401 || code === 403 };
+    if (code === 429 || code >= 500) state.robots[origin] = { err: 'could not check crawl rules: HTTP ' + code };   // asked once per run
+    else state.robots[origin] = code === 200 ? { txt: rr.getContentText(), all: false } : { txt: '', all: code === 401 || code === 403 };
   }
   var rb = state.robots[origin];
+  if (rb.err) throw new Error(rb.err);
   if (rb.all || !LP.robotsAllows(rb.txt, 'leadproof', path)) { var e = new Error('robots.txt disallows ' + url); e.blocked = true; throw e; }
   var last = state.last[origin]; if (last) { var gap = state.delay * 1000 - (Date.now() - last); if (gap > 0) Utilities.sleep(gap); }
   state.last[origin] = Date.now();
