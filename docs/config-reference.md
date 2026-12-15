@@ -130,6 +130,18 @@ List of entries with a `type`:
 
 Case-insensitive, at the start of a word, with any punctuation or spaces between words. `rfid` also catches `rfids`. Company names are matched on their core: trailing legal suffixes (Pvt, Private, Ltd, Limited, LLP, Inc, Corp, Co, GmbH, LLC, Pte, PLC, and "India" or "(I)" after one of those) are dropped, so `Acme Pvt Ltd`, `Acme Private Limited` and `Acme (I) Ltd` all exclude each other's pages. A short ALL-CAPS acronym such as `ACMX` matches as a whole word only. Domains work too: `example-corp.in` also catches `hr@example-corp.in`. Matching errs toward excluding: a generic core such as `Global Pvt Ltd` excludes every page that says "Global". Use the full distinctive name.
 
+## inbox
+
+Optional and off. Read-only: see [Inbox](inbox.md). Credentials are never in the config: `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD` (and `IMAP_PORT` if not 993) go in `.env`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | false | Turns the inbox check on. |
+| `allowed_users` | `[]` | The one mailbox it may read. If `IMAP_USER` is not listed, nothing connects. |
+| `mailbox` | `INBOX` | Folder to read. |
+| `max_per_run` | 100 | Most messages fetched per check. |
+| `retention_days` | 90 | Stored reply snippets are deleted after this. |
+
 ## sending
 
 Optional and off. See [Sending](sending.md). Credentials are never in the config: `SMTP_USER`, `SMTP_PASSWORD` (and `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM` for custom setups) go in `.env`.
