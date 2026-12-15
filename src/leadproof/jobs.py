@@ -44,7 +44,7 @@ REGISTRY: dict[str, dict] = {
     "run": S(["run"], "Find leads", "Fetches the places your config lists, reads them, checks every quote, scores and runs the compliance gate.",
              [F("dry_run", "bool", "Preview only: show the plan, fetch and save nothing", "--dry-run", default=True),
               F("refetch", "bool", "Read pages again even if seen recently", "--refetch"),
-              F("segment", "segments", "Only these areas of your config (none ticked = all)", "--segment"),
+              F("segment", "segments", "Only these areas of your settings (none ticked = all)", "--segment"),
               F("no_notify", "bool", "Do not send a Telegram summary (recommended)", "--no-notify", default=True),
               F("no_backup", "bool", "Do not push to Google (recommended)", "--no-backup", default=True)],
              group="Find", cost="Uses the internet; if AI judging is on it may use your AI key (the cap in budget.max_ai_calls_per_run applies)."),

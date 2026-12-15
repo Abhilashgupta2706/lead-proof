@@ -368,7 +368,7 @@ details.cmd>summary .cd{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-ori
 .jobsum{font-size:var(--fs-md);font-weight:600;margin:var(--s2) 0}
 .hist{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
 .btn.small{min-height:36px;padding:0 var(--s3);font-size:var(--fs-sm)}
-details.more{flex:1 1 100%}details.more>summary{cursor:pointer;color:var(--accent,#0e7490);font-weight:600;min-height:36px;display:flex;align-items:center}ul.lvl{margin:10px 0 0;padding-left:18px;color:var(--text-2);font-size:var(--fs-sm);display:grid;gap:4px}
+details.more{flex:1 1 100%}details.more{border:1px dashed var(--line);border-radius:10px;padding:0 12px}details.more>summary::before{content:'\25B8  '}details.more[open]>summary::before{content:'\25BE  '}details.more>summary{cursor:pointer;color:var(--accent,#0e7490);font-weight:600;min-height:36px;display:flex;align-items:center}@media(max-width:560px){dl{grid-template-columns:1fr}dt{margin-top:6px}body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}}.btn.danger.solid{background:#b42318;color:#fff;border-color:#b42318}ul.lvl{margin:10px 0 0;padding-left:18px;color:var(--text-2);font-size:var(--fs-sm);display:grid;gap:4px}
 details.rawout>summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 </style>
 </head>
@@ -723,7 +723,7 @@ function jobSummary(j){
  const o=jobJson(j.text),t=j.text||'';
  if(j.key==='run'&&o){
   if(o.dry_run){const segs=[...new Set((o.tasks||[]).map(x=>x.segment).filter(Boolean))],skip=o.search_skipped_no_key||[];
-   return 'Preview only: nothing was fetched or saved. A real run would do '+(o.planned_fetches||0)+' fetches'+(segs.length?' ('+segs.join(', ')+')':'')+'.'+(skip.length?' Web search is skipped because '+skip.join(', ')+' is not in your .env; the map search still runs.':'')+' To do it for real, press "Find leads and save" on Home.'}
+   return 'Preview only: nothing was fetched or saved. A real run would do '+(o.planned_fetches||0)+' fetches'+(segs.length?' ('+segs.join(', ')+')':'')+'.'+(skip.length?' Web search is switched off because no search key is set up; the map search still runs.':'')+' To do it for real, press "Find leads and save" on Home.'}
   return 'Done. '+(o.new_leads||0)+' new leads, '+(o.prospects||0)+' prospects without a verified quote yet, '+(o.pages||0)+' pages read'+(o.errors?', '+o.errors+' errors':'')+(o.capped?', '+o.capped+' left for the next run (a cap was reached)':'')+'.'+(o.notice?' '+o.notice:'')+' Open the Leads tab to look at them.'}
  if(j.key==='backup zip'){const m=t.match(/Backup written: (.+?) \(/);return m?'Backup saved to '+m[1]+'. It holds personal data: keep it private.':'Backup finished.'}
  if(j.key.startsWith('inbox')&&o&&'seen' in o)return 'Scanned your inbox read-only: '+o.seen+' messages looked at, '+(o.stored||0)+' kept ('+(o.reply||0)+' replies, '+(o.stop||0)+' stop requests, '+(o.maybe_stop||0)+' maybe-stop, '+(o.bounce||0)+' bounces). Open the Replies tab.'+(o.note?' '+o.note:'');
@@ -740,8 +740,8 @@ function jobBox(jobs){
  return $('section',{class:'card',style:'margin-top:12px',id:'jobbox','aria-live':'polite'},
   $('h3',{},j.title,' ',$('span',{class:'tag '+tagc},live?'running':j.status)),
   $('p',{class:'jobsum'},jobSummary(j)),
-  $('p',{class:'meta'},'Started '+fmtTime(j.started)+(j.ended?'. Ended '+fmtTime(j.ended):'')+(j.exit!=null&&j.status!=='cancelled'?'. Exit code '+j.exit:'')),
-  $('details',{class:'rawout',open:!ok},$('summary',{class:'meta'},ok?'Show the full output':'Output'),$('p',{class:'meta'},'Command: ',$('code',{},j.shown)),pre),
+  $('p',{class:'meta'},'Started '+fmtTime(j.started)+(j.ended?'. Ended '+fmtTime(j.ended):'')+(j.exit&&j.status!=='cancelled'?'. Exit code '+j.exit:'')),
+  $('details',{class:'rawout',open:!ok},$('summary',{class:'meta'},ok?'Show details':'Output'),$('p',{class:'meta'},'Command: ',$('code',{},j.shown)),pre),
   $('div',{class:'actions'},live?$('button',{class:'btn danger stop',type:'button',onclick:go(()=>rapi('/api/jobs/'+j.id+'/cancel',{}),'Stopped')},'Stop this job'):null),
   others.length?$('div',{class:'hist'},$('span',{class:'meta'},'Earlier:'),...others.map(x=>$('button',{class:'btn small',type:'button',title:fmtTime(x.started),onclick:()=>{curJob=x.id;render()}},x.title+' · '+jobTime(x.started)+' · '+x.status))):null);
 }
@@ -758,14 +758,14 @@ function cmdForm(c,onRun){
   const id='f-'+c.key.replace(/\W/g,'-')+'-'+f.name;
   if(f.kind==='bool'){const cb=$('input',{type:'checkbox',id,checked:!!f.default});vals[f.name]=()=>cb.checked;return $('label',{class:'chk',for:id},cb,' ',f.label)}
   if(f.kind==='segments'){const boxes=(f.choices||[]).map(n=>{const cb=$('input',{type:'checkbox',value:n});return $('label',{class:'chk'},cb,' '+n)});vals[f.name]=()=>boxes.map(l=>l.firstChild).filter(b=>b.checked).map(b=>b.value);
-   return $('fieldset',{class:'seg'},$('legend',{},f.label),boxes.length?boxes:$('span',{class:'meta'},'Your config has no named groups, so everything in it is used.'))}
+   return $('fieldset',{class:'seg'},$('legend',{},f.label),boxes.length?boxes:$('span',{class:'meta'},'Everything in your settings will be searched.'))}
   if(f.kind==='choice'){const sel=$('select',{id},$('option',{value:''},'(any)'),...f.choices.map(x=>$('option',{value:x,selected:x===f.default},x)));vals[f.name]=()=>sel.value;return $('label',{for:id},f.label,sel)}
   const inp=$('input',{id,type:f.kind==='int'?'number':'text',min:f.lo,max:f.hi,autocomplete:'off',required:f.required});vals[f.name]=()=>inp.value;return $('label',{for:id},f.label+(f.required?' (required)':''),inp)});
  const collect=()=>Object.fromEntries(c.fields.map(f=>[f.name,vals[f.name]()]));
  return {rows,collect};
 }
 function sentence(c,v){
- if(c.key==='run'){const d=v.dry_run,s=(v.segment||[]).length?(v.segment||[]).join(', '):'everything in your config';return (d?'Will only show the plan for':'Will look for leads in')+' '+s+(d?'. Nothing is fetched or saved.':'. Found leads are saved here. Nothing is emailed; you approve every lead yourself.')+(v.refetch?' Pages seen recently are read again.':'')}
+ if(c.key==='run'){const d=v.dry_run,s=(v.segment||[]).length?(v.segment||[]).join(', '):'everything in your settings';return (d?'Will only show the plan for':'Will look for leads in')+' '+s+(d?'. Nothing is fetched or saved.':'. Found leads are saved here. Nothing is emailed; you approve every lead yourself.')+(v.refetch?' Pages seen recently are read again.':'')}
  return c.help}
 const GICON={Find:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',Replies:'<path d="M4 4h16v12H8l-4 4z"/>',Data:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',Safety:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/>',Advanced:'<path d="M4 17l6-6-6-6M12 19h8"/>'};
 const GDESC={Find:'Look for new leads from the places your config lists.',Replies:'Read your inbox (read-only) and see what came back.',Data:'Back up or export what you have.',Safety:'Checks, opt-outs and clean-up. Nothing here sends mail.',Advanced:'Everything else.'};
@@ -799,7 +799,7 @@ function resetBox(){
    p.level==='hard'?$('p',{class:'meta'},'Before the sent log goes, the addresses you emailed are saved to the already-contacted list, so a lead you find again is still not emailed twice. That list is kept as scrambled codes, not plain addresses, and it can be erased for one person on request.'):null,
    $('p',{class:'meta'},'Kept: '+c.optouts_kept+' opt-outs, '+c.contacted_kept+' already-contacted addresses, your config and .env.'),
    $('div',{class:'form'},$('label',{},'To confirm, type '+p.phrase,phrase)),
-   $('div',{class:'actions'},$('button',{class:'btn danger',type:'button',onclick:go(async()=>{if(phrase.value.trim()!==p.phrase)throw new Error('Type '+p.phrase+' first');resetFlow={done:await rapi('/api/reset/run',{token:p.token,phrase:phrase.value})}},null)},'Save a backup, then clear'),
+   $('div',{class:'actions'},$('button',{class:'btn danger solid',type:'button',onclick:go(async()=>{if(phrase.value.trim()!==p.phrase)throw new Error('Type '+p.phrase+' first');resetFlow={done:await rapi('/api/reset/run',{token:p.token,phrase:phrase.value})}},null)},'Back up, then delete'),
     $('button',{class:'btn',type:'button',onclick:()=>{resetFlow=null;render()}},'Cancel')));return box}
  box.append($('div',{class:'actions',style:'border:0;padding:0;margin:0'},...LEVELS.map(([k,t,h])=>$('button',{class:'btn'+(k==='hard'?' danger':''),type:'button',title:h,onclick:go(async()=>{resetFlow={plan:await rapi('/api/reset/plan',{level:k})}},null)},t))),
   $('ul',{class:'lvl'},...LEVELS.map(l=>$('li',{},$('b',{},l[1]+': '),l[2]))));
@@ -811,22 +811,22 @@ async function viewHome(){
  const next=busy?'A job is running: '+H.running.title+'.':!H.total?'Start here: find your first leads.':H.to_read?H.to_read+(H.to_read===1?' draft needs':' drafts need')+' your read (Send tab).':
   H.new_replies?H.new_replies+(H.new_replies===1?' new reply':' new replies')+' to look at (Replies tab).':H.ready_to_send?H.ready_to_send+' ready to send (Send tab, you click Send).':'Nothing urgent. Find more leads when you like.';
  const toTab=(k,t,c)=>$('button',{class:c||'btn',type:'button',onclick:()=>{tab=k;drawTabs();render()}},t);
- const find=cmd('run'),scan=cmd('inbox check'),bk=cmd('backup zip');
+ const nextTab=busy?null:(H.to_read||H.ready_to_send)?'send':H.new_replies?'replies':null;const find=cmd('run'),scan=cmd('inbox check'),bk=cmd('backup zip');
  const F=cmdForm({...find,fields:find.fields.filter(f=>['segment','refetch'].includes(f.name))});const base={no_notify:true,no_backup:true};let mode=false;const col=()=>({...F.collect(),dry_run:mode}),out=$('p',{class:'meta',role:'status'},'Press Find leads and save to start. It can take several minutes.');
  const segRows=F.rows.filter(r=>r.tagName==='FIELDSET'),moreRows=F.rows.filter(r=>r.tagName!=='FIELDSET');const fbox=$('div',{class:'form'},...segRows,moreRows.length?$('details',{class:'more'},$('summary',{class:'meta'},'More options (optional)'),...moreRows):null);const upd=()=>{out.textContent=sentence(find,{...F.collect(),dry_run:false})};fbox.addEventListener('change',upd);
- const kids=[$('div',{class:'page-h'},$('h2',{},'Home'),$('p',{class:'sub'},'Start here. Next step: ',$('b',{},next))),
+ const kids=[$('div',{class:'page-h'},$('h2',{},'Home'),$('p',{class:'sub'},'Start here. Next step: ',$('b',{},next)),nextTab?toTab(nextTab,'Go there','btn primary'):null),
   $('div',{class:'grid2'},
-   $('section',{class:'card'},$('h3',{},'Find leads'),$('p',{class:'sub'},'Searches the places listed in your config for businesses to contact, and saves what it finds. It never sends email. Try "Preview only" first if you are unsure: it shows the plan and saves nothing.'),fbox,out,
+   $('section',{class:'card'},$('h3',{},'Find leads'),$('p',{class:'sub'},'Searches the places listed in your settings for businesses to contact, and saves what it finds. It never sends email. Try "Preview only" first if you are unsure: it shows the plan and saves nothing.'),fbox,out,
     $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',disabled:busy,onclick:go(()=>startJob('run',{...base,...F.collect(),dry_run:false}),null)},'Find leads and save'),$('button',{class:'btn',type:'button',disabled:busy,onclick:go(()=>startJob('run',{...base,...F.collect(),dry_run:true}),null)},'Preview only'),toTab('leads','Open Leads'))),
    $('section',{class:'card'},$('h3',{},'Check for replies'),$('p',{class:'sub'},H.inbox_enabled?'Looks in your mailbox for answers to your emails. It only reads: nothing is deleted, moved or marked as read.':'Not set up yet. This looks in your mailbox for answers to your emails. Press the button to see exactly what is still missing.'),
     $('p',{class:'meta'},(H.new_replies?H.new_replies+' new '+(H.new_replies===1?'reply':'replies')+' to read.':'No new replies.')+(H.suggested_optouts?' '+H.suggested_optouts+' may be asking you to stop emailing them.':'')),
-    $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',disabled:busy,onclick:go(()=>startJob(H.inbox_enabled?'inbox check':'inbox setup',{}),null)},H.inbox_enabled?'Check for replies now':'See what is missing'),toTab('replies','Open Replies'))),
+    $('div',{class:'actions'},$('button',{class:'btn',type:'button',disabled:busy,onclick:go(()=>startJob(H.inbox_enabled?'inbox check':'inbox setup',{}),null)},H.inbox_enabled?'Check for replies now':'See what is missing'),toTab('replies','Open Replies'))),
    $('section',{class:'card'},$('h3',{},'Save a backup'),$('p',{class:'sub'},'Makes a copy of all your leads and settings in one zip file, then checks the copy opens. Do this before an upgrade or before Start fresh.'),
     $('p',{class:'meta'},H.last_backup?'Last backup: '+fmtTime(H.last_backup):'No backup made from here yet.'),
-    $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',disabled:busy,onclick:go(()=>startJob('backup zip',{}),null)},'Save a backup now'))),
+    $('div',{class:'actions'},$('button',{class:'btn',type:'button',disabled:busy,onclick:go(()=>startJob('backup zip',{}),null)},'Save a backup now'))),
    $('section',{class:'card'},$('h3',{},'At a glance'),
-    $('dl',{},$('dt',{},'Leads found'),$('dd',{},H.total+(H.total?' ('+Object.entries(H.leads).map(([k,v])=>v+' '+k).join(', ')+')':'')),$('dt',{},'Emails sent so far'),$('dd',{},H.sent_total),
-     $('dt',{},'People who asked not to be emailed'),$('dd',{},H.optouts),$('dt',{},'Addresses already emailed'),$('dd',{},H.contacted_ledger+' (remembered even after Start fresh, so nobody gets two emails)'),$('dt',{},'Last lead search'),$('dd',{},H.last_run?fmtTime(H.last_run):'not yet'),
+    $('dl',{},$('dt',{},'Leads found'),$('dd',{},H.total+(H.total?' ('+Object.entries(H.leads).map(([k,v])=>v+' '+(k==='gated'?'passed the safety check':k)).join(', ')+')':'')),$('dt',{},'Emails sent so far'),$('dd',{},H.sent_total),
+     $('dt',{},'People who asked not to be emailed'),$('dd',{},H.optouts),$('dt',{},'Addresses already emailed'),$('dd',{},H.contacted_ledger+' (kept so nobody gets two emails from you)'),$('dt',{},'Last lead search'),$('dd',{},H.last_run?fmtTime(H.last_run):'not yet'),
      $('dt',{},'Version'),$('dd',{},H.version)),
     H.kill_switch?$('p',{class:'why'},'Sending is switched off by your kill switch: '+H.kill_switch):null)),
   resetBox(),jobBox(J.jobs)];
@@ -837,7 +837,7 @@ async function viewReplies(){
  const busy=J.running,sec=(t,n,sub,...k)=>$('section',{class:'card',style:'margin-top:12px'},$('h3',{},t,' ',$('span',{class:'tag'},String(n))),sub?$('p',{class:'sub'},sub):null,...k);
  const kids=[$('div',{class:'page-h'},$('h2',{},'Replies'),$('p',{class:'sub'},'Answers from people you emailed. This page only reads your mailbox. It never sends anything.')),
   $('div',{class:'card'},$('p',{},R.last_check?'Last checked: '+fmtTime(R.last_check):'Not checked yet.'),
-   !R.enabled||R.problems.length?$('p',{class:'why'},R.problems.join('\n')||'The inbox check is off.'):null,
+   !R.enabled||R.problems.length?$('p',{class:'why'},'This is not set up yet. Setting it up means editing two settings files once; the steps are below. Technical detail: '+(R.problems.join(' | ')||'the inbox check is switched off.')):null,
    $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',disabled:busy,onclick:go(()=>startJob(R.enabled?'inbox check':'inbox setup',{}),null)},R.enabled?'Check for replies now':'See what is missing')))];
  if(!R.enabled&&!R.items.length){kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Turn the inbox check on'),$('ol',{class:'how'},$('li',{},'Use a mailbox only for this outreach, never a work account.'),$('li',{},'Put IMAP_HOST, IMAP_USER and IMAP_PASSWORD in your .env (Gmail needs an app password).'),$('li',{},'In the config set inbox.enabled: true and inbox.allowed_users to that one address.'),$('li',{},'Press the button above to check it. More detail is in docs/inbox.md.'))),jobBox(J.jobs));main.replaceChildren(...kids);return}
  const by=k=>R.items.filter(i=>i.kind===k);
