@@ -17,6 +17,7 @@ Optional. `show` (default true), `author`, `bio`, `links` (list of `{label, url}
 | `sender_name`, `sender_company` | Named in every draft. The gate blocks a draft that does not contain `sender_name`. |
 | `postal_address` | Required in drafts by the `strict`, `can-spam` and `casl` packs. |
 | `reply_to` | Informational. |
+| `signature_lines` | Default empty. Up to 4 short one-line texts printed in the signature, between your name or company and your postal address, in every template and AI draft. Typical use: `["Portfolio: https://example.com"]`. They are plain text you wrote, never sent to a model as instructions. Leave empty for no extra lines. Only the engine's template drafts use it; drafts you write by hand are yours. |
 
 ## `icp`
 | Key | Meaning |

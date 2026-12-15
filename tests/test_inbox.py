@@ -200,3 +200,4 @@ def test_cli_has_no_send_action():
     from leadproof.cli import build_parser
     sub = build_parser()._subparsers._group_actions[0].choices["inbox"]
     assert not ({"send", "reply", "approve", "run"} & set([a for a in sub._actions if a.dest == "action"][0].choices))
+

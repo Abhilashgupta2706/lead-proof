@@ -5,6 +5,7 @@ Read this first. Everything is **off or optional unless it says REQUIRED**. Noth
 ## A. REQUIRED to find and draft (free, no keys)
 1. Install, then `leadproof init` in an empty folder. It writes `leadproof.config.yaml`, `.env` and a `.gitignore`. Keep `.env` and `leadproof-data/` out of git: they hold secrets and personal data.
 2. In `leadproof.config.yaml` set `offer.description` (what you sell), `offer.sender_name` and `offer.postal_address` (a real address that receives mail; the default rule pack requires it in every draft), and `icp.keywords` or `segments` (who you look for).
+   Optional: `offer.signature_lines` adds lines such as a portfolio link to the signature of every draft.
 3. Pick `sources` (the `osm` source is free and needs no key). Set `compliance.packs` for where your leads live (`strict` is the safe default).
 4. `leadproof doctor`, then `leadproof run --dry-run`, then `leadproof run`, then `leadproof ui` to review leads in the panel.
 

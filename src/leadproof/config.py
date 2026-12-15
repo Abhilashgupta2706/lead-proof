@@ -14,7 +14,7 @@ DEFAULTS = {
     "version": CONFIG_VERSION,
     "data_dir": "leadproof-data",
     "offer": {"name": "", "description": "", "sender_name": "", "sender_company": "",
-              "postal_address": "", "reply_to": ""},
+              "postal_address": "", "reply_to": "", "signature_lines": []},
     "icp": {"keywords": [], "exclude_keywords": [], "countries": [], "industries": [], "company_sizes": [], "buyer_roles": [], "regions": []},
     "signals": [],
     "sources": [],
@@ -176,6 +176,9 @@ def validate(cfg: dict) -> list[str]:
         bad = [n for n in names or [] if n not in CUES]
         if bad:
             errs.append(f"{where} has unknown cue(s) {bad}; known: {sorted(CUES)}")
+    sl = (cfg.get("offer") or {}).get("signature_lines") or []
+    if not isinstance(sl, list) or len(sl) > 4 or any(not isinstance(x, str) or not x.strip() or len(x) > 120 or "\n" in x for x in sl):
+        errs.append("offer.signature_lines must be a list of at most 4 short one-line texts (for example a portfolio link)")
     sdm = cfg.get("sending") or {}
     if sdm.get("mode", "manual") not in ("manual", "auto"):
         errs.append("sending.mode must be 'manual' (a human clicks Send on every batch) or 'auto' (see docs/sending.md)")
