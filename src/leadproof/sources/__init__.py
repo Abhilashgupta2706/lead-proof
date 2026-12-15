@@ -159,7 +159,7 @@ class OsmSource:
                     # No website of its own: keep the listing itself as a prospect (no page to read, so no evidence).
                     if b["name"] and b["id"]:
                         listed.append(Candidate(source="osm", url=f"https://www.openstreetmap.org/{b['id']}", text="", title=b["text"], company=b["name"],
-                                                email=normalize_email(b["email"]), email_origin="published" if b["email"] else "none",
+                                                email=normalize_email(b["email"]), email_origin="provided" if b["email"] else "none",
                                                 phone=b["phone"], terms_status="open-data", notes_addr=b["address"], listing=True))
                     continue
                 if host in seen:
@@ -178,14 +178,15 @@ class OsmSource:
                 c.company = task["osm_name"]
             c.phone = c.phone or task.get("osm_phone", "")
             if not c.email and task.get("osm_email"):
-                c.email, c.email_origin = normalize_email(task["osm_email"]), "published"
+                c.email = normalize_email(task["osm_email"])
+                c.email_origin = "published" if c.email in c.emails_seen else "provided"   # published = seen on the business's page
         return res
 
 
 def _keep_listing(task, why: str, blocked: bool) -> Result:
     site = task["url"]
     mail = normalize_email(task.get("osm_email", ""))
-    return Result([Candidate(source="osm", url=site, text="", company=task.get("osm_name", ""), email=mail, email_origin="published" if mail else "none",
+    return Result([Candidate(source="osm", url=site, text="", company=task.get("osm_name", ""), email=mail, email_origin="provided" if mail else "none",
                              phone=task.get("osm_phone", ""), domain=domain_of(site), terms_status="open-data", fetch_status=classify_fetch_error(why))],
                   error=why, blocked=blocked)
 

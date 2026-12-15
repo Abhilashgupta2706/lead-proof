@@ -13,7 +13,7 @@ Run on every lead after every run, and again before any draft is saved. Result: 
 | `source_terms` | Evidence came from a source marked `terms-violating` and you did not allow it. |
 | `guessed_email` | The address origin is `guess`. Always blocked. |
 | `email_origin` | An address with no recorded origin. |
-| `published_email` | A pack (CASL) accepts only addresses published on the source page. |
+| `published_email` | A pack (CASL) accepts only addresses published on the source page. An address that comes from a map listing is `provided` until the business's own page shows it. |
 | `personal_email` | A named personal address under policy `block`, or under `review` and you have not approved the lead. Role addresses (`info@`, `sales@`) are exempt. |
 | `retention` | The lead is older than the shortest retention window across your packs and `retention_days`. |
 

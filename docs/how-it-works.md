@@ -11,7 +11,7 @@ sources -> fetch (robots.txt, polite) -> read text -> find signal sentences
 `leadproof run` turns each `sources` entry into tasks in SQLite. A task is a URL (or a search query). Tasks survive a crash: run again and only the unfinished ones are fetched. The fetcher:
 
 - identifies itself honestly (`LeadProof/<version> (+repo URL)`),
-- reads `robots.txt` once per host and refuses disallowed paths. A 401 or 403 on robots.txt counts as "disallow everything". A 404 means no rules,
+- reads `robots.txt` once per host and refuses disallowed paths. A 401 or 403 on robots.txt counts as "disallow everything". A 404 means no rules. A server error, a 429 or no connection means the site is not read this time,
 - waits `budget.request_delay_seconds` between requests to the same host,
 - only follows http and https, only reads text, and stops at 2 MB,
 - stops at `budget.max_pages_per_run`.

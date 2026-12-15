@@ -296,8 +296,11 @@ def cmd_ai(a):
                 return 0
             if not a.site:
                 print("--site URL is required (your own website)", file=sys.stderr); return 1
-            from .fetch import Fetcher
-            pg = Fetcher(delay=float(cfg["budget"]["request_delay_seconds"])).get(a.site)   # robots.txt respected
+            from .fetch import Blocked, Fetcher
+            try:
+                pg = Fetcher(delay=float(cfg["budget"]["request_delay_seconds"])).get(a.site)   # robots.txt respected
+            except (Blocked, RuntimeError, OSError) as e:
+                print(f"could not read {a.site}: {e}", file=sys.stderr); return 1
             payload = {"site_url": a.site, "text": pg.text[:8000]}
             if ai_mod.settings(cfg)["provider"] == "agent":
                 engine_ai.enqueue(st, "plan", a.site, payload)

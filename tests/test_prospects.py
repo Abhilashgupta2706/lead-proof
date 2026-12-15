@@ -38,7 +38,7 @@ def test_listings_without_a_website_are_kept_as_prospects(osm_run):
     leads = by_name(store)
     assert set(leads) == {"Quiet Clinic", "Phone Only Clinic", "Social Clinic"} and stats["prospects"] == 3
     q = leads["Quiet Clinic"]
-    assert not store.evidence_for(q["id"]) and q["notes"] == "Example Road" and q["email_origin"] == "published"
+    assert not store.evidence_for(q["id"]) and q["notes"] == "Example Road" and q["email_origin"] == "provided"
     assert 0 < q["score"] <= 40 and leads["Phone Only Clinic"]["score"] < q["score"]
     assert q["url"].startswith("https://www.openstreetmap.org/node/")
 

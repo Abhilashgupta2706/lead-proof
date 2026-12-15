@@ -171,15 +171,23 @@ class Fetcher:
             self._wait(u.netloc)
             try:
                 status, _, body = self.transport(key + "/robots.txt", {"User-Agent": USER_AGENT}, self.timeout)
-            except Exception:
-                status, body = 0, b""
+            except Exception as e:
+                status, body, why = 0, b"", str(e) or type(e).__name__
+            else:
+                why = f"HTTP {status}" if status == 429 or status >= 500 else ""
+            if why:    # rules that cannot be read are not "no rules" (RFC 9309 2.3.1.4; 429 is held to the same, stricter than the RFC)
+                # no "robots.txt" in the text: classify_fetch_error must still see dns, ssl, timeout or the HTTP code, so it is retried
+                self._robots[key] = f"could not check crawl rules: {why}"
+                raise RuntimeError(self._robots[key])
             if status == 200:
                 rp.parse(body.decode("utf-8", "replace").splitlines())
             elif status in (401, 403):
                 rp.parse(["User-agent: *", "Disallow: /"])
-            else:  # 404 or unreachable robots.txt means no restrictions published
+            else:  # 404 and other 4xx mean no restrictions published
                 rp.parse([])
             self._robots[key] = rp
+        if isinstance(self._robots[key], str):
+            raise RuntimeError(self._robots[key])
         return self._robots[key]
 
     def allowed(self, url: str) -> bool:

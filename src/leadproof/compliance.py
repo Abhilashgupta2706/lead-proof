@@ -5,6 +5,7 @@ Rule packs are summaries for engineering use, not legal advice. See docs/complia
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from importlib import resources
@@ -175,6 +176,8 @@ class Gate:
         from .draft import has_placeholder
         if has_placeholder(body) or has_placeholder(subject):
             reasons.append({"rule": "placeholder", "detail": "the draft still has an unfilled slot ([[ ]]); write your own opening line in the panel"})
+        if re.search(r"OpenStreetMap, a public map \((?!https://www\.openstreetmap\.org/)", nbody):
+            reasons.append({"rule": "source_wording", "detail": "the draft says OpenStreetMap but links to another site; write it again"})
         opt = norm_ws(self.cfg["draft"].get("opt_out_line", ""))
         if rules["require_opt_out_line"] and (not opt or opt.casefold() not in nbody.casefold()):
             reasons.append({"rule": "opt_out_line", "detail": "draft must contain the configured opt-out line exactly"})

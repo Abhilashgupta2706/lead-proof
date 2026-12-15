@@ -120,6 +120,19 @@ class Store:
             self.db.execute("ALTER TABLE leads ADD COLUMN segment TEXT DEFAULT ''")
         if "done_at" not in cols:  # additive migration for databases made before this column existed
             self.db.execute("ALTER TABLE tasks ADD COLUMN done_at TEXT DEFAULT ''")
+        # once: older versions called map-tag addresses "published". Which of them a site also showed was not recorded, so all
+        # map leads step down to "provided"; reading the site again restores "published" where the page shows the address.
+        # (read first: an INSERT on every open would take the write lock each time)
+        if (not self.db.execute("SELECT 1 FROM meta WHERE key='osm_origin_fix'").fetchone()
+                and self.db.execute("INSERT OR IGNORE INTO meta VALUES ('osm_origin_fix', '1')").rowcount):
+            # a web or search lead can have taken its address from a map entry too: its provenance says so
+            self.db.execute("""UPDATE leads SET email_origin='provided' WHERE email_origin='published' AND (source='osm' OR id IN (
+                SELECT lead_id FROM provenance WHERE action IN ('provenance','prospect') AND instr(detail, '"source": "osm"')>0))""")
+            self.db.execute("""UPDATE ai_jobs SET payload=replace(payload, '"email_origin": "published"', '"email_origin": "provided"')
+                WHERE state='pending' AND kind='read' AND instr(payload, '"source": "osm"')>0""")
+            # unsent drafts that call the business's own website "OpenStreetMap" are corrected; the changed text must be read again
+            self.db.execute("""UPDATE drafts SET body=replace(body, 'OpenStreetMap, a public map (', 'OpenStreetMap, a public map that lists your website (')
+                WHERE instr(body, 'a public map (https://www.openstreetmap.org/')=0 AND id NOT IN (SELECT draft_id FROM sent_log WHERE draft_id IS NOT NULL)""")
         cur = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
         if cur is None:
             self.db.execute("INSERT INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
@@ -137,6 +150,11 @@ class Store:
 
     def set_meta(self, key, value):
         self.db.execute("INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
+        self.db.commit()
+
+    def mark_published(self, email: str, domain: str) -> None:
+        """The lead's own website (same domain) shows an address that so far only a listing or a file had given."""
+        self.db.execute("UPDATE leads SET email_origin='published' WHERE email=? AND email_origin='provided' AND domain=? AND domain!=''", (email, domain))
         self.db.commit()
 
     # ---- provenance
