@@ -350,12 +350,15 @@ class Store:
         c["optouts_kept"] = self.db.execute("SELECT COUNT(*) FROM optouts").fetchone()[0]
         return c
 
-    def reset_all(self) -> dict:
+    def reset_all(self, hard: bool = False) -> dict:
         """Delete every lead, evidence row, draft, queue entry and run. Always keeps the opt-out ledger and the sent log (deleting
         the sent log could let you contact someone twice)."""
         before = self.reset_counts()
-        for t in self.RESET_TABLES:
+        for t in self.RESET_TABLES + (("sent_log",) if hard else ()):
             self.db.execute(f"DELETE FROM {t}")
+        if hard:
+            from .send import ARM_KEY
+            self.db.execute("DELETE FROM meta WHERE key=?", (ARM_KEY,))
         self.db.execute("DELETE FROM meta WHERE key IN ('last_success')")
         self.db.commit()
         self.db.execute("VACUUM")

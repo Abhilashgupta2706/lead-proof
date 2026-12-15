@@ -473,11 +473,27 @@ def cmd_reset(a):
     cfg, st = _open(a)
     try:
         counts = st.reset_counts()
+        if a.hard:
+            from . import send as sendmod
+            if not sys.stdin.isatty():
+                print("Stopped: a hard reset needs a person at a terminal. It cannot run from a script or an agent.", file=sys.stderr)
+                return 2
+            if sendmod.arm_state(st) or cfg["sending"].get("mode") == "auto":
+                print("Stopped: automatic sending is on or armed. Turn it off in the panel and in the config first.", file=sys.stderr)
+                return 2
         print("This will delete:", json.dumps({k: v for k, v in counts.items() if k not in ("optouts_kept", "sent_log")}))
-        print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries, {counts['sent_log']} sent-message records, your config and .env")
-        if a.include_sent_log:
-            print("Note: --include-sent-log is no longer supported. The sent log is always kept so nobody is contacted twice.", file=sys.stderr)
-        if not a.yes and (not sys.stdin.isatty() or input("Type RESET to continue: ").strip() != "RESET"):
+        if a.hard:
+            print(f"HARD RESET also deletes {counts['sent_log']} sent-message records. That record is what reminds you that you already emailed someone. "
+                  "After it is gone, a person you find again can be emailed twice.")
+            print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries (people who asked not to be contacted), your config and .env.")
+            if input("Type HARD RESET to continue: ").strip() != "HARD RESET":
+                print("Nothing changed.", file=sys.stderr)
+                return 1
+        else:
+            print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries, {counts['sent_log']} sent-message records, your config and .env")
+            if a.include_sent_log:
+                print("Note: --include-sent-log is no longer supported. Use --hard to delete the sent log too.", file=sys.stderr)
+        if not a.hard and not a.yes and (not sys.stdin.isatty() or input("Type RESET to continue: ").strip() != "RESET"):
             print("Nothing changed. Re-run with --yes, or type RESET at the prompt.", file=sys.stderr)
             return 1
         data = cfg.data_dir.resolve()
@@ -502,8 +518,13 @@ def cmd_reset(a):
             os.chmod(zpath, 0o600)
         except OSError:
             pass
+        with zipfile.ZipFile(zpath) as zc:
+            if zc.testzip() is not None or "leadproof.db" not in zc.namelist():
+                zpath.unlink(missing_ok=True)
+                print("Stopped: the backup did not read back correctly, so nothing was deleted.", file=sys.stderr)
+                return 2
         print(f"Backup written: {zpath} (contains personal data; keep it private or delete it)")
-        done = st.reset_all()
+        done = st.reset_all(hard=a.hard)
         for d in (cfg.snapshot_dir, cfg.export_dir):
             if d.is_dir():
                 shutil.rmtree(d)
@@ -664,7 +685,8 @@ def build_parser():
     s = add("erase", cmd_erase, help="erase one person's data and keep only an opt-out hash"); s.add_argument("lead"); s.add_argument("--no-optout", action="store_true")
     s = add("reset", cmd_reset, help="wipe test data (leads, evidence, drafts, queues, saved pages, exports) after a backup; keeps the opt-out ledger")
     s.add_argument("--yes", action="store_true", help="skip the typed confirmation"); s.add_argument("--backup-dir", help="where the dated zip goes (default ~/leadproof-backups; must be outside the data folder)")
-    s.add_argument("--include-sent-log", action="store_true", help="no longer supported: the sent log is always kept")
+    s.add_argument("--include-sent-log", action="store_true", help="no longer supported: use --hard")
+    s.add_argument("--hard", action="store_true", help="also delete the sent-message log (needs a terminal and typing HARD RESET; opt-outs are kept)")
     add("purge", cmd_purge, help="delete leads older than the retention window")
     add("verify", cmd_verify, help="re-open saved snapshots and re-check every quote")
     s = add("backup", cmd_backup, help="back up to your own Google Sheet"); s.add_argument("action", choices=["login", "push", "pull", "sync", "token"])
