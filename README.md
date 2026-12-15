@@ -119,7 +119,7 @@ Details and risks: [Sending](docs/sending.md). `sending.mode: auto` exists as an
 
 ### 9. Keep it tidy
 
-`leadproof purge` deletes leads older than `compliance.retention_days`. `leadproof erase <lead-id>` erases one person and keeps an opt-out hash. `leadproof status` shows the last successful run. `leadproof verify` re-checks every saved quote. `leadproof reset` clears test data before real use: it writes a dated backup zip first (default `~/leadproof-backups`, or `--backup-dir`), always keeps the opt-out ledger, the record of sent messages, config and `.env` (so it never refuses and nobody is contacted twice). `leadproof reset --hard` also deletes the sent-message log: it needs a terminal, you type `HARD RESET`, the backup is verified first, and the opt-out ledger is still kept. It asks you to type `RESET` (or pass `--yes`).
+`leadproof purge` deletes leads older than `compliance.retention_days`. `leadproof erase <lead-id>` erases one person and keeps an opt-out hash. `leadproof status` shows the last successful run. `leadproof verify` re-checks every saved quote. `leadproof reset` clears test data before real use: it writes a dated backup zip first (default `~/leadproof-backups`, or `--backup-dir`), keeps the opt-out ledger, config and `.env`. Three levels: `leadproof reset` clears only leads you have not approved; `--soft` also clears approved-but-unsent leads; `--hard` clears everything including the sent-message log (needs a terminal, you type `HARD RESET`). Rejected, opted-out, exported and contacted leads are kept except by `--hard`, and the backup is verified before anything is deleted. It asks you to type `RESET` (or pass `--yes`).
 
 ### Install the skills
 

@@ -339,24 +339,52 @@ class Store:
         self.db.commit()
         return n
 
-    # ---- reset
+    # ---- reset (three levels)
     RESET_TABLES = ("leads", "lead_aliases", "evidence", "provenance", "drafts", "gate_results", "tasks", "ai_jobs", "ai_results",
                     "send_batches", "runs")
+    # statuses a level keeps. reset: only leads you have not approved are cleared. soft: approved-but-unsent are cleared too.
+    # Leads you rejected, opted out, exported or contacted stay at both (they are decisions, and re-finding them would undo them).
+    RESET_KEEP = {"reset": ("approved", "contacted", "exported", "rejected", "suppressed"), "soft": ("contacted", "exported", "rejected", "suppressed")}
 
-    def reset_counts(self) -> dict:
-        """What `reset` would delete. The opt-out ledger and its re-consent log are never touched; sent_log is always kept."""
-        c = {t: self.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in self.RESET_TABLES}
+    def _victims(self, level: str) -> list:
+        if level == "hard":
+            return [r[0] for r in self.db.execute("SELECT id FROM leads")]
+        keep = self.RESET_KEEP[level]
+        q = ",".join("?" * len(keep))
+        return [r[0] for r in self.db.execute(
+            f"SELECT id FROM leads WHERE status NOT IN ({q}) AND id NOT IN (SELECT lead_id FROM sent_log WHERE COALESCE(lead_id,'')<>'')", keep)]
+
+    def reset_counts(self, level: str = "hard") -> dict:
+        """What a reset at this level would delete. The opt-out ledger and its re-consent log are never touched."""
+        v = self._victims(level)
+        n = len(v)
+        c = {"leads": n}
+        for t, col in (("lead_aliases", "lead_id"), ("evidence", "lead_id"), ("provenance", "lead_id"), ("drafts", "lead_id"), ("gate_results", "lead_id")):
+            c[t] = sum(self.db.execute(f"SELECT COUNT(*) FROM {t} WHERE {col}=?", (i,)).fetchone()[0] for i in v)
+        for t in ("tasks", "ai_jobs", "ai_results") + (("send_batches", "runs") if level == "hard" else ()):
+            c[t] = self.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+        if level == "soft":
+            c["send_batches"] = self.db.execute("SELECT COUNT(*) FROM send_batches WHERE id NOT IN (SELECT batch_id FROM sent_log WHERE batch_id IS NOT NULL)").fetchone()[0]
         c["sent_log"] = self.db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0]
         c["optouts_kept"] = self.db.execute("SELECT COUNT(*) FROM optouts").fetchone()[0]
         return c
 
-    def reset_all(self, hard: bool = False) -> dict:
-        """Delete every lead, evidence row, draft, queue entry and run. Always keeps the opt-out ledger and the sent log (deleting
-        the sent log could let you contact someone twice)."""
-        before = self.reset_counts()
-        for t in self.RESET_TABLES + (("sent_log",) if hard else ()):
+    def reset_all(self, level: str = "hard") -> dict:
+        """reset: clear leads you have not approved. soft: also clear approved-but-unsent leads. hard: clear everything including the sent log.
+        The opt-out ledger is never cleared. Hard is the only level that deletes the sent log (it is what stops a second email to one person)."""
+        before = self.reset_counts(level)
+        v = self._victims(level)
+        for i in v:
+            for t, col in (("lead_aliases", "lead_id"), ("evidence", "lead_id"), ("provenance", "lead_id"), ("drafts", "lead_id"),
+                           ("gate_results", "lead_id"), ("leads", "id")):
+                self.db.execute(f"DELETE FROM {t} WHERE {col}=?", (i,))
+        for t in ("tasks", "ai_jobs", "ai_results"):
             self.db.execute(f"DELETE FROM {t}")
-        if hard:
+        if level == "soft":
+            self.db.execute("DELETE FROM send_batches WHERE id NOT IN (SELECT batch_id FROM sent_log WHERE batch_id IS NOT NULL)")
+        if level == "hard":
+            for t in ("send_batches", "runs", "sent_log"):
+                self.db.execute(f"DELETE FROM {t}")
             from .send import ARM_KEY
             self.db.execute("DELETE FROM meta WHERE key=?", (ARM_KEY,))
         self.db.execute("DELETE FROM meta WHERE key IN ('last_success')")
