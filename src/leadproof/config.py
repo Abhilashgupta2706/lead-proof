@@ -20,7 +20,7 @@ DEFAULTS = {
     "sources": [],
     "segments": [],
     "budget": {"max_pages_per_run": 50, "max_new_leads_per_run": 100,
-               "request_delay_seconds": 2.0, "max_model_spend_usd": 0, "refetch_after_days": 7, "max_ai_calls_per_run": 50},
+               "request_delay_seconds": 2.0, "max_extra_pages_per_site": 2, "max_model_spend_usd": 0, "refetch_after_days": 7, "max_ai_calls_per_run": 50},
     "compliance": {"packs": ["strict"], "retention_days": 90, "personal_email": "review",
                    "role_prefixes": [], "allow_terms_violating_sources": False, "region_auto": True,
                    "default_country": ""},
@@ -212,7 +212,7 @@ def validate(cfg: dict) -> list[str]:
     if sd.get("preset") not in ("gmail", "outlook", "custom"):
         errs.append("sending.preset must be gmail, outlook or custom")
     b = cfg.get("budget", {})
-    for k in ("max_pages_per_run", "max_new_leads_per_run"):
+    for k in ("max_pages_per_run", "max_new_leads_per_run", "max_extra_pages_per_site"):
         if not isinstance(b.get(k), int) or b[k] < 0:
             errs.append(f"budget.{k} must be a non-negative integer")
     return errs

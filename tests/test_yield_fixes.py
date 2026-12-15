@@ -23,8 +23,9 @@ class Net:
         self.pages, self.errors = pages, errors
 
     def __call__(self, url, headers, timeout):
+        same_site = url.replace("://www.", "://").replace("http://", "https://", 1)      # the www and http spellings of a dead site are dead too
         for key, exc in self.errors.items():
-            if url.startswith(key):
+            if same_site.startswith(key):
                 raise exc
         return self.pages.get(url, (404, {}, b""))
 

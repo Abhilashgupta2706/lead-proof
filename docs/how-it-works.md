@@ -14,6 +14,8 @@ sources -> fetch (robots.txt, polite) -> read text -> find signal sentences
 - reads `robots.txt` once per host and refuses disallowed paths. A 401 or 403 on robots.txt counts as "disallow everything". A 404 means no rules. A server error, a 429 or no connection means the site is not read this time,
 - waits `budget.request_delay_seconds` between requests to the same host,
 - only follows http and https, only reads text, and stops at 2 MB,
+- tries other spellings of a site that cannot be reached: when the name does not resolve it tries the same host with or without `www.`, and when the certificate itself is refused it tries `www.` and then plain `http://` (every try obeys robots.txt and the delay; a robots.txt refusal is never retried around),
+- when a page shows no address, reads up to `budget.max_extra_pages_per_site` (2) contact or about pages that the page itself links to, same scheme, host and port only, for an address on the site's own domain (links are followed, addresses are never guessed, a page redirected elsewhere is ignored; the page is noted in the activity log as `email_page`). These extra reads and retries are not counted in `max_pages_per_run`, so a run can make more requests than pages,
 - stops at `budget.max_pages_per_run`.
 
 Page text is untrusted data. Script, style and template content is stripped. Nothing in a page is ever executed or treated as an instruction.

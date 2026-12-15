@@ -158,6 +158,8 @@ def ingest(store, cfg, cand: Candidate, stats: dict) -> None:
     if lid is None:
         return
     store.set_fetch_status(lid, cand.fetch_status)
+    if cand.email_page:
+        store.log(lid, "email_page", cand.email_page)      # the address was shown on this page of the site, not on the first one
     if prospect:
         # Kept without evidence: shown in the panel as "no evidence", ranked below evidenced leads, and still blocked by the gate
         # unless the owner clicks 'use anyway' for it. No evidence row is ever invented for it.

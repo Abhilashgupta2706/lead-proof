@@ -65,6 +65,7 @@ class Page:
     raw: str = ""
     content_type: str = ""
     fetched_at: str = ""
+    final_url: str = ""        # where the request ended after redirects, when the transport says
 
 
 def decode_cfemail(hexstr: str) -> str:
@@ -142,7 +143,7 @@ def default_transport(url: str, headers: dict, timeout: float):
     req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, dict(r.headers), r.read(MAX_BYTES + 1)
+            return r.status, {**dict(r.headers), "X-Final-Url": r.geturl()}, r.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers or {}), b""
 
@@ -214,5 +215,5 @@ class Fetcher:
             pg = html_to_page(url, raw)
         else:
             pg = Page(url=url, status=status, text=raw, raw=raw, fetched_at=now_iso())
-        pg.status, pg.content_type = status, ctype
+        pg.status, pg.content_type, pg.final_url = status, ctype, headers.get("X-Final-Url", "")
         return pg
