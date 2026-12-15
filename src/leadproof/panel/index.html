@@ -704,7 +704,7 @@ function jobBox(jobs){
  return $('section',{class:'card',style:'margin-top:12px',id:'jobbox','aria-live':'polite'},
   $('h3',{},j.title,' ',$('span',{class:'tag '+tagc},live?'running':j.status)),
   $('p',{class:'meta'},'Started '+fmtTime(j.started)+(j.ended?'. Ended '+fmtTime(j.ended):'')+(j.exit!=null&&j.status!=='cancelled'?'. Exit code '+j.exit:'')),
-  $('p',{class:'meta'},'Runs: ',$('code',{},j.shown)),pre,
+  $('details',{},$('summary',{class:'meta'},'Command'),$('code',{},j.shown)),pre,
   $('div',{class:'actions'},live?$('button',{class:'btn danger stop',type:'button',onclick:go(()=>rapi('/api/jobs/'+j.id+'/cancel',{}),'Stopped')},'Stop this job'):null,
    ...jobs.filter(x=>x.id!==j.id).slice(0,4).map(x=>$('button',{class:'btn',type:'button',onclick:()=>{curJob=x.id;render()}},x.title+' ('+x.status+')'))));
 }
@@ -712,7 +712,7 @@ async function loadJobs(){const J=await rapi('/api/jobs'),live=J.jobs.find(x=>x.
  if(curJob&&!J.jobs.some(x=>x.id===curJob))curJob=null;
  if(curJob){const full=await rapi('/api/jobs/'+curJob);J.jobs=J.jobs.map(x=>x.id===curJob?full:x)}
  else if(J.jobs[0]){const full=await rapi('/api/jobs/'+J.jobs[0].id);J.jobs[0]=full}
- if(J.running)setTimeout(()=>{if(['home','run','replies'].includes(tab))render()},1500);return J}
+ if(J.running)setTimeout(()=>{const typing=resetFlow||[...main.querySelectorAll('input[type=text],input[type=number],input:not([type])')].some(i=>i.value);if(['home','run','replies'].includes(tab)&&!typing)render();else if(typing&&J.running)loadJobs().then(x=>{const b=document.getElementById('jobbox');if(b&&x){const n=jobBox(x.jobs);b.replaceWith(n)}}).catch(()=>{})},1500);return J}
 
 /* a form for one registered command: only fields the person fills are sent */
 function cmdForm(c,onRun){
@@ -799,6 +799,7 @@ async function viewReplies(){
   $('div',{class:'card'},$('p',{},R.last_check?'Last scan: '+fmtTime(R.last_check):'Not scanned yet.'),
    !R.enabled||R.problems.length?$('p',{class:'why'},R.problems.join('\n')||'The inbox check is off.'):null,
    $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',disabled:busy,onclick:go(()=>startJob(R.enabled?'inbox check':'inbox setup',{}),null)},R.enabled?'Scan inbox now':'Check inbox settings')))];
+ if(!R.enabled&&!R.items.length){kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Turn the inbox check on'),$('ol',{class:'how'},$('li',{},'Use a mailbox only for this outreach, never a work account.'),$('li',{},'Put IMAP_HOST, IMAP_USER and IMAP_PASSWORD in your .env (Gmail needs an app password).'),$('li',{},'In the config set inbox.enabled: true and inbox.allowed_users to that one address.'),$('li',{},'Press Check inbox settings above. Details: docs/inbox.md.'))),jobBox(J.jobs));main.replaceChildren(...kids);return}
  const by=k=>R.items.filter(i=>i.kind===k);
  const sug=R.items.filter(i=>i.status==='suggest_optout');
  const row=i=>$('div',{class:'srow'},$('b',{},i.company||i.from),$('span',{class:'meta'},' '+i.from+' '+(i.at||'')),$('p',{class:'meta'},i.subject),i.snippet?$('blockquote',{},i.snippet):null,i.reason?$('p',{class:'meta'},i.reason):null,

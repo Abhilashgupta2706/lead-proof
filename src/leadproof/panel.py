@@ -343,13 +343,16 @@ def make_handler(state: PanelState):
                         return
                     level, phrase = held
                     resetops.check_allowed(cfg, st, level)
-                    if state.jobs.running() or state.send_job["running"]:
-                        return self._send(409, {"error": "a job or a send is running. Wait for it to finish first."})
-                    if str(body.get("phrase", "")).strip() != phrase:
-                        return self._send(409, {"error": f"type exactly: {phrase}"})
-                    if resetops.phrase_for(level, st.reset_counts(level)) != phrase:
-                        return self._send(409, {"error": "your leads changed since you asked. Start again."})
-                    return self._send(200, {"ok": True, **resetops.execute(cfg, st, level)})
+                    with state.jobs.lock:                    # no job can start between the checks and the reset
+                        if state.jobs.running() or state.send_job["running"]:
+                            return self._send(409, {"error": "a job or a send is running. Wait for it to finish first."})
+                        if str(body.get("phrase", "")).strip() != phrase:
+                            return self._send(409, {"error": f"type exactly: {phrase}"})
+                        if resetops.phrase_for(level, st.reset_counts(level)) != phrase:
+                            return self._send(409, {"error": "your leads changed since you asked. Start again."})
+                        res = resetops.execute(cfg, st, level)
+                        state.jobs.clear_history()
+                    return self._send(200, {"ok": True, **res})
                 if self.path in ("/api/inbox/confirm", "/api/inbox/dismiss"):
                     iid = int(body.get("id", 0))
                     ok = inboxmod.confirm_optout(st, iid) if self.path.endswith("confirm") else inboxmod.dismiss(st, iid)

@@ -321,3 +321,27 @@ def test_the_command_line_still_refuses_a_hard_reset_without_a_terminal(ready, c
     assert rc == 2 and "typing" in capsys.readouterr().err
     from leadproof.db import Store
     assert Store(cfg.db_path).db.execute("SELECT COUNT(*) FROM leads").fetchone()[0] > 0
+
+
+def test_backup_zip_takes_no_folder_from_the_panel():
+    assert jobs.REGISTRY["backup zip"]["fields"] == []
+    with pytest.raises(jobs.JobError):
+        jobs.build_argv("backup zip", {"backup_dir": "/var/www"})
+
+
+def test_telegram_and_google_push_are_skipped_by_default_in_find_leads():
+    f = {x["name"]: x for x in jobs.REGISTRY["run"]["fields"]}
+    assert f["no_notify"]["default"] and f["no_backup"]["default"] and f["dry_run"]["default"]
+
+
+def test_job_output_is_cut_on_disk_and_forgotten_after_a_reset(pan_sent):
+    cl, csrf, cfg, store, state, tmp = pan_sent
+    j = {"id": "aaaaaaaaaaaa", "key": "leads", "title": "List leads", "status": "done", "started": "2026-01-01T00:00:00Z", "ended": "x", "exit": 0, "shown": "leadproof leads",
+         "text": "jane@example.invalid\n" * 5000}
+    state.jobs.jobs[j["id"]] = j
+    state.jobs._save(j)
+    f = Path(cfg.data_dir) / "runtime" / "jobs" / "aaaaaaaaaaaa.json"
+    assert f.is_file() and len(json.loads(f.read_text())["text"]) <= 20000
+    p = cl.call("POST", "/api/reset/plan", {"level": "soft"}, csrf)[1]
+    assert cl.call("POST", "/api/reset/run", {"token": p["token"], "phrase": p["phrase"]}, csrf)[0] == 200
+    assert not f.exists() and "aaaaaaaaaaaa" not in state.jobs.jobs

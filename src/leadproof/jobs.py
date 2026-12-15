@@ -4,7 +4,7 @@ Three rules shape this file:
   * Only commands listed in REGISTRY can run. The list is by (command, action), not by command name, so `send stop` is runnable and
     `send auto` is not. Nothing here builds an argument list from free text: every value is checked against the field it belongs to.
   * A job is a separate process (`python -m leadproof.cli ...`, or whatever LEADPROOF_JOB_RUNNER names, which is how a private wrapper such as
-    scripts/lp.py keeps its own checks). No shell is involved, stdin is closed, output is capped and secrets are masked.
+    scripts/lp.py keeps its own checks). No shell is involved, stdin is closed, output is capped and secrets from the environment are masked on a best-effort basis (a secret printed in another form is not caught).
   * One job at a time. A cancelled or interrupted job is recorded as such.
 This module imports no mail-sending code. Commands that send (`send auto`), arm or disarm sending, lift an opt-out, sign in through a browser or start
 a long-lived listener are listed in EXCLUDED on purpose; tests/test_jobs.py fails if a new command is added without a decision."""
@@ -45,8 +45,8 @@ REGISTRY: dict[str, dict] = {
              [F("dry_run", "bool", "Preview only (fetch and save nothing)", "--dry-run", default=True),
               F("refetch", "bool", "Fetch every source again, even recent ones", "--refetch"),
               F("segment", "segments", "Only these segments (leave empty for all)", "--segment"),
-              F("no_notify", "bool", "Do not send a Telegram summary", "--no-notify"),
-              F("no_backup", "bool", "Do not push a Google backup after", "--no-backup")],
+              F("no_notify", "bool", "Skip the Telegram summary", "--no-notify", default=True),
+              F("no_backup", "bool", "Skip the Google backup push", "--no-backup", default=True)],
              group="Find", cost="Uses the internet; if AI judging is on it may use your AI key (the cap in budget.max_ai_calls_per_run applies)."),
     "score": S(["score"], "Re-check and re-score", "Re-verifies every quote, re-scores and re-runs the gate."),
     "gate": S(["gate"], "Re-run the compliance gate", "Re-applies every rule to every lead."),
@@ -72,7 +72,7 @@ REGISTRY: dict[str, dict] = {
     "optout add": S(["optout", "add"], "Add an opt-out", "Adds an address or a whole domain to the ledger. This only ever adds.",
                     [F("value", "text", "Address or domain", required=True, positional=True), F("note", "text", "Note (optional)", "--note")], group="Safety"),
     "backup zip": S(["backup", "zip"], "Back up now", "Writes a dated zip of your data folder (with a consistent copy of the database) and reads it back to check it. Contains personal data: keep it private.",
-                    [F("backup_dir", "text", "Folder for the zip (optional; outside the data folder)", "--backup-dir")], group="Data"),
+                    group="Data"),   # always the default folder: a free-text path here could write personal data into a synced or public folder
     "purge": S(["purge"], "Delete old leads", "Deletes leads older than your retention window (the opt-out ledger is kept).", tier="confirm", phrase="PURGE", group="Safety"),
 }
 
@@ -214,7 +214,8 @@ class JobManager:
 
     def _save(self, job):
         try:
-            (self._dir() / f"{job['id']}.json").write_text(json.dumps(job), encoding="utf-8")
+            keep = {**job, "text": job["text"][-20000:]}        # a listing job can print names and emails: keep only the tail on disk
+            (self._dir() / f"{job['id']}.json").write_text(json.dumps(keep), encoding="utf-8")
             files = sorted(self._dir().glob("*.json"), key=lambda p: p.stat().st_mtime)
             for f in files[:-KEEP_JOBS]:
                 f.unlink(missing_ok=True)
@@ -241,6 +242,17 @@ class JobManager:
         v = {k: job[k] for k in ("id", "key", "title", "status", "started", "ended", "exit", "shown")}
         v["text"] = job["text"] if full else job["text"][-1500:]
         return v
+
+    def clear_history(self):
+        """After a reset: forget finished jobs and delete their files (their output can hold lead names and addresses)."""
+        for j in [j for j in self.jobs.values() if j["status"] != "running"]:
+            self.jobs.pop(j["id"], None)
+        try:
+            for f in self._dir().glob("*.json"):
+                if f.stem not in self.jobs:
+                    f.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def list(self) -> list[dict]:
         return [self.view(j) for j in sorted(self.jobs.values(), key=lambda j: j["started"], reverse=True)[:KEEP_JOBS]]

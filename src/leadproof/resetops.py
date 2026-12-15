@@ -75,6 +75,9 @@ def execute(cfg, st, level: str, backup_dir=None) -> dict:
     check_allowed(cfg, st, level)
     zpath = make_backup(cfg, st, backup_dir)
     done = st.reset_all(level)
+    jobs_dir = Path(cfg.data_dir) / "runtime" / "jobs"             # job output can hold lead names and addresses
+    if jobs_dir.is_dir():
+        shutil.rmtree(jobs_dir, ignore_errors=True)
     if level == "hard":
         for d in (cfg.snapshot_dir, cfg.export_dir):
             if d.is_dir():
