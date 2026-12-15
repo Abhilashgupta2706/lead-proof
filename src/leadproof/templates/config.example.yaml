@@ -46,6 +46,7 @@ sources:
 budget:
   max_pages_per_run: 50
   max_new_leads_per_run: 100
+  max_extra_pages_per_site: 2           # contact or about pages read when a site shows no address on the page itself; 0 turns it off
   request_delay_seconds: 2
   max_model_spend_usd: 0                # reminder for agent skills (the CLI cannot see prices)
   max_ai_calls_per_run: 50              # hard cap on model calls per `draft generate --ai`

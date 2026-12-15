@@ -10,7 +10,8 @@ import re
 import csv
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
+import ipaddress
+from urllib.parse import urldefrag, urljoin, urlparse
 
 from .. import osm
 from .. import search_providers as sp
@@ -38,6 +39,7 @@ class Candidate:
     emails_seen: list = field(default_factory=list)
     segment: str = ""
     notes_addr: str = ""
+    email_page: str = ""        # the page of the site that showed the address, when it was not the first one
     listing: bool = False         # a directory record with no website of its own: its URL is not the business's domain
     fetch_status: str = ""        # '' = page read; else why the business's own website could not be read (see fetch.classify_fetch_error)
 
@@ -94,6 +96,77 @@ def site_email(emails, host: str) -> str:
     return other[0] if len(other) == 1 else ""
 
 
+CONTACT_PATH = re.compile(r"/(contact|contact-us|contactus|about|about-us|aboutus|reach-us|appointments?)(/|\.\w+)?$", re.I)
+
+
+def _variants(url: str, kind: str, why: str = "") -> list:
+    """Other spellings of a site address worth one try when the first one cannot be reached: the same host with or without www,
+    and, only when the certificate itself was refused, plain http (tried last). Evidence is checked against the text fetched."""
+    p = urlparse(url)
+    try:
+        if not p.hostname or p.port or ipaddress.ip_address(p.hostname):
+            return []
+    except ValueError:
+        pass
+    host = p.hostname[4:] if p.hostname.startswith("www.") else "www." + p.hostname
+    toggled = p._replace(netloc=host).geturl()
+    if kind == "ssl":
+        return [toggled, p._replace(scheme="http").geturl()] if "certificate" in why.lower() else [toggled]
+    return [toggled] if kind == "dns" else []
+
+
+def get_site(fetcher: Fetcher, url: str):
+    """fetcher.get, plus up to two other spellings when the site's name does not resolve (dns) or its certificate is refused (ssl).
+    Every try goes through the fetcher (robots.txt, delay). A robots.txt refusal on a variant is final, and a variant that answers with
+    an HTTP error proves the name resolves, so that error is reported instead of dns or ssl."""
+    try:
+        return fetcher.get(url)
+    except Exception as first:
+        kind = classify_fetch_error(str(first))
+        if isinstance(first, Blocked) or kind not in ("dns", "ssl"):
+            raise
+        answered = 0
+        for alt in _variants(url, kind, str(first)):
+            try:
+                pg = fetcher.get(alt)
+            except Blocked:
+                raise
+            except Exception:
+                continue
+            if pg.status < 400:
+                return pg
+            answered = pg.status
+        if answered:
+            raise RuntimeError(f"HTTP {answered}")
+        raise first
+
+
+def contact_emails(fetcher: Fetcher, pg, limit: int) -> dict:
+    """{address: page url} for addresses on the site's own domain shown on up to `limit` contact or about pages that the page itself links
+    to (same scheme, host and port only, found in its links, never guessed). A page that was redirected elsewhere is ignored. Failures are
+    ignored: this is a bonus read."""
+    base = urlparse(pg.url)
+    host, seen, found = domain_of(pg.url), {urldefrag(pg.url)[0]}, {}
+    for href in pg.links:
+        u = urldefrag(urljoin(pg.url, href))[0]
+        q = urlparse(u)
+        if (len(seen) > limit or q.scheme != base.scheme or q.port != base.port or domain_of(u) != host or u in seen
+                or not CONTACT_PATH.search(q.path)):
+            continue
+        seen.add(u)
+        try:
+            sub_pg = fetcher.get(u)
+        except Exception:
+            continue
+        final = urlparse(sub_pg.final_url or u)
+        if sub_pg.status >= 400 or final.scheme != base.scheme or domain_of(sub_pg.final_url or u) != host:
+            continue
+        for e in sub_pg.emails:
+            if domain_of(e) == host or domain_of(e).endswith("." + host):
+                found.setdefault(e, u)
+    return found
+
+
 class WebSource:
     name, terms_status = "web", "public-pages"
 
@@ -117,14 +190,22 @@ class WebSource:
             host = urlparse(task["url"]).netloc
             urls = [u for u in urls if urlparse(u).netloc == host][: task["limit"]]
             return Result(new_tasks=[{"type": "web", "url": u} for u in urls])
-        pg = fetcher.get(task["url"])
+        pg = get_site(fetcher, task["url"])
         if pg.status >= 400:
             raise RuntimeError(f"HTTP {pg.status}")
         host = domain_of(pg.url)
-        email = site_email(pg.emails, host)
+        emails = pg.emails
+        email = site_email(emails, host)
+        limit = int(cfg["budget"].get("max_extra_pages_per_site", 2))
+        page_of = {}
+        if not email and limit > 0:           # no address on the page itself: look at its own contact or about page
+            page_of = contact_emails(fetcher, pg, limit)
+            emails = list(dict.fromkeys(emails + list(page_of)))
+            email = site_email(emails, host)
         return Result([Candidate(
             source="web", url=pg.url, text=pg.text, title=pg.title, domain=host, company=_company_from_title(pg.title, host),
-            email=email, email_origin="published" if email else "none", emails_seen=pg.emails, terms_status="public-pages")])
+            email=email, email_origin="published" if email else "none", emails_seen=emails, terms_status="public-pages",
+            email_page=page_of.get(email, ""))])
 
 
 class OsmSource:
