@@ -67,6 +67,12 @@ sending:                                # OPTIONAL and OFF. LeadProof never send
   timezone: UTC                         # which clock "a day" follows for the daily cap
   # window: {days: [mon, tue, wed, thu, fri], start: "09:00", end: "17:00"}   # OPTIONAL. Absent = you can send any time.
 
+inbox:                                  # OPTIONAL and OFF. Read-only: it never sends, marks, moves or deletes mail. docs/inbox.md
+  enabled: false
+  allowed_users: []                     # the ONE outreach mailbox this tool may read, e.g. ["outreach@yourdomain.example"]. Never a work account.
+  # mailbox: INBOX                      # IMAP_HOST, IMAP_USER, IMAP_PASSWORD go in .env only
+  # retention_days: 90                  # stored reply snippets are deleted after this
+
 ai:                                     # OPTIONAL. Only `draft generate --ai` uses it. Set provider: none for no AI at all.
   provider: anthropic                   # none | agent (no key: your own agent session) | anthropic | gemini | openai | ollama  (key goes in .env, never here)
   model: ""                             # blank = a default for anthropic/gemini; REQUIRED for openai and ollama. Models get retired: check the vendor's list.

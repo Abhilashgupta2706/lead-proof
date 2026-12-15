@@ -364,6 +364,36 @@ def cmd_send(a):
     return 0
 
 
+def cmd_inbox(a):
+    from . import inbox
+    cfg, st = _open(a)
+    try:
+        if a.action == "check":
+            r = inbox.check(st, cfg)
+            _out(a, r, json.dumps(r, indent=2) + "\nRead-only: nothing was sent, marked, moved or deleted. Suggested opt-outs wait for `leadproof inbox confirm ID`.")
+        elif a.action == "needs":
+            r = inbox.needs(st)
+            _out(a, r, json.dumps(r, indent=2))
+        elif a.action == "list":
+            inbox.ensure(st)
+            rows = [dict(r) for r in st.db.execute("SELECT id,kind,status,from_email,subject,snippet,reason FROM inbound ORDER BY id DESC LIMIT ?", (a.limit,))]
+            _out(a, rows, "\n".join(f"{r['id']:>4} {r['kind']:<11} {r['status']:<14} {r['from_email']}  {r['subject'][:40]}" for r in rows) or "no inbound messages stored")
+        elif a.action in ("confirm", "dismiss"):
+            if a.id is None:
+                print("give the inbound id: leadproof inbox list", file=sys.stderr); return 2
+            ok = inbox.confirm_optout(st, a.id) if a.action == "confirm" else inbox.dismiss(st, a.id)
+            print("done" if ok else "nothing to do for that id")
+            return 0 if ok else 1
+        elif a.action == "setup":
+            errs = inbox.problems(cfg)
+            print("\n".join(errs) if errs else "inbox settings look complete (no connection was made)")
+    except inbox.InboxError as e:
+        print(f"inbox refused: {e}", file=sys.stderr); return 3
+    finally:
+        st.close()
+    return 0
+
+
 def cmd_export(a):
     cfg, st = _open(a)
     out = a.out or str(cfg.export_dir / f"leadproof-{__import__('datetime').date.today().isoformat()}.{a.format}")
@@ -679,6 +709,8 @@ def build_parser():
     s.add_argument("action", choices=["status", "plan", "show", "stop", "resume", "bounce", "test", "auto", "disarm"])
     s.add_argument("batch", nargs="?", type=int)
     s.add_argument("--limit", type=int, default=100); s.add_argument("--reason"); s.add_argument("--email")
+    s = add("inbox", cmd_inbox, help="READ-ONLY inbox check: check | needs | list | confirm ID | dismiss ID | setup. Never sends")
+    s.add_argument("action", choices=["check", "needs", "list", "confirm", "dismiss", "setup"]); s.add_argument("id", nargs="?", type=int); s.add_argument("--limit", type=int, default=50)
     s = add("export", cmd_export, help="export leads, evidence and the opt-out ledger"); s.add_argument("--format", choices=["xlsx", "csv"], default="xlsx"); s.add_argument("--out")
     s = add("import", cmd_import, help="preview, then merge an export (newer wins per field)")
     s.add_argument("file"); s.add_argument("--apply", action="store_true"); s.add_argument("--errors-out")
