@@ -38,7 +38,7 @@ def test_reset_backs_up_clears_and_keeps_the_ledger(cfg, store, tmp_path, capsys
     assert s2.db.execute("SELECT COUNT(*) FROM evidence").fetchone()[0] == 0
     assert s2.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
     assert s2.is_opted_out("", "keepme.example")                       # the ledger survives
-    assert not cfg.snapshot_dir.exists() and not cfg.export_dir.exists()
+    assert cfg.snapshot_dir.exists() and cfg.export_dir.exists()          # plain reset keeps saved pages and exports
 
 
 def test_reset_refuses_without_confirmation(cfg, store, tmp_path):
@@ -49,15 +49,34 @@ def test_reset_refuses_without_confirmation(cfg, store, tmp_path):
     assert not (tmp_path / "b").exists()
 
 
-def test_reset_keeps_sent_log_and_does_not_refuse(cfg, store, tmp_path):
+def test_reset_keeps_a_lead_that_was_sent_to_and_the_sent_log(cfg, store, tmp_path):
     seed(store, cfg, sent=True)
     store.close()
     assert run(cfg, "--yes", "--backup-dir", str(tmp_path / "b")) == 0
     s2 = Store(cfg.db_path)
-    assert s2.db.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 0
+    assert s2.db.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 1          # it has a sent-log row, so it stays
     assert s2.db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0] == 1
-    assert run(cfg, "--yes", "--include-sent-log", "--backup-dir", str(tmp_path / "b")) == 0
-    assert Store(cfg.db_path).db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0] == 1
+    assert run(cfg, "--yes", "--soft", "--backup-dir", str(tmp_path / "b")) == 0
+    assert Store(cfg.db_path).db.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 1
+
+
+def test_three_levels_clear_the_right_leads(cfg, store, tmp_path, monkeypatch):
+    def mk(name, status):
+        lid = store.add_lead({"email": f"{name}@{name}.example", "domain": f"{name}.example", "company": name}, source="osm")
+        store.set_status(lid, status, "t")
+        return lid
+    for n, st in (("fresh", "new"), ("approved", "approved"), ("rejected", "rejected"), ("contacted", "contacted")):
+        mk(n, st)
+    store.db.commit()
+    store.close()
+    names = lambda: {r["company"] for r in Store(cfg.db_path).all_leads()}
+    assert run(cfg, "--yes", "--backup-dir", str(tmp_path / "b")) == 0
+    assert names() == {"approved", "rejected", "contacted"}                   # reset: only the unapproved one goes
+    assert run(cfg, "--yes", "--soft", "--backup-dir", str(tmp_path / "b")) == 0
+    assert names() == {"rejected", "contacted"}                               # soft: approved-but-unsent goes too
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)     # no terminal: hard refuses
+    assert run(cfg, "--hard", "--backup-dir", str(tmp_path / "b")) == 2
+    assert names() == {"rejected", "contacted"}
 
 
 def test_backup_folder_inside_the_data_folder_is_refused(cfg, store):

@@ -466,14 +466,16 @@ def cmd_purge(a):
 
 
 def cmd_reset(a):
-    """Wipe test data: leads, evidence, drafts, queues, saved pages and exports. Always backs up first. Never touches the opt-out ledger or the sent log."""
+    """Three levels. reset: clear leads you have not approved. --soft: also clear approved-but-unsent leads. --hard: clear everything,
+    the sent log included. Each writes a verified backup zip first. The opt-out ledger is never cleared."""
     import datetime
     import shutil
     import zipfile
     cfg, st = _open(a)
     try:
-        counts = st.reset_counts()
-        if a.hard:
+        level = "hard" if a.hard else "soft" if a.soft else "reset"
+        counts = st.reset_counts(level)
+        if level == "hard":
             from . import send as sendmod
             if not sys.stdin.isatty():
                 print("Stopped: a hard reset needs a person at a terminal. It cannot run from a script or an agent.", file=sys.stderr)
@@ -482,7 +484,7 @@ def cmd_reset(a):
                 print("Stopped: automatic sending is on or armed. Turn it off in the panel and in the config first.", file=sys.stderr)
                 return 2
         print("This will delete:", json.dumps({k: v for k, v in counts.items() if k not in ("optouts_kept", "sent_log")}))
-        if a.hard:
+        if level == "hard":
             print(f"HARD RESET also deletes {counts['sent_log']} sent-message records. That record is what reminds you that you already emailed someone. "
                   "After it is gone, a person you find again can be emailed twice.")
             print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries (people who asked not to be contacted), your config and .env.")
@@ -490,12 +492,15 @@ def cmd_reset(a):
                 print("Nothing changed.", file=sys.stderr)
                 return 1
         else:
-            print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries, {counts['sent_log']} sent-message records, your config and .env")
+            print("It clears leads you have not approved." if level == "reset" else
+                  "It clears leads you have not approved AND leads you approved but have not sent.")
+            print(f"It keeps: leads you rejected, opted out, exported or contacted; {counts['optouts_kept']} opt-out ledger entries; "
+                  f"{counts['sent_log']} sent-message records; your config and .env." + (" It keeps approved leads and their drafts." if level == "reset" else ""))
             if a.include_sent_log:
                 print("Note: --include-sent-log is no longer supported. Use --hard to delete the sent log too.", file=sys.stderr)
-        if not a.hard and not a.yes and (not sys.stdin.isatty() or input("Type RESET to continue: ").strip() != "RESET"):
-            print("Nothing changed. Re-run with --yes, or type RESET at the prompt.", file=sys.stderr)
-            return 1
+            if not a.yes and (not sys.stdin.isatty() or input("Type RESET to continue: ").strip() != "RESET"):
+                print("Nothing changed. Re-run with --yes, or type RESET at the prompt.", file=sys.stderr)
+                return 1
         data = cfg.data_dir.resolve()
         out = Path(a.backup_dir).expanduser().resolve() if a.backup_dir else Path.home() / "leadproof-backups"
         if data == out or data in out.parents:
@@ -524,11 +529,12 @@ def cmd_reset(a):
                 print("Stopped: the backup did not read back correctly, so nothing was deleted.", file=sys.stderr)
                 return 2
         print(f"Backup written: {zpath} (contains personal data; keep it private or delete it)")
-        done = st.reset_all(hard=a.hard)
-        for d in (cfg.snapshot_dir, cfg.export_dir):
-            if d.is_dir():
-                shutil.rmtree(d)
-        print("Cleared:", json.dumps({k: v for k, v in done.items() if k != "optouts_kept"}), "and saved pages and exports.")
+        done = st.reset_all(level)
+        if level == "hard":
+            for d in (cfg.snapshot_dir, cfg.export_dir):
+                if d.is_dir():
+                    shutil.rmtree(d)
+        print("Cleared:", json.dumps({k: v for k, v in done.items() if k != "optouts_kept"}) + (" and saved pages and exports." if level == "hard" else ". Saved pages and exports are kept."))
         print(f"Kept: {done['optouts_kept']} opt-out ledger entries, config and .env.")
         return 0
     finally:
@@ -683,10 +689,12 @@ def build_parser():
     s = add("optout", cmd_optout, help="manage the opt-out ledger"); s.add_argument("action", choices=["add", "list", "reconsent"]); s.add_argument("value", nargs="?", default="")
     s.add_argument("--note"); s.add_argument("--reason")
     s = add("erase", cmd_erase, help="erase one person's data and keep only an opt-out hash"); s.add_argument("lead"); s.add_argument("--no-optout", action="store_true")
-    s = add("reset", cmd_reset, help="wipe test data (leads, evidence, drafts, queues, saved pages, exports) after a backup; keeps the opt-out ledger")
+    s = add("reset", cmd_reset, help="clear leads you have not approved (--soft: also approved-but-unsent; --hard: everything) after a verified backup; keeps the opt-out ledger")
     s.add_argument("--yes", action="store_true", help="skip the typed confirmation"); s.add_argument("--backup-dir", help="where the dated zip goes (default ~/leadproof-backups; must be outside the data folder)")
     s.add_argument("--include-sent-log", action="store_true", help="no longer supported: use --hard")
-    s.add_argument("--hard", action="store_true", help="also delete the sent-message log (needs a terminal and typing HARD RESET; opt-outs are kept)")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--soft", action="store_true", help="also clear leads you approved but have not sent")
+    g.add_argument("--hard", action="store_true", help="clear everything including the sent-message log (needs a terminal and typing HARD RESET; opt-outs are kept)")
     add("purge", cmd_purge, help="delete leads older than the retention window")
     add("verify", cmd_verify, help="re-open saved snapshots and re-check every quote")
     s = add("backup", cmd_backup, help="back up to your own Google Sheet"); s.add_argument("action", choices=["login", "push", "pull", "sync", "token"])
