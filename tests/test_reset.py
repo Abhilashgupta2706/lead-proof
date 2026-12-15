@@ -64,3 +64,33 @@ def test_backup_folder_inside_the_data_folder_is_refused(cfg, store):
     seed(store, cfg)
     store.close()
     assert run(cfg, "--yes", "--backup-dir", str(cfg.data_dir / "bk")) == 2
+
+
+def test_hard_reset_needs_a_terminal_and_the_typed_phrase_and_deletes_the_sent_log(cfg, store, tmp_path, monkeypatch):
+    seed(store, cfg, sent=True)
+    store.close()
+    bk = str(tmp_path / "b")
+    assert run(cfg, "--hard", "--yes", "--backup-dir", bk) == 2                 # no terminal (pytest stdin), --yes does not bypass
+    assert Store(cfg.db_path).db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0] == 1
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda *_: "nope")
+    assert run(cfg, "--hard", "--backup-dir", bk) == 1
+    assert Store(cfg.db_path).db.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 1
+    monkeypatch.setattr("builtins.input", lambda *_: "HARD RESET")
+    assert run(cfg, "--hard", "--backup-dir", bk) == 0
+    s2 = Store(cfg.db_path)
+    assert s2.db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0] == 0
+    assert s2.db.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 0
+    assert s2.is_opted_out("", "keepme.example")                                # the opt-out ledger survives a hard reset
+    assert any(z.name.startswith("leadproof-backup-") for z in (tmp_path / "b").iterdir())
+
+
+def test_hard_reset_refuses_while_auto_sending_is_armed(cfg, store, tmp_path, monkeypatch):
+    seed(store, cfg, sent=True)
+    store.close()
+    s0 = Store(cfg.db_path)
+    s0.set_meta("auto_armed", '{"until": "2099-01-01T00:00:00.000Z"}')
+    s0.close()
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda *_: "HARD RESET")
+    assert run(cfg, "--hard", "--backup-dir", str(tmp_path / "b")) == 2
