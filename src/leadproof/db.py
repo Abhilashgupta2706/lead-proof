@@ -111,7 +111,6 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA busy_timeout=30000")
         self.db.executescript(DDL)
-        self._contacted_backfilled = False
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
         lcols = {r[1] for r in self.db.execute("PRAGMA table_info(leads)")}
         for col, ddl in (("manual_use", "INTEGER DEFAULT 0"), ("manual_use_email", "TEXT DEFAULT ''"), ("mail_dns", "TEXT DEFAULT ''"),
@@ -145,6 +144,13 @@ class Store:
             self.db.execute("INSERT INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
         elif int(cur[0]) > SCHEMA_VERSION:
             raise RuntimeError(f"Database schema {cur[0]} is newer than this LeadProof ({SCHEMA_VERSION}). Upgrade LeadProof.")
+        self.db.commit()
+        # the already-contacted ledger's key and (once) its fill from the sent log are written here, at open, never later while a
+        # caller is reading: a write in the middle of a read (the gate runs inside the Send overview) can fail with "database is locked"
+        self._contacted_key()
+        if (not self.db.execute("SELECT 1 FROM meta WHERE key='contacted_backfill'").fetchone()
+                and self.db.execute("INSERT OR IGNORE INTO meta VALUES ('contacted_backfill', '1')").rowcount):
+            self._backfill_contacted()
         self.db.commit()
 
     def close(self):
@@ -390,7 +396,6 @@ class Store:
     def is_contacted(self, email: str) -> bool:
         if not normalize_email(email):
             return False
-        self._backfill_contacted()
         return self.db.execute("SELECT 1 FROM contacted WHERE key_hash=?", (self.contacted_hash(email),)).fetchone() is not None
 
     def forget_contacted(self, email: str) -> bool:
@@ -400,10 +405,8 @@ class Store:
         return n == 1
 
     def _backfill_contacted(self) -> int:
-        """Copy every address in the sent log into the ledger (a database from before 2.0.0 has a sent log and no ledger). Idempotent."""
-        if self._contacted_backfilled:
-            return 0
-        self._contacted_backfilled = True
+        """Copy every address in the sent log into the ledger (a database from before 2.0.0 has a sent log and no ledger). Idempotent.
+        Called when the database is opened for the first time by 2.0.0, and by a reset just before the sent log is deleted. Never from a read path."""
         n = 0
         for r in self.db.execute("SELECT to_email, MIN(sent_at) a, MAX(sent_at) b FROM sent_log WHERE result='sent' AND COALESCE(to_email,'')<>'' GROUP BY to_email").fetchall():
             h = self.contacted_hash(r["to_email"])
@@ -413,7 +416,6 @@ class Store:
         return n
 
     def contacted_count(self) -> int:
-        self._backfill_contacted()
         return self.db.execute("SELECT COUNT(*) FROM contacted").fetchone()[0]
 
     # ---- reset (three levels)

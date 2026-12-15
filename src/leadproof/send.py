@@ -251,7 +251,7 @@ def overview(store, cfg, now=None) -> dict:
     drafts that cannot be sent and why, and the log of what was sent, refused or failed."""
     gate = Gate(store, cfg)
     review, ready, blocked, seen = [], [], [], set()
-    for d in store.db.execute("SELECT * FROM drafts WHERE status IN ('ready','blocked') ORDER BY created_at DESC"):
+    for d in store.db.execute("SELECT * FROM drafts WHERE status IN ('ready','blocked') ORDER BY created_at DESC").fetchall():   # fetchall: see plan()
         lead, e = _entry(store, d)
         if lead is None or lead["id"] in seen or lead["status"] in ("contacted", "rejected", "suppressed"):
             continue

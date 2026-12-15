@@ -306,6 +306,7 @@ def test_the_ledger_is_keyed_survives_every_reset_level_and_is_erased_with_a_per
 def test_a_database_from_before_2_0_gets_its_ledger_from_the_sent_log(ready):
     cfg, store = ready
     store.db.execute("INSERT INTO sent_log (to_email, sent_at, result) VALUES ('old.person@x.example','2026-01-01T00:00:00Z','sent')")
+    store.db.execute("DELETE FROM meta WHERE key='contacted_backfill'")      # what a database made before 2.0.0 looks like
     store.db.commit()
     from leadproof.db import Store
     fresh = Store(cfg.db_path)                       # the next time the database is opened
@@ -345,3 +346,47 @@ def test_job_output_is_cut_on_disk_and_forgotten_after_a_reset(pan_sent):
     p = cl.call("POST", "/api/reset/plan", {"level": "soft"}, csrf)[1]
     assert cl.call("POST", "/api/reset/run", {"token": p["token"], "phrase": p["phrase"]}, csrf)[0] == 200
     assert not f.exists() and "aaaaaaaaaaaa" not in state.jobs.jobs
+
+
+def test_reading_the_gate_never_writes_so_it_cannot_hit_a_locked_database(ready):
+    """The Send overview runs the gate while it reads; the gate must not write (a write mid-read fails with 'database is locked')."""
+    from leadproof import send
+    from leadproof.db import Store
+    cfg, store = ready
+    other = Store(cfg.db_path)
+    cur = store.db.execute("SELECT * FROM drafts")          # an open read, like the panel's, with another connection committing meanwhile
+    cur.fetchone()
+    other.set_meta("x", "1")
+    seen = []
+    store.db.set_trace_callback(lambda q: seen.append(q.split()[0].upper()) if q else None)
+    send.overview(store, cfg)
+    for l in store.all_leads():
+        store.is_contacted(l["email"])
+    store.db.set_trace_callback(None)
+    assert not {"INSERT", "UPDATE", "DELETE", "REPLACE"} & set(seen), seen
+
+
+def test_two_connections_reading_and_writing_do_not_lock_the_panel_home(pan_sent):
+    cl, csrf, cfg, store, state, tmp = pan_sent
+    from leadproof.db import Store
+    stop = threading.Event()
+    errs = []
+
+    def writer():
+        s2 = Store(cfg.db_path)
+        i = 0
+        while not stop.is_set():
+            s2.set_meta("noise", i); i += 1
+            time.sleep(0.005)
+    t = threading.Thread(target=writer); t.start()
+    try:
+        for _ in range(40):
+            st, h = cl.call("GET", "/api/home")
+            if st != 200:
+                errs.append((st, h))
+            st, o = cl.call("GET", "/api/send/overview")
+            if st != 200:
+                errs.append((st, o))
+    finally:
+        stop.set(); t.join()
+    assert not errs, errs[:2]
