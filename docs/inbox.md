@@ -8,6 +8,19 @@ Off by default. It exists so bounces and "stop" replies reach the opt-out ledger
 3. In the config: `inbox.enabled: true` and `inbox.allowed_users: ["that-mailbox@example.com"]`. If `IMAP_USER` is not on that list nothing connects.
 4. `leadproof inbox setup` checks the settings without connecting. `leadproof inbox check` reads new mail.
 
+## Settings
+| Setting | Where | Default | Meaning |
+|---|---|---|---|
+| `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD` | `.env` | none | The mailbox login. Gmail: host `imap.gmail.com`, an app password (2-step verification first). Required. |
+| `IMAP_PORT` | `.env` | 993 | Only if your provider says otherwise (TLS only; plain connections are refused except on localhost). |
+| `inbox.enabled` | config | `false` | Master switch. |
+| `inbox.allowed_users` | config | `[]` | The mailbox(es) allowed to be read. `IMAP_USER` must be listed or nothing connects. Required when enabled. |
+| `inbox.mailbox` | config | `INBOX` | Folder to read. Change it if replies are filed elsewhere. |
+| `inbox.max_per_run` | config | 100 | Most messages fetched per check. The next check continues where this one stopped. |
+| `inbox.retention_days` | config | 90 | Stored reply snippets are deleted after this. |
+
+Commands: `inbox setup` (check settings, no connection), `inbox check`, `inbox list`, `inbox needs`, `inbox confirm ID`, `inbox dismiss ID`. The first `check` looks back to the date of your first sent message; later ones fetch only newer mail.
+
 ## What it does
 - Opens the mailbox read-only (EXAMINE), fetches with BODY.PEEK, so nothing is marked read, moved or deleted. A test enforces that the module makes no other IMAP calls.
 - Keeps only messages that match a lead you sent to (in-reply-to a message you sent, or from the exact address you sent to) and bounces about those addresses. Other mail is not stored.

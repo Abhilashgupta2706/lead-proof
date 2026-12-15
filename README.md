@@ -167,6 +167,7 @@ LeadProof is smaller on purpose. If you want a full find-write-send-reply loop, 
 - [Getting started](docs/getting-started.md)
 - [How it works](docs/how-it-works.md)
 - [Config reference](docs/config-reference.md)
+- [Setup checklist: what you must do and what is optional](docs/setup-checklist.md)
 - [Sending (optional) and its risks](docs/sending.md)
 - [Inbox check (optional, read-only): bounces, stop replies, what needs you](docs/inbox.md)
 - [Engine modes: rules, AI-assisted, AI-full](docs/engine-modes.md)
