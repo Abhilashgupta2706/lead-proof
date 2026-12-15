@@ -101,9 +101,10 @@ class Store:
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(self.path)
+        self.db = sqlite3.connect(self.path, timeout=30)   # the panel, its background domain check and the CLI share one file: wait for a busy writer
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA busy_timeout=30000")
         self.db.executescript(DDL)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
         lcols = {r[1] for r in self.db.execute("PRAGMA table_info(leads)")}

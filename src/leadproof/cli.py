@@ -665,6 +665,9 @@ def cmd_ui(a):
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        srv.server_close()
+    print("\nPanel stopped. Your data is saved. Goodbye!")
     return 0
 
 
