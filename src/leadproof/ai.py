@@ -215,6 +215,17 @@ HUMAN_TELLS = re.compile(r"\b(delve|tapestry|landscape|robust|leverag\w*|seamles
 PROBLEM_WORDS = re.compile(r"\b(slow|broken|outdated|out of date|hacked|lack(?:s|ing)?|missing|poor(?:ly)?|bad|weak|struggl\w*|fail\w*|problem\w*|issues?|mistakes?)\b", re.I)
 
 
+def _own_words(text: str, offer: str) -> bool:
+    """False when `text` names a problem. A problem word is allowed only inside the sender's own offer wording ("I fix slow clinic
+    websites"): the word and its neighbours must appear together in the offer line, so "your slow website" is still refused."""
+    o = _norm(offer)
+    for m in PROBLEM_WORDS.finditer(text):
+        before, after = text[:m.start()].split()[-1:], text[m.end():].split()[:1]
+        if _norm(" ".join(before + [m.group()] + after)) not in o:
+            return False
+    return True
+
+
 def page_excerpt(text: str, limit: int = PAGE_MAX) -> str:
     """Saved page text, cut for the model: no addresses, phone numbers or links, hidden characters removed, at most `limit` characters."""
     t = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u2060\ufeff<>]", " ", text or "")
@@ -297,7 +308,7 @@ def compose(cfg, lead, evidence, offer_line: str, tone: str, language: str, tran
     if HUMAN_TELLS.search(para):
         raise AIError("model paragraph used stock wording; discarded")
     if excerpt:
-        if re.search(r"\b(best|leading|top-rated|number one|award|guarantee[ds]?)\b", para, re.I) or PROBLEM_WORDS.search(para) or PROBLEM_WORDS.search(subject):
+        if re.search(r"\b(best|leading|top-rated|number one|award|guarantee[ds]?)\b", para, re.I) or not _own_words(para, offer_line) or not _own_words(subject, offer_line):
             raise AIError("model reply praised the business or named a problem the sender cannot know about; discarded")
         return (subject, para, fact) if want_fact else (subject, para)
     return (subject, para, "") if want_fact else (subject, para)
