@@ -9,6 +9,8 @@ from leadproof.runner import run_find
 
 CFG = textwrap.dedent("""
     version: 1
+    email_check:
+      dns: false                # tests never touch the network
     offer: {sender_name: Sam Example, postal_address: 1 Example St, description: Generic offer line}
     icp:
       exclude_keywords: [casino]
