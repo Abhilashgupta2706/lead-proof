@@ -90,7 +90,7 @@ def cmd_doctor(a):
     else:
         ai_probs = aimod.check(cfg)
         notes += [f"AI provider {ai_s['provider']} ({ai_s['model'] or 'no model'}): only `draft generate --ai` uses it" ] + [f"AI: {x}" for x in ai_probs]
-        if not ai_probs and ai_s["provider"] != "ollama" and not aimod.api_key(cfg, ai_s["provider"]):
+        if not ai_probs and ai_s["provider"] not in ("ollama", "agent") and not aimod.api_key(cfg, ai_s["provider"]):
             notes.append(f"AI: {aimod.KEY_ENV[ai_s['provider']]} is not set; `--ai` will refuse until it is")
     if cfg["sending"]["enabled"]:
         notes += [f"send: {x}" for x in sendmod.problems(cfg) if not x.startswith("sending.enabled")] or ["send: ready (every batch still needs your approval)"]
