@@ -352,6 +352,19 @@ nav.bottom button{flex:1 0 auto;min-width:64px;padding-left:6px;padding-right:6p
 details.cmd{border-top:1px solid var(--line);padding:var(--s2) 0}details.cmd:first-of-type{border-top:0}
 details.cmd>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:650}
 .form select{min-height:44px;padding:0 var(--s3);border:1px solid var(--field);background:var(--bg);border-radius:10px}
+details.cmd>summary{list-style:none;gap:var(--s3);padding:var(--s2) var(--s2);margin:0 calc(var(--s2)*-1);border-radius:12px;transition:background-color .15s ease}
+details.cmd>summary::-webkit-details-marker{display:none}
+details.cmd>summary:hover{background:var(--surface-2)}
+details.cmd>summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+details.cmd>summary .gi{width:22px;height:22px;flex:none;stroke:var(--primary);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+details.cmd>summary .ct{display:grid;gap:2px;min-width:0;flex:1}
+details.cmd>summary .cd{font-weight:400;font-size:var(--fs-sm);color:var(--text-2)}
+details.cmd>summary .go{display:inline-flex;align-items:center;gap:2px;font-size:var(--fs-sm);font-weight:600;color:var(--primary);flex:none}
+details.cmd>summary .chev{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease}
+details.cmd[open]>summary .chev{transform:rotate(90deg)}
+details.cmd[open]>summary .got{display:none}
+details.cmd>summary .cd{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media(prefers-reduced-motion:reduce){details.cmd>summary,details.cmd>summary .chev{transition:none}}
 </style>
 </head>
 <body>
@@ -414,7 +427,8 @@ document.getElementById('theme').addEventListener('click',()=>{const n=root.data
 
 /* tabs, rendered twice (top for wide screens, bottom bar for phones) */
 const TABS=[['leads','Leads',ICON.leads],['approved','Approved','<path d="M20 6L9 17l-5-5"/>'],['compliance','Compliance',ICON.shield],['report','Report',ICON.chart]];
-function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{'aria-current':tab===k?'page':false,type:'button',onclick:()=>{tab=k;drawTabs();el.querySelector('[aria-current]').focus();render()}},svg(i),l)))}}
+const TABDESC={home:'Start here: the next step and the things you do most',leads:'Businesses found, best first. Approve, reject or opt out',approved:'Leads you approved: read and save each draft',compliance:'The rules every lead and email must pass',report:'Numbers measured from your own data',replies:'Replies, bounces and who has not answered',run:'Every command the panel may run, each with a form',send:'Prepare a batch and send it yourself',about:'About LeadProof and its author'};
+function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{'aria-current':tab===k?'page':false,type:'button',title:TABDESC[k]||false,onclick:()=>{tab=k;drawTabs();el.querySelector('[aria-current]').focus();render()}},svg(i),l)))}}
 
 async function banner(){const r=await api('/api/report');const b=document.getElementById('banner');
  if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}if(r.engine){const f=document.getElementById('ver');f.textContent='LeadProof '+r.engine.version+(r.engine.short?' \u00b7 '+r.engine.short:'')+' \u00b7 '+r.engine.source;f.title='Engine build running this panel';const f2=document.getElementById('ver2');f2.textContent=f.textContent.replace(' \u00b7 ','\n');f2.style.whiteSpace='pre-line'}return r}
@@ -568,7 +582,7 @@ const codeBlock=(lines,label)=>$('div',{class:'codeblock'},$('pre',{tabindex:'0'
 async function viewAbout(){
  const a=await loadAbout(),e=a.engine||{},ok=u=>/^https:\/\//.test(u||''),ext=(h,t)=>$('a',{class:'btn',href:h,target:'_blank',rel:'noopener noreferrer'},t);
  const sect=(h,...k)=>$('section',{class:'asec'},$('h4',{},h),...k);
- main.replaceChildren($('div',{class:'page-h'},$('h2',{},'About')),
+ main.replaceChildren($('div',{class:'page-h'},$('h2',{},'About'),$('p',{class:'sub'},'What this tool is, who made it, and what else is used with it.')),
   $('div',{class:'card'},$('h3',{},'1. About LeadProof'),
    $('p',{class:'sub'},'An open-source lead finder with a legal gate. It finds public business contacts, checks them, and drafts emails. A person approves each one and clicks Send.'+(e.version?' Version '+e.version+'.':'')),
    a.links&&a.links.some(x=>/lead-proof/.test(x.url))?$('div',{class:'actions'},...a.links.filter(x=>ok(x.url)&&/lead-proof/.test(x.url)).map(x=>ext(x.url,x.label||x.url))):null),
@@ -586,7 +600,7 @@ async function viewCompliance(){
  const inp=$('input',{id:'ov',placeholder:'name@company.com or company.com',autocomplete:'off'});
  const add=async()=>{const v=inp.value.trim();if(!v)return toast('Enter an email or a domain');try{await api('/api/optout',{method:'POST',body:JSON.stringify({value:v,kind:v.includes('@')?'email':'domain'})});toast('Added. Matching leads are suppressed.');render()}catch(e){toast(e.message)}};
  const rows=Object.entries(r).map(([k,v])=>[$('dt',{},label(k)),$('dd',{},Array.isArray(v)?v.join(', ')||'none':v===true?'Yes':v===false?'No':String(v))]);
- main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Compliance')),
+ main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Compliance'),$('p',{class:'sub'},'The rules every lead and every email must pass before anything can be sent, and the opt-out list.')),
   $('div',{class:'card'},$('h3',{},'Opt-out ledger: '+o.count+' entries'),$('p',{class:'sub'},'Append-only and stored as hashes. Applied last on every import, so an old file cannot bring someone back.'),
    $('div',{class:'form'},$('label',{},'Add an email or domain',inp),$('button',{class:'btn primary',type:'button',onclick:add},svg(ICON.ban),'Add to ledger'))),
   $('div',{class:'card'},$('h3',{},'Active rules'),$('p',{class:'sub'},'The strictest setting across your packs wins. Rule packs are an engineering summary, not legal advice.'),$('dl',{},rows)))}
@@ -730,6 +744,9 @@ function cmdForm(c,onRun){
 function sentence(c,v){
  if(c.key==='run'){const d=v.dry_run,s=(v.segment||[]).length?(v.segment||[]).join(', '):'all segments';return (d?'Will look at':'Will fetch, read and save leads from')+' '+s+(d?'. Nothing is fetched or saved.':'. Saved leads still need your approval before anything is drafted.')+(v.refetch?' Sources fetched again even if recent.':'')}
  return c.help}
+const GICON={Find:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',Replies:'<path d="M4 4h16v12H8l-4 4z"/>',Data:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',Safety:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/>',Advanced:'<path d="M4 17l6-6-6-6M12 19h8"/>'};
+const GDESC={Find:'Look for new leads from the places your config lists.',Replies:'Read your inbox (read-only) and see what came back.',Data:'Back up or export what you have.',Safety:'Checks, opt-outs and clean-up. Nothing here sends mail.',Advanced:'Everything else.'};
+const firstSentence=t=>{const m=String(t).match(/^.*?[.!?](?=\s+[A-Z]|$)/);return m?m[0].trim():t};
 function runCard(c,compact){
  const F=cmdForm(c),out=$('p',{class:'meta',role:'status'},sentence(c,F.collect()));
  const upd=()=>{out.textContent=sentence(c,F.collect())};
@@ -740,7 +757,7 @@ function runCard(c,compact){
    if(c.tier==='confirm'){const t=await rapi('/api/jobs/confirm',{key:c.key,values:v});if(phrase.value.trim()!==t.phrase){throw new Error('Type '+t.phrase+' first')}
      const j=await rapi('/api/jobs',{key:c.key,values:v,token:t.token,phrase:phrase.value});curJob=j.id}
    else await startJob(c.key,v)},null)},c.key==='run'?'Run':c.title);
- return $('details',{class:'cmd',open:!!compact},$('summary',{},c.title),$('p',{class:'sub'},c.help),c.cost?$('p',{class:'meta'},'Note: '+c.cost):null,box,out,
+ return $('details',{class:'cmd',open:!!compact},$('summary',{},svg(GICON[c.group]||GICON.Advanced,'gi'),$('span',{class:'ct'},$('b',{},c.title),$('span',{class:'cd'},firstSentence(c.help))),$('span',{class:'go','aria-hidden':'true'},$('span',{class:'got'},'Open'),svg('<path d="M9 6l6 6-6 6"/>','chev'))),c.cost?$('p',{class:'meta'},'Note: '+c.cost):null,box,c.key==='run'?out:null,
   c.tier==='confirm'?$('label',{class:'form'},'To run it, type '+c.phrase,phrase):null,$('div',{class:'actions'},btn));
 }
 
@@ -774,7 +791,7 @@ async function viewHome(){
  const find=cmd('run'),scan=cmd('inbox check'),bk=cmd('backup zip');
  const F=cmdForm(find),out=$('p',{class:'meta',role:'status'},sentence(find,F.collect()));
  const fbox=$('div',{class:'form'},...F.rows);const upd=()=>{out.textContent=sentence(find,F.collect())};fbox.addEventListener('change',upd);
- const kids=[$('div',{class:'page-h'},$('h2',{},'Home'),$('p',{class:'sub'},next)),
+ const kids=[$('div',{class:'page-h'},$('h2',{},'Home'),$('p',{class:'sub'},'Start here. Next step: ',$('b',{},next))),
   $('div',{class:'grid2'},
    $('section',{class:'card'},$('h3',{},'Find leads'),$('p',{class:'sub'},'Preview first: it shows what would be fetched and saves nothing. Untick Preview to save.'),fbox,out,
     $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',disabled:busy,onclick:go(()=>startJob('run',F.collect()),null)},'Run'),toTab('leads','Open Leads'))),
@@ -815,8 +832,8 @@ async function viewReplies(){
 
 async function viewRun(){
  const J=await loadJobs(),groups=['Find','Replies','Data','Safety','Advanced'],cs=RUN.commands;
- const kids=[$('div',{class:'page-h'},$('h2',{},'Advanced'),$('p',{class:'sub'},'Every command the panel may run, with a form for its options. Anything you leave blank is left out. Sending, arming auto-send, lifting an opt-out and signing in to Google are not here on purpose.'))];
- for(const g of groups){const list=cs.filter(c=>c.group===g);if(list.length)kids.push($('section',{class:'card',style:'margin-top:12px'},$('h3',{},g),...list.map(c=>runCard(c))))}
+ const kids=[$('div',{class:'page-h'},$('h2',{},'Advanced'),$('p',{class:'sub'},'Every command the panel may run. Click a row to open its form; anything you leave blank is left out. Sending, arming auto-send, lifting an opt-out and signing in to Google are not here on purpose.'))];
+ for(const g of groups){const list=cs.filter(c=>c.group===g);if(list.length)kids.push($('section',{class:'card',style:'margin-top:12px'},$('h3',{},g),$('p',{class:'sub'},GDESC[g]||''),...list.map(c=>runCard(c))))}
  kids.push(jobBox(J.jobs));main.replaceChildren(...kids)}
 Object.assign(EXTRA_VIEWS,{home:viewHome,replies:viewReplies,run:viewRun});
 /*RUN-END*/
