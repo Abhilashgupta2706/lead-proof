@@ -501,26 +501,25 @@ def cmd_purge(a):
 def cmd_reset(a):
     """Three levels. reset: clear leads you have not approved. --soft: also clear approved-but-unsent leads. --hard: clear everything,
     the sent log included. Each writes a verified backup zip first. The opt-out ledger is never cleared."""
-    import datetime
-    import shutil
-    import zipfile
     cfg, st = _open(a)
     try:
         level = "hard" if a.hard else "soft" if a.soft else "reset"
         counts = st.reset_counts(level)
         if level == "hard":
-            from . import send as sendmod
+            from . import resetops
             if not sys.stdin.isatty():
-                print("Stopped: a hard reset needs a person at a terminal. It cannot run from a script or an agent.", file=sys.stderr)
+                print("Stopped: in a terminal a hard reset needs a person typing at it. (The panel's Start fresh does the same with a one-use token and a typed phrase.)", file=sys.stderr)
                 return 2
-            if sendmod.arm_state(st) or cfg["sending"].get("mode") == "auto":
-                print("Stopped: automatic sending is on or armed. Turn it off in the panel and in the config first.", file=sys.stderr)
+            try:
+                resetops.check_allowed(cfg, st, level)
+            except resetops.ResetError as e:
+                print(f"Stopped: {e}", file=sys.stderr)
                 return 2
         print("This will delete:", json.dumps({k: v for k, v in counts.items() if k not in ("optouts_kept", "sent_log")}))
         if level == "hard":
             print(f"HARD RESET also deletes {counts['sent_log']} sent-message records. That record is what reminds you that you already emailed someone. "
-                  "After it is gone, a person you find again can be emailed twice.")
-            print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries (people who asked not to be contacted), your config and .env.")
+                  "Before it goes, the addresses are saved to the already-contacted ledger (keyed hashes), so a person you find again is still not emailed twice.")
+            print(f"It keeps: {counts['optouts_kept']} opt-out ledger entries (people who asked not to be contacted), {counts['contacted_kept']} already-contacted entries, your config and .env.")
             if input("Type HARD RESET to continue: ").strip() != "HARD RESET":
                 print("Nothing changed.", file=sys.stderr)
                 return 1
@@ -534,41 +533,15 @@ def cmd_reset(a):
             if not a.yes and (not sys.stdin.isatty() or input("Type RESET to continue: ").strip() != "RESET"):
                 print("Nothing changed. Re-run with --yes, or type RESET at the prompt.", file=sys.stderr)
                 return 1
-        data = cfg.data_dir.resolve()
-        out = Path(a.backup_dir).expanduser().resolve() if a.backup_dir else Path.home() / "leadproof-backups"
-        if data == out or data in out.parents:
-            print(f"Stopped: the backup folder {out} is inside the data folder. Choose --backup-dir outside it.", file=sys.stderr)
-            return 2
-        out.mkdir(parents=True, exist_ok=True)
-        zpath = out / f"leadproof-backup-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
-        st.db.commit()
-        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in data.rglob("*"):
-                if f.is_file() and "runtime" not in f.relative_to(data).parts[:1] and f.name != "leadproof.db" and not f.name.endswith(("-wal", "-shm")):
-                    z.write(f, f.relative_to(data).as_posix())
-            dbcopy = data / "_backup_copy.db"
-            import sqlite3
-            dst = sqlite3.connect(dbcopy)
-            st.db.backup(dst); dst.close()
-            z.write(dbcopy, "leadproof.db")
-            dbcopy.unlink()
+        from . import resetops
         try:
-            os.chmod(zpath, 0o600)
-        except OSError:
-            pass
-        with zipfile.ZipFile(zpath) as zc:
-            if zc.testzip() is not None or "leadproof.db" not in zc.namelist():
-                zpath.unlink(missing_ok=True)
-                print("Stopped: the backup did not read back correctly, so nothing was deleted.", file=sys.stderr)
-                return 2
-        print(f"Backup written: {zpath} (contains personal data; keep it private or delete it)")
-        done = st.reset_all(level)
-        if level == "hard":
-            for d in (cfg.snapshot_dir, cfg.export_dir):
-                if d.is_dir():
-                    shutil.rmtree(d)
-        print("Cleared:", json.dumps({k: v for k, v in done.items() if k != "optouts_kept"}) + (" and saved pages and exports." if level == "hard" else ". Saved pages and exports are kept."))
-        print(f"Kept: {done['optouts_kept']} opt-out ledger entries, config and .env.")
+            r = resetops.execute(cfg, st, level, a.backup_dir)
+        except resetops.ResetError as e:
+            print(f"Stopped: {e}", file=sys.stderr)
+            return 2
+        print(f"Backup written: {r['backup']} (contains personal data; keep it private or delete it)")
+        print("Cleared:", json.dumps(r["cleared"]) + (" and saved pages and exports." if level == "hard" else ". Saved pages and exports are kept."))
+        print(f"Kept: {r['optouts_kept']} opt-out ledger entries, {r['contacted_kept']} already-contacted entries, config and .env.")
         return 0
     finally:
         st.close()
@@ -582,6 +555,17 @@ def cmd_verify(a):
 
 
 def cmd_backup(a):
+    if a.action == "zip":                     # local, no Google needed: a dated zip of the data folder, read back before it is trusted
+        from . import resetops
+        cfg, st = _open(a)
+        try:
+            print(f"Backup written: {resetops.make_backup(cfg, st, a.backup_dir)} (contains personal data; keep it private)")
+            return 0
+        except resetops.ResetError as e:
+            print(f"Stopped: {e}", file=sys.stderr)
+            return 2
+        finally:
+            st.close()
     from .gbackup import GoogleBackup, GoogleError
     cfg, st = _open(a)
     g = GoogleBackup(st, cfg)
@@ -735,7 +719,8 @@ def build_parser():
     g.add_argument("--hard", action="store_true", help="clear everything including the sent-message log (needs a terminal and typing HARD RESET; opt-outs are kept)")
     add("purge", cmd_purge, help="delete leads older than the retention window")
     add("verify", cmd_verify, help="re-open saved snapshots and re-check every quote")
-    s = add("backup", cmd_backup, help="back up to your own Google Sheet"); s.add_argument("action", choices=["login", "push", "pull", "sync", "token"])
+    s = add("backup", cmd_backup, help="back up: zip (a local dated zip, no account) or to your own Google Sheet (login, push, pull, sync)"); s.add_argument("action", choices=["zip", "login", "push", "pull", "sync", "token"])
+    s.add_argument("--backup-dir", help="for zip: where the dated zip goes (default ~/leadproof-backups; must be outside the data folder)")
     s.add_argument("--apply", action="store_true"); s.add_argument("--no-open", action="store_true"); s.add_argument("--trust-evidence", action="store_true", default=True)
     s.add_argument("--port", type=int, help="fixed loopback port for sign-in (needed when your OAuth client is a Web client with a registered redirect URI)")
     s = add("telegram", cmd_telegram, help="optional Telegram bot (counts and ids only)"); s.add_argument("action", choices=["test", "cards", "poll"]); s.add_argument("--once", action="store_true")

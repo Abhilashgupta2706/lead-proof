@@ -113,11 +113,12 @@ var LP = (function () {
     if (COUNTRY_PACK[c] && packs.indexOf(COUNTRY_PACK[c]) < 0) packs.push(COUNTRY_PACK[c]);
     return packs;
   }
-  /** evidence: [{verified, terms_status}], isOptedOut(lead) -> bool, nowMs for retention. */
-  function gate(lead, evidence, isOptedOut, comp, nowMs) {
+  /** evidence: [{verified, terms_status}], isOptedOut(lead) -> bool, nowMs for retention, isContacted(lead) -> bool (optional). */
+  function gate(lead, evidence, isOptedOut, comp, nowMs, isContacted) {
     var reasons = [], rules = effectiveRules(packsFor(lead, comp), comp);
     var fail = function (rule, detail) { reasons.push({ rule: rule, detail: detail }); };
     if (isOptedOut(lead) || lead.status === 'suppressed') fail('opt_out', 'on the opt-out ledger');
+    if (lead.email && lead.status !== 'contacted' && isContacted && isContacted(lead)) fail('already_contacted', 'this address was already emailed (kept in the already-contacted ledger, which a reset does not clear)');
     var good = evidence.filter(function (e) { return String(e.verified) === '1' || e.verified === true; });
     if (!good.length && !(String(lead.manual_use) === '1' && (lead.manual_use_email || '') === (lead.email || ''))) fail('evidence', 'no verified quote with a source URL');
     if (good.some(function (e) { return e.terms_status === 'terms-violating'; }) && String(comp.allow_terms_violating_sources) !== 'true') fail('source_terms', 'evidence came from a source marked as breaching its terms');

@@ -21,7 +21,11 @@ import threading
 
 from . import dnscheck
 from . import draft as draftmod
+from . import inbox as inboxmod
+from . import jobs as jobsmod
+from . import replies as repliesmod
 from . import report
+from . import resetops
 from . import send as sendmod
 from .compliance import Gate, effective_rules
 from .db import Store, draft_reviewed, optout_key
@@ -35,6 +39,8 @@ class PanelState:
         self.sessions: dict = {}          # session id -> CSRF token for that session
         self.confirms: dict = {}          # one-time confirm token -> (session id, batch id, approved hash, expires)
         self.send_job: dict = {"running": False, "result": None}
+        self.job_confirms: dict = {}      # one-time token -> (session id, kind, payload, expires) for purge and Start fresh
+        self.jobs = jobsmod.JobManager(lambda: self.cfg, lambda: bool(self.send_job["running"]))
         self.fails: list = []
 
     def _stamps(self):
@@ -153,6 +159,48 @@ def make_handler(state: PanelState):
                 return False
             return True
 
+        def _local_ok(self, post: bool):
+            """Running commands is a local, human action: never on --lan, and every POST needs this session's CSRF token."""
+            if state.lan:
+                self._send(403, {"error": "running commands is only available on the local panel, not --lan"})
+                return False
+            if post and not hmac.compare_digest(self.headers.get("X-LP-CSRF", ""), state.sessions.get(self._sid(), "x")):
+                self._send(403, {"error": "missing or wrong CSRF token. Reload the panel."})
+                return False
+            return True
+
+        def _take_confirm(self, body, kind):
+            held = state.job_confirms.pop(str(body.get("token", "")), None)      # single use, whatever happens next
+            if held is None or held[0] != self._sid() or held[1] != kind or time.time() > held[3]:
+                self._send(409, {"error": "confirmation expired or invalid. Start again."})
+                return None
+            return held[2]
+
+        def _commands_view(self):
+            segs = [sg["name"] for sg in (state.cfg.get("segments") or []) if sg.get("name")]
+            out = []
+            for k, sp in jobsmod.REGISTRY.items():
+                fields = [{**f, "choices": segs if f["kind"] == "segments" else f["choices"]} for f in sp["fields"]]
+                out.append({"key": k, "title": sp["title"], "help": sp["help"], "tier": sp["tier"], "group": sp["group"], "cost": sp["cost"], "phrase": sp["phrase"], "fields": fields})
+            return out, segs
+
+        def _home(self, st):
+            cfg = state.cfg
+            q = lambda sql: st.db.execute(sql).fetchone()[0]  # noqa: E731
+            by = {r[0]: r[1] for r in st.db.execute("SELECT status, COUNT(*) FROM leads GROUP BY status")}
+            inboxmod.ensure(st)
+            ov = sendmod.overview(st, cfg)
+            run_row = st.db.execute("SELECT MAX(finished_at) FROM runs WHERE ok=1").fetchone()[0]
+            last_backup = st.get_meta("last_backup", "")
+            return {"version": __import__("leadproof").build_label(), "leads": by, "total": sum(by.values()),
+                    "to_read": len(ov["review"]), "ready_to_send": len(ov["ready"]), "sent_total": q("SELECT COUNT(*) FROM sent_log WHERE result='sent'"),
+                    "new_replies": q("SELECT COUNT(*) FROM inbound WHERE kind='reply' AND status='new'"),
+                    "suggested_optouts": q("SELECT COUNT(*) FROM inbound WHERE status='suggest_optout'"),
+                    "contacted_ledger": st.contacted_count(), "optouts": len(st.optouts()),
+                    "last_run": run_row or st.get_meta("last_success", ""), "last_backup": last_backup,
+                    "inbox_enabled": bool((cfg.get("inbox") or {}).get("enabled")), "kill_switch": sendmod.killed(st) or None,
+                    "running": state.jobs.running() and state.jobs.view(state.jobs.running())}
+
         def do_GET(self):
             if not self._host_ok():
                 return self._send(400, {"error": "bad host"})
@@ -208,6 +256,20 @@ def make_handler(state: PanelState):
                     return self._send(200, {"id": b["id"], "hash": sendmod.batch_hash(ents), "state": b["state"], "approved": bool(b["approved_hash"]),
                                             "changed_since_approval": bool(b["approved_hash"]) and sendmod.batch_hash(ents) != b["approved_hash"],
                                             "messages": [{"to": e["to"], "subject": e["subject"], "body": e["body"]} for e in ents]})
+                if u.path in ("/api/commands", "/api/home", "/api/replies", "/api/jobs") or u.path.startswith("/api/jobs/"):
+                    if not self._local_ok(False):
+                        return
+                    if u.path == "/api/commands":
+                        cmds, segs = self._commands_view()
+                        return self._send(200, {"csrf": state.sessions[self._sid()], "commands": cmds, "segments": segs})
+                    if u.path == "/api/home":
+                        return self._send(200, self._home(st))
+                    if u.path == "/api/replies":
+                        return self._send(200, repliesmod.overview(st, state.cfg))
+                    if u.path == "/api/jobs":
+                        return self._send(200, {"jobs": state.jobs.list(), "running": bool(state.jobs.running())})
+                    j = state.jobs.jobs.get(u.path.rsplit("/", 1)[-1])
+                    return self._send(200, state.jobs.view(j, full=True)) if j else self._send(404, {"error": "no such job"})
                 if u.path == "/api/report":
                     return self._send(200, {**report.build(st), "engine": __import__("leadproof").build_info()})
                 if u.path == "/api/optouts":
@@ -229,6 +291,74 @@ def make_handler(state: PanelState):
                 return self._send(404, {"error": "not found"})
             finally:
                 st.close()
+
+        def _post_run(self, st, body):
+            """Jobs, Start fresh and the inbox buttons. Each is a person's click; none of them can send mail."""
+            if not self._local_ok(True):
+                return
+            cfg, sid = state.cfg, self._sid()
+            segs = [sg["name"] for sg in (cfg.get("segments") or []) if sg.get("name")]
+            try:
+                if self.path == "/api/jobs/confirm":          # step 1 of a confirm-tier command: show what will run, get a token
+                    key = str(body.get("key", ""))
+                    spec = jobsmod.REGISTRY.get(key)
+                    if spec is None or spec["tier"] != "confirm":
+                        return self._send(400, {"error": "that command does not need a confirmation"})
+                    argv = jobsmod.build_argv(key, body.get("values"), segs)
+                    tok = secrets.token_urlsafe(24)
+                    state.job_confirms[tok] = (sid, "job", (key, body.get("values") or {}), time.time() + 120)
+                    return self._send(200, {"token": tok, "phrase": spec["phrase"], "shown": "leadproof " + " ".join(argv)})
+                if self.path == "/api/jobs":
+                    key = str(body.get("key", ""))
+                    spec = jobsmod.REGISTRY.get(key)
+                    if spec is None:
+                        return self._send(400, {"error": "that command cannot be run from the panel"})
+                    values = body.get("values") or {}
+                    if spec["tier"] == "confirm":
+                        if str(body.get("phrase", "")).strip() != spec["phrase"]:
+                            state.job_confirms.pop(str(body.get("token", "")), None)
+                            return self._send(409, {"error": f"type exactly: {spec['phrase']}"})
+                        held = self._take_confirm(body, "job")
+                        if held is None:
+                            return
+                        if held != (key, values):
+                            return self._send(409, {"error": "the command changed after you confirmed it. Start again."})
+                    return self._send(200, state.jobs.start(key, values, segs))
+                m = re.fullmatch(r"/api/jobs/([0-9a-f]{6,32})/cancel", self.path)
+                if m:
+                    return self._send(200, state.jobs.cancel(m.group(1)))
+                if self.path == "/api/reset/plan":
+                    level = str(body.get("level", ""))
+                    resetops.check_allowed(cfg, st, level)
+                    counts = st.reset_counts(level)
+                    if state.jobs.running() or state.send_job["running"]:
+                        return self._send(409, {"error": "a job or a send is running. Wait for it to finish first."})
+                    tok = secrets.token_urlsafe(24)
+                    phrase = resetops.phrase_for(level, counts)
+                    state.job_confirms[tok] = (sid, "reset", (level, phrase), time.time() + 180)
+                    return self._send(200, {"token": tok, "phrase": phrase, "level": level, "counts": counts})
+                if self.path == "/api/reset/run":
+                    held = self._take_confirm(body, "reset")
+                    if held is None:
+                        return
+                    level, phrase = held
+                    resetops.check_allowed(cfg, st, level)
+                    if state.jobs.running() or state.send_job["running"]:
+                        return self._send(409, {"error": "a job or a send is running. Wait for it to finish first."})
+                    if str(body.get("phrase", "")).strip() != phrase:
+                        return self._send(409, {"error": f"type exactly: {phrase}"})
+                    if resetops.phrase_for(level, st.reset_counts(level)) != phrase:
+                        return self._send(409, {"error": "your leads changed since you asked. Start again."})
+                    return self._send(200, {"ok": True, **resetops.execute(cfg, st, level)})
+                if self.path in ("/api/inbox/confirm", "/api/inbox/dismiss"):
+                    iid = int(body.get("id", 0))
+                    ok = inboxmod.confirm_optout(st, iid) if self.path.endswith("confirm") else inboxmod.dismiss(st, iid)
+                    return self._send(200 if ok else 404, {"ok": bool(ok)})
+                return self._send(404, {"error": "not found"})
+            except (jobsmod.JobError, resetops.ResetError) as e:
+                return self._send(409, {"error": str(e)})
+            except (ValueError, TypeError):
+                return self._send(400, {"error": "bad request"})
 
         def _post_send(self, st, body):
             if not self._send_ok(True):
@@ -276,6 +406,8 @@ def make_handler(state: PanelState):
                         return self._send(409, {"error": f"type exactly: SEND {len(ents)}"})
                     if state.send_job["running"]:
                         return self._send(409, {"error": "a send is already running"})
+                    if state.jobs.running():
+                        return self._send(409, {"error": "a job is running. Wait for it to finish, then send."})
                     ticket = sendmod._issue_ticket(bid, held[2])
 
                     def work():
@@ -406,6 +538,8 @@ def make_handler(state: PanelState):
                             out["draft"] = self._ai_draft(st, lead["id"], force=False)
                         return self._send(200, out)
                     return self._send(409, {"error": "reviewed, but the gate still blocks it: " + ", ".join(r["rule"] for r in res.reasons)})
+                if self.path.startswith(("/api/jobs", "/api/reset/", "/api/inbox/")):
+                    return self._post_run(st, body)
                 if self.path.startswith("/api/send/"):
                     return self._post_send(st, body)
                 if self.path == "/api/optout":

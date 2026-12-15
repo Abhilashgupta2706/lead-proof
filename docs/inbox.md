@@ -33,5 +33,6 @@ Commands: `inbox setup` (check settings, no connection), `inbox check`, `inbox l
 ## What it does not do
 - No AI reads the mail, and replies are not drafted. Reply text is untrusted: nothing here runs, fetches or forwards it.
 - Not tested against Gmail, Outlook or any real mailbox, only a loopback fake IMAP server. Real bounce formats vary and some will be missed or misread.
-- No panel buttons yet (use the commands). Leads do not get a "replied" status yet.
+- Panel (2.0.0): the Replies tab has a "Scan inbox now" button, lists replies and stop suggestions (confirm or dismiss), and lists people still waiting for an answer with a plain follow-up note you can copy. There is no timer: you press the button, or run `leadproof inbox check` from your own scheduler. Leads do not get a "replied" status; the list is worked out from stored replies. This tool does not send follow-ups.
+- Replies and bounces are matched using the sent log. After a hard reset the sent log is gone, so the inbox check has nothing to match against until you send again, and it will not record replies or bounces for mail sent before the reset. The already-contacted ledger still stops a second email.
 - Stored: sender, subject and a 300-character snippet of the new text, in the local database, deleted after `inbox.retention_days`. Reply text is personal data: say so in your privacy notice.

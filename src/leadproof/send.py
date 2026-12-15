@@ -502,6 +502,7 @@ def run(store, cfg, batch_id: int, dry_run: bool = False, factory=None, sleep=ti
             store.db.execute("INSERT INTO sent_log (batch_id,draft_id,lead_id,to_email,sent_at,message_id,result) VALUES (?,?,?,?,?,?,?)",
                              (batch_id, d["id"], lead["id"], e["to"], now_iso(), msg["Message-ID"], "sent"))
             store.db.execute("UPDATE drafts SET status='sent' WHERE id=?", (d["id"],))
+            store.mark_contacted(e["to"], "send", commit=False)
             store.db.commit()
             store.set_status(lead["id"], "contacted", f"email sent in batch {batch_id}")
             stats["sent"] += 1

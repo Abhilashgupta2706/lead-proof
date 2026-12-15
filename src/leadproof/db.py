@@ -1,7 +1,9 @@
 """SQLite store. One file, no server. Opt-outs are an append-only ledger."""
 from __future__ import annotations
 
+import hmac
 import json
+import secrets
 import sqlite3
 from pathlib import Path
 
@@ -78,6 +80,9 @@ CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, started_at TEXT, finished_at TEXT,
   ok INTEGER DEFAULT 0, stats TEXT DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS contacted (
+  key_hash TEXT PRIMARY KEY, first_at TEXT, last_at TEXT, n INTEGER DEFAULT 1, source TEXT DEFAULT ''
+);
 """
 
 
@@ -106,6 +111,7 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA busy_timeout=30000")
         self.db.executescript(DDL)
+        self._contacted_backfilled = False
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
         lcols = {r[1] for r in self.db.execute("PRAGMA table_info(leads)")}
         for col, ddl in (("manual_use", "INTEGER DEFAULT 0"), ("manual_use_email", "TEXT DEFAULT ''"), ("mail_dns", "TEXT DEFAULT ''"),
@@ -358,6 +364,58 @@ class Store:
         self.db.commit()
         return n
 
+    # ---- already-contacted ledger (v2). Keyed hashes of the addresses this engine has mailed. Reset never clears it.
+    # It is pseudonymised personal data, not anonymous: the key sits in this same database, so whoever has the file can test an address.
+    # `erase` removes a person's entry; only opt-outs outlive an erase.
+    def _contacted_key(self) -> bytes:
+        row = self.db.execute("SELECT value FROM meta WHERE key='contacted_key'").fetchone()
+        if row is None:
+            self.db.execute("INSERT OR IGNORE INTO meta VALUES ('contacted_key', ?)", (secrets.token_hex(32),))
+            self.db.commit()
+            row = self.db.execute("SELECT value FROM meta WHERE key='contacted_key'").fetchone()
+        return bytes.fromhex(row[0])
+
+    def contacted_hash(self, email: str) -> str:
+        return hmac.new(self._contacted_key(), normalize_email(email).encode("utf-8"), "sha256").hexdigest()
+
+    def mark_contacted(self, email: str, source: str = "send", at: str | None = None, commit: bool = True) -> None:
+        if not normalize_email(email):
+            return
+        at = at or now_iso()
+        self.db.execute("""INSERT INTO contacted (key_hash, first_at, last_at, n, source) VALUES (?,?,?,1,?)
+                           ON CONFLICT(key_hash) DO UPDATE SET last_at=excluded.last_at, n=n+1""", (self.contacted_hash(email), at, at, source))
+        if commit:
+            self.db.commit()
+
+    def is_contacted(self, email: str) -> bool:
+        if not normalize_email(email):
+            return False
+        self._backfill_contacted()
+        return self.db.execute("SELECT 1 FROM contacted WHERE key_hash=?", (self.contacted_hash(email),)).fetchone() is not None
+
+    def forget_contacted(self, email: str) -> bool:
+        """For a verified erasure request only. Never called by reset."""
+        n = self.db.execute("DELETE FROM contacted WHERE key_hash=?", (self.contacted_hash(email),)).rowcount
+        self.db.commit()
+        return n == 1
+
+    def _backfill_contacted(self) -> int:
+        """Copy every address in the sent log into the ledger (a database from before 2.0.0 has a sent log and no ledger). Idempotent."""
+        if self._contacted_backfilled:
+            return 0
+        self._contacted_backfilled = True
+        n = 0
+        for r in self.db.execute("SELECT to_email, MIN(sent_at) a, MAX(sent_at) b FROM sent_log WHERE result='sent' AND COALESCE(to_email,'')<>'' GROUP BY to_email").fetchall():
+            h = self.contacted_hash(r["to_email"])
+            n += self.db.execute("INSERT OR IGNORE INTO contacted (key_hash, first_at, last_at, n, source) VALUES (?,?,?,1,'sent_log')", (h, r["a"], r["b"])).rowcount
+        if n:
+            self.db.commit()
+        return n
+
+    def contacted_count(self) -> int:
+        self._backfill_contacted()
+        return self.db.execute("SELECT COUNT(*) FROM contacted").fetchone()[0]
+
     # ---- reset (three levels)
     RESET_TABLES = ("leads", "lead_aliases", "evidence", "provenance", "drafts", "gate_results", "tasks", "ai_jobs", "ai_results",
                     "send_batches", "runs")
@@ -386,12 +444,14 @@ class Store:
             c["send_batches"] = self.db.execute("SELECT COUNT(*) FROM send_batches WHERE id NOT IN (SELECT batch_id FROM sent_log WHERE batch_id IS NOT NULL)").fetchone()[0]
         c["sent_log"] = self.db.execute("SELECT COUNT(*) FROM sent_log").fetchone()[0]
         c["optouts_kept"] = self.db.execute("SELECT COUNT(*) FROM optouts").fetchone()[0]
+        c["contacted_kept"] = self.contacted_count()
         return c
 
     def reset_all(self, level: str = "hard") -> dict:
         """reset: clear leads you have not approved. soft: also clear approved-but-unsent leads. hard: clear everything including the sent log.
         The opt-out ledger is never cleared. Hard is the only level that deletes the sent log (it is what stops a second email to one person)."""
         before = self.reset_counts(level)
+        self._backfill_contacted()           # first: the sent log is about to go, and it is what remembers who was emailed
         v = self._victims(level)
         for i in v:
             for t, col in (("lead_aliases", "lead_id"), ("evidence", "lead_id"), ("provenance", "lead_id"), ("drafts", "lead_id"),
@@ -422,6 +482,8 @@ class Store:
             elif r["domain"]:
                 self.add_optout("domain", r["domain"], source="erase")
         lid = r["id"]
+        if r["email"] and add_optout:                   # a person's erasure request also clears their entry in the already-contacted ledger
+            self.db.execute("DELETE FROM contacted WHERE key_hash=?", (self.contacted_hash(r["email"]),))
         for t in ("evidence", "drafts", "gate_results"):
             self.db.execute(f"DELETE FROM {t} WHERE lead_id=?", (lid,))
         self.db.execute("DELETE FROM lead_aliases WHERE lead_id=?", (lid,))
