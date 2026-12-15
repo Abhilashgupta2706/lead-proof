@@ -345,7 +345,7 @@ nav.bottom button{flex:1 0 auto;min-width:64px;padding-left:6px;padding-right:6p
 .grid2{display:grid;gap:var(--s3);grid-template-columns:minmax(0,1fr)}
 @media(min-width:960px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .jobout{max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-sm,.875rem)/1.45 var(--mono,monospace);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:var(--s3);margin:var(--s2) 0 0}
-.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:var(--fs-md)}
+.chk,.form label.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:var(--fs-md);flex:1 1 100%}
 .chk input{width:20px;height:20px}
 .seg{border:1px solid var(--line);border-radius:10px;padding:var(--s2) var(--s3);flex:1 1 100%}
 .seg legend{padding:0 6px;font-size:var(--fs-sm);color:var(--text-2)}
@@ -365,6 +365,11 @@ details.cmd[open]>summary .chev{transform:rotate(90deg)}
 details.cmd[open]>summary .got{display:none}
 details.cmd>summary .cd{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 @media(prefers-reduced-motion:reduce){details.cmd>summary,details.cmd>summary .chev{transition:none}}
+.jobsum{font-size:var(--fs-md);font-weight:600;margin:var(--s2) 0}
+.hist{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
+.btn.small{min-height:36px;padding:0 var(--s3);font-size:var(--fs-sm)}
+details.more{flex:1 1 100%}details.more>summary{cursor:pointer;color:var(--accent,#0e7490);font-weight:600;min-height:36px;display:flex;align-items:center}ul.lvl{margin:10px 0 0;padding-left:18px;color:var(--text-2);font-size:var(--fs-sm);display:grid;gap:4px}
+details.rawout>summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 </style>
 </head>
 <body>

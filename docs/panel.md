@@ -39,8 +39,8 @@ With `sending.enabled: true` the panel shows a Send tab. Approve on the Leads ta
 ## Home, Replies and Advanced (2.0.0, local panel only)
 You do not have to remember commands. The panel opens on **Home**:
 - **Find leads**: a short form (preview first, which fetches nothing, so it shows the plan and the sentence only; Telegram and Google backup are skipped by default; which saves nothing; segments; a few more options). A sentence under it says what will happen. Blank options are left out.
-- **Check replies**: "Scan inbox now" runs the read-only inbox check ([inbox](inbox.md)). The **Replies** tab lists replies, stop suggestions (confirm or dismiss with a click), bounces and who is still waiting for an answer.
-- **Back up now**: a dated zip of your data folder, read back to check it (`leadproof backup zip`). Take one before an upgrade or a live test.
+- **Check for replies**: "Check for replies now" runs the read-only inbox check ([inbox](inbox.md)). The **Replies** tab lists replies, stop suggestions (confirm or dismiss with a click), bounces and who is still waiting for an answer.
+- **Save a backup**: a dated zip of your data folder, read back to check it (`leadproof backup zip`). Take one before an upgrade or a live test.
 - **Start fresh**: the three reset levels. A backup is written first. The hard level needs a one-use token and typing `HARD RESET` and your lead count. The opt-out ledger and the already-contacted list are kept at every level.
 - **Advanced**: every command the panel may run, with a form. Sending, arming auto-send, lifting an opt-out and Google sign-in are not there on purpose; sending is only the Send tab.
 
