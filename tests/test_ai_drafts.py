@@ -169,7 +169,7 @@ def test_template_fallback_says_why_and_the_card_reasons_are_live(approved):
     cfg["ai"]["provider"] = "agent"
     r = draftmod.write_with_ai(store, cfg, q["id"])
     d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
-    assert "AI did not write this" in d["note"] and "agent" in d["note"]
+    assert "AI did not write this" in d["note"]
     from leadproof import panel
     v = panel._draft_view(store, q["id"], cfg)
     assert v["note"] == d["note"] and any(x.startswith("placeholder") for x in v["reasons"])

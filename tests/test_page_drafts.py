@@ -57,7 +57,7 @@ def test_a_line_that_is_not_on_the_page_falls_back_to_a_plain_ai_draft(site_lead
     seen = []
     r = draftmod.write_with_ai(store, cfg, lead["id"], transport=seq(bad, plain, seen=seen))
     d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
-    assert r["ai"] and "root canals" not in d["body"] and "page-based draft rejected" in d["note"]
+    assert r["ai"] and "root canals" not in d["body"] and "was dropped" in d["note"] and "discard" not in d["note"]
     assert "text from their own website:" not in seen[1]
 
 
@@ -67,7 +67,7 @@ def test_naming_a_problem_the_page_does_not_state_is_rejected(site_lead):
     plain = out("A short hello", "I build simple booking pages for small clinics, and a short reply is welcome.")
     r = draftmod.write_with_ai(store, cfg, lead["id"], transport=seq(slow, plain))
     d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
-    assert "slow" not in d["body"].lower() and "rejected" in d["note"]
+    assert "slow" not in d["body"].lower() and "was dropped" in d["note"]
 
 
 def test_a_listing_without_a_page_gets_the_plain_prompt(cfg, store, monkeypatch):
@@ -109,3 +109,20 @@ def test_human_tells_regex():
     for t in ("we leverage tools", "a seamless flow", "not just a site", "fast – simple", "I came across your clinic"):
         assert ai.HUMAN_TELLS.search(t), t
     assert not ai.HUMAN_TELLS.search("I build simple booking pages for clinics.")
+
+
+def test_a_problem_word_from_the_senders_own_offer_is_not_a_claim(site_lead):
+    cfg, store, lead = site_lead
+    cfg["offer"]["description"] = "I fix slow clinic websites and build online booking."
+    echo = out("A short hello", "Your practice offers laser and microscope enhanced dentistry in Pune. I fix slow clinic websites, and a short reply is welcome.",
+               "Laser and microscope enhanced dental practice")
+    r = draftmod.write_with_ai(store, cfg, lead["id"], transport=seq(echo))
+    d = store.db.execute("SELECT * FROM drafts WHERE id=?", (r["draft"],)).fetchone()
+    assert d["note"].startswith("Based on this line from their site")
+    assert ai._own_words("I fix slow clinic websites.", "I fix slow clinic websites and build booking.")
+    assert not ai._own_words("Your slow clinic website needs help.", "I fix slow clinic websites and build booking.")
+    assert not ai._own_words("Your website is slow.", "I fix slow clinic websites.")
+
+
+def test_the_plain_template_no_longer_narrates_itself():
+    assert "plain introduction" not in draftmod.NO_QUOTE_TEMPLATE + draftmod.NO_QUOTE_AI_TEMPLATE

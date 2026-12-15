@@ -26,7 +26,7 @@ NO_QUOTE_AI_TEMPLATE = """Hi {first_name},
 
 {paragraph}
 
-I found {company} on {source_name} ({source_url}), so this is a plain introduction.
+I found {company} on {source_name} ({source_url}).
 
 If it is not relevant, no reply is needed.
 
@@ -34,13 +34,15 @@ If it is not relevant, no reply is needed.
 
 {opt_out_line}"""
 
+PAGE_DROPPED = "A version based on their website was dropped because its wording could not be backed up. This one only says what you offer and where the address came from."
+AI_FAILED = "The AI did not write this one, so it uses your fixed template. Read it, and write your own opening line."
 PLACEHOLDER = "[[WRITE YOUR OWN OPENING LINE]]"
 
 NO_QUOTE_TEMPLATE = """Hi {first_name},
 
 {placeholder}
 
-I found {company} on {source_name} ({source_url}), so this is a plain introduction.
+I found {company} on {source_name} ({source_url}).
 
 {offer_line}
 
@@ -258,7 +260,8 @@ def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None)
         except ai.AIError as e:
             if not page:
                 raise
-            err = "page-based draft rejected (" + str(e)[:90] + "), plain draft used"     # one retry without the page: plain, makes no claim about the site
+            store.log(lead_id, "draft_page_rejected", str(e)[:200])     # the exact reason stays in the log; the card gets a plain sentence
+            err = PAGE_DROPPED     # one retry without the page: plain, makes no claim about the site
             subject, para, fact = ai.compose(cfg, lead, None, offer_line, seg["tone"], lang, transport, want_fact=True)
     except ai.AIError as e:
         err = str(e)
@@ -268,7 +271,7 @@ def write_with_ai(store, cfg, lead_id: str, force: bool = False, transport=None)
         store.db.execute("UPDATE drafts SET status='superseded' WHERE lead_id=? AND status IN ('ready','blocked')", (lead_id,))
     if para is None:
         subj, body = render(cfg, lead, ev[0] if ev else None)
-        r = save_draft(store, gate, lead, subj, body, ai=False, note="AI did not write this: " + err if err else "")
+        r = save_draft(store, gate, lead, subj, body, ai=False, note=AI_FAILED if err else "")
         return {"ai": False, "draft": r["id"], "kept": False, "error": err}
     subj, body = render(cfg, lead, ev[0] if ev else None, offer_override=None if not ev else para, paragraph=None if ev else para)
     note = f"Based on this line from their site: \u201c{fact}\u201d" if fact else (err or "")
