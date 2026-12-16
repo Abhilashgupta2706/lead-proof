@@ -77,3 +77,6 @@ The gate can enforce your opt-out and address rules. It cannot decide whether yo
 **Also:** send only from accounts you own. Never from an employer's mailbox or network. Replies and complaints are your job: answer them, and add an opt-out for anyone who asks. If a message needs a lawyer, ask one before sending.
 
 A draft with an unfilled `[[ ]]` slot (a Use anyway draft before you write your opening line) is never planned, approved or sent: the gate and the send-time check both refuse it.
+
+## After a reset: nobody is emailed twice (2.0.0)
+Every address the engine sends to is also saved in the already-contacted ledger as a keyed hash. No reset level clears it, and a hard reset copies the sent log into it before the log is deleted. The compliance gate refuses a lead whose address is in the ledger (`already_contacted`), so a person you find again after a hard reset is still not emailed a second time. This covers mail sent by this engine only. Mail you sent by hand or with another tool is not in it; reading your Sent folder for that is not built. The ledger is personal data in coded form, not anonymous: the key is in the same database. `leadproof erase` removes a person's entry on a verified erasure request; only opt-outs outlive an erase.

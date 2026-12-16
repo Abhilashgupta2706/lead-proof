@@ -11,6 +11,7 @@ import sys
 root = pathlib.Path(__file__).resolve().parents[2]
 src = (root / "src/leadproof/panel/index.html").read_text(encoding="utf-8")
 src = re.sub(r"/\*SEND-BEGIN\*/.*?/\*SEND-END\*/\n", "", src, flags=re.S)   # sending exists only in the local panel server
+src = re.sub(r"/\*RUN-BEGIN\*/.*?/\*RUN-END\*/\n", "", src, flags=re.S)   # the Home, Replies and Advanced tabs run local commands: local panel only
 pat = re.compile(r"const api=\(p,o=\{\}\)=>fetch\(.*?\n", re.S)
 adapter = ("const api=(p,o={})=>new Promise((res,rej)=>{let b={};try{b=o.body?JSON.parse(o.body):{}}catch(e){}"
            "google.script.run.withSuccessHandler(res).withFailureHandler(e=>rej(new Error((e&&e.message)||String(e)))).route(p,o.method||'GET',b)});\n")

@@ -15,8 +15,8 @@ const {chromium}=require('playwright');
 (async()=>{const url=process.argv[2];const out=[];const errs=[];const b=await chromium.launch();
  for(const w of [320,360,390,548,768,1024,1300]){
   const p=await b.newPage({viewport:{width:w,height:800}});p.on('pageerror',e=>errs.push(w+': '+String(e)));p.on('console',m=>{if(m.type()==='error')errs.push(w+': '+m.text())});
-  await p.goto(url);await p.waitForSelector('.lead');
-  for(const tab of ["Leads","Approved","Compliance","Report","Send","About"]){
+  await p.goto(url);await p.waitForSelector('h2:has-text("Home")');await p.click((w<960?'#bottom':'#tabs')+' button:has-text("Leads")');await p.waitForSelector('.lead');
+  for(const tab of ["Home","Replies","Advanced","Leads","Approved","Compliance","Report","Send","About"]){
    await p.click((w<960?'#bottom':'#tabs')+' button:has-text("'+tab+'")');await p.waitForTimeout(250);
    const over=await p.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
    if(over>0)out.push('OVERFLOW '+w+' '+tab+' '+over)}

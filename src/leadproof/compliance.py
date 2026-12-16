@@ -94,6 +94,8 @@ class Gate:
         rules = self.rules_for(lead)
         if self.store.is_opted_out(lead["email"], lead["domain"]) or lead["status"] == "suppressed":
             fail("opt_out", "on the opt-out ledger")
+        if lead["email"] and lead["status"] != "contacted" and self.store.is_contacted(lead["email"]):
+            fail("already_contacted", "this address was already emailed (kept in the already-contacted ledger, which a reset does not clear)")
         ev = self.store.evidence_for(lead["id"])
         good = [e for e in ev if e["verified"]]
         if rules["require_verified_evidence"] and not good:

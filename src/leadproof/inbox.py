@@ -266,6 +266,7 @@ def check(store, cfg, conn=None, limit: int | None = None) -> dict:
             except Exception:
                 pass
     stats["purged"] = purge_old(store, int(ic.get("retention_days", 90)))
+    store.set_meta("inbox_last_check", now_iso())
     return stats
 
 

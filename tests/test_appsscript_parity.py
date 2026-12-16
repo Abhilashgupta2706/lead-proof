@@ -31,6 +31,7 @@ switch(req.fn){
  case 'robots': out=req.args.map(a=>LP.robotsAllows(a[0],a[1],a[2]));break;
  case 'signals': out=LP.findSignals(req.args[0],req.args[1]);break;
  case 'gate': out=LP.gate(req.args[0],req.args[1],()=>false,req.args[2],Date.parse('2026-12-12T00:00:00Z'));break;
+ case 'gate_c': out=LP.gate(req.args[0],req.args[1],()=>false,req.args[2],Date.parse('2026-12-12T00:00:00Z'),()=>true);break;
  case 'html': out=LP.htmlToPage(req.args[0]);break;
 }
 process.stdout.write(JSON.stringify(out));
@@ -116,3 +117,21 @@ def test_panel_html_is_generated_from_single_source():
     sp.run([sys.executable, str(LIB.parent / "build.py")], check=True, capture_output=True)
     p = (LIB.parent / "Panel.html").read_text()
     assert "google.script.run" in p and "fetch(p" not in p
+
+
+def test_already_contacted_rule_matches_python(tmp_path):
+    from leadproof.db import Store
+    base = {"email": "info@x.example", "domain": "x.example", "email_origin": "published", "status": "evidenced", "reviewed": 1, "country": "",
+            "created_at": "2026-12-01T00:00:00.000Z"}
+    ev = [{"verified": 1, "terms_status": ""}]
+    comp_cfg = {"packs": "strict", "personal_email": "review", "retention_days": 90}
+    assert "already_contacted" in [r["rule"] for r in js("gate_c", base, ev, comp_cfg)["reasons"]]
+    assert "already_contacted" not in [r["rule"] for r in js("gate_c", {**base, "status": "contacted"}, ev, comp_cfg)["reasons"]]
+    assert "already_contacted" not in [r["rule"] for r in js("gate", base, ev, comp_cfg)["reasons"]]       # no ledger given: rule is off
+    st = Store(tmp_path / "t.db")
+    lid = st.add_lead({"email": "info@x.example", "company": "X"}, source="web", email_origin="published")
+    st.mark_contacted("info@x.example")
+    cfg = {"compliance": {"packs": ["strict"], "personal_email": "review"}, "version": 1}
+    py = comp.Gate(st, cfg).evaluate(st.get_lead(lid))
+    assert "already_contacted" in [r["rule"] for r in py.reasons]
+    assert [r["rule"] for r in py.reasons].index("already_contacted") == 0 or [r["rule"] for r in py.reasons][0] == "opt_out"

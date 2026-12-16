@@ -340,6 +340,36 @@ nav.bottom button{font-size:.625rem;letter-spacing:0;overflow:hidden;text-overfl
 .bulkbar .bcount{font-weight:700;flex:1 1 180px}
 .bulkbar .btn{min-height:44px}
 @media(min-width:960px){.bulkbar{bottom:12px}}
+nav.bottom{overflow-x:auto;scrollbar-width:none}nav.bottom::-webkit-scrollbar{display:none}
+nav.bottom button{flex:1 0 auto;min-width:64px;padding-left:6px;padding-right:6px}
+.grid2{display:grid;gap:var(--s3);grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.jobout{max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-sm,.875rem)/1.45 var(--mono,monospace);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:var(--s3);margin:var(--s2) 0 0}
+.chk,.form label.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:var(--fs-md);flex:1 1 100%}
+.chk input{width:20px;height:20px}
+.seg{border:1px solid var(--line);border-radius:10px;padding:var(--s2) var(--s3);flex:1 1 100%}
+.seg legend{padding:0 6px;font-size:var(--fs-sm);color:var(--text-2)}
+details.cmd{border-top:1px solid var(--line);padding:var(--s2) 0}details.cmd:first-of-type{border-top:0}
+details.cmd>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:650}
+.form select{min-height:44px;padding:0 var(--s3);border:1px solid var(--field);background:var(--bg);border-radius:10px}
+details.cmd>summary{list-style:none;gap:var(--s3);padding:var(--s2) var(--s2);margin:0 calc(var(--s2)*-1);border-radius:12px;transition:background-color .15s ease}
+details.cmd>summary::-webkit-details-marker{display:none}
+details.cmd>summary:hover{background:var(--surface-2)}
+details.cmd>summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+details.cmd>summary .gi{width:22px;height:22px;flex:none;stroke:var(--primary);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+details.cmd>summary .ct{display:grid;gap:2px;min-width:0;flex:1}
+details.cmd>summary .cd{font-weight:400;font-size:var(--fs-sm);color:var(--text-2)}
+details.cmd>summary .go{display:inline-flex;align-items:center;gap:2px;font-size:var(--fs-sm);font-weight:600;color:var(--primary);flex:none}
+details.cmd>summary .chev{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease}
+details.cmd[open]>summary .chev{transform:rotate(90deg)}
+details.cmd[open]>summary .got{display:none}
+details.cmd>summary .cd{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media(prefers-reduced-motion:reduce){details.cmd>summary,details.cmd>summary .chev{transition:none}}
+.jobsum{font-size:var(--fs-md);font-weight:600;margin:var(--s2) 0}
+.hist{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
+.btn.small{min-height:36px;padding:0 var(--s3);font-size:var(--fs-sm)}
+details.more{flex:1 1 100%}details.more{border:1px dashed var(--line);border-radius:10px;padding:0 12px}details.more>summary::before{content:'\25B8  '}details.more[open]>summary::before{content:'\25BE  '}details.more>summary{cursor:pointer;color:var(--accent,#0e7490);font-weight:600;min-height:36px;display:flex;align-items:center}@media(max-width:560px){dl{grid-template-columns:1fr}dt{margin-top:6px}body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}}.btn.danger.solid{background:#b42318;color:#fff;border-color:#b42318}ul.lvl{margin:10px 0 0;padding-left:18px;color:var(--text-2);font-size:var(--fs-sm);display:grid;gap:4px}
+details.rawout>summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 </style>
 </head>
 <body>
@@ -402,7 +432,8 @@ document.getElementById('theme').addEventListener('click',()=>{const n=root.data
 
 /* tabs, rendered twice (top for wide screens, bottom bar for phones) */
 const TABS=[['leads','Leads',ICON.leads],['approved','Approved','<path d="M20 6L9 17l-5-5"/>'],['compliance','Compliance',ICON.shield],['report','Report',ICON.chart]];
-function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{'aria-current':tab===k?'page':false,type:'button',onclick:()=>{tab=k;drawTabs();el.querySelector('[aria-current]').focus();render()}},svg(i),l)))}}
+const TABDESC={home:'Start here: the next step and the things you do most',leads:'Businesses found, best first. Approve, reject or opt out',approved:'Leads you approved: read and save each draft',compliance:'The rules every lead and email must pass',report:'Numbers measured from your own data',replies:'Replies, bounces and who has not answered',run:'Every command the panel may run, each with a form',send:'Prepare a batch and send it yourself',about:'About LeadProof and its author'};
+function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{'aria-current':tab===k?'page':false,type:'button',title:TABDESC[k]||false,onclick:()=>{tab=k;drawTabs();el.querySelector('[aria-current]').focus();render()}},svg(i),l)))}}
 
 async function banner(){const r=await api('/api/report');const b=document.getElementById('banner');
  if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}if(r.engine){const f=document.getElementById('ver');f.textContent='LeadProof '+r.engine.version+(r.engine.short?' \u00b7 '+r.engine.short:'')+' \u00b7 '+r.engine.source;f.title='Engine build running this panel';const f2=document.getElementById('ver2');f2.textContent=f.textContent.replace(' \u00b7 ','\n');f2.style.whiteSpace='pre-line'}return r}
@@ -556,7 +587,7 @@ const codeBlock=(lines,label)=>$('div',{class:'codeblock'},$('pre',{tabindex:'0'
 async function viewAbout(){
  const a=await loadAbout(),e=a.engine||{},ok=u=>/^https:\/\//.test(u||''),ext=(h,t)=>$('a',{class:'btn',href:h,target:'_blank',rel:'noopener noreferrer'},t);
  const sect=(h,...k)=>$('section',{class:'asec'},$('h4',{},h),...k);
- main.replaceChildren($('div',{class:'page-h'},$('h2',{},'About')),
+ main.replaceChildren($('div',{class:'page-h'},$('h2',{},'About'),$('p',{class:'sub'},'What this tool is, who made it, and what else is used with it.')),
   $('div',{class:'card'},$('h3',{},'1. About LeadProof'),
    $('p',{class:'sub'},'An open-source lead finder with a legal gate. It finds public business contacts, checks them, and drafts emails. A person approves each one and clicks Send.'+(e.version?' Version '+e.version+'.':'')),
    a.links&&a.links.some(x=>/lead-proof/.test(x.url))?$('div',{class:'actions'},...a.links.filter(x=>ok(x.url)&&/lead-proof/.test(x.url)).map(x=>ext(x.url,x.label||x.url))):null),
@@ -574,7 +605,7 @@ async function viewCompliance(){
  const inp=$('input',{id:'ov',placeholder:'name@company.com or company.com',autocomplete:'off'});
  const add=async()=>{const v=inp.value.trim();if(!v)return toast('Enter an email or a domain');try{await api('/api/optout',{method:'POST',body:JSON.stringify({value:v,kind:v.includes('@')?'email':'domain'})});toast('Added. Matching leads are suppressed.');render()}catch(e){toast(e.message)}};
  const rows=Object.entries(r).map(([k,v])=>[$('dt',{},label(k)),$('dd',{},Array.isArray(v)?v.join(', ')||'none':v===true?'Yes':v===false?'No':String(v))]);
- main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Compliance')),
+ main.replaceChildren($('div',{class:'page-h'},$('h2',{},'Compliance'),$('p',{class:'sub'},'The rules every lead and every email must pass before anything can be sent, and the opt-out list.')),
   $('div',{class:'card'},$('h3',{},'Opt-out ledger: '+o.count+' entries'),$('p',{class:'sub'},'Append-only and stored as hashes. Applied last on every import, so an old file cannot bring someone back.'),
    $('div',{class:'form'},$('label',{},'Add an email or domain',inp),$('button',{class:'btn primary',type:'button',onclick:add},svg(ICON.ban),'Add to ledger'))),
   $('div',{class:'card'},$('h3',{},'Active rules'),$('p',{class:'sub'},'The strictest setting across your packs wins. Rule packs are an engineering summary, not legal advice.'),$('dl',{},rows)))}
@@ -668,13 +699,176 @@ async function viewSend(){
 
 /*SEND-END*/
 
+const EXTRA_VIEWS={};
+/*RUN-BEGIN*/
+/* Home, Replies and Run tabs. They appear only when the local panel server offers /api/commands (not in the Apps Script or static builds).
+   Every button here is a person's click. Nothing on these tabs can send an email: sending stays on the Send tab. */
+let RUN=null,curJob=null,resetFlow=null;
+const rapi=(p,body)=>fetch(p,{method:body===undefined?'GET':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-LP-CSRF':RUN?RUN.csrf:''},body:body===undefined?undefined:JSON.stringify(body)}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Request failed ('+r.status+')'));return j});
+async function probeRun(){
+ if(probeRun.done)return;probeRun.done=true;
+ try{RUN=await api('/api/commands')}catch(e){return}
+ TABS.unshift(['home','Home','<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>']);
+ TABS.push(['replies','Replies','<path d="M4 4h16v12H8l-4 4z"/>'],['run','Advanced','<path d="M4 17l6-6-6-6M12 19h8"/>']);
+ tab='home';drawTabs()}
+const go=(fn,msg)=>async ev=>{const b=ev.currentTarget;b.disabled=true;try{await fn();if(msg)toast(msg);render()}catch(e){toast(e.message);b.disabled=false}};
+const cmd=k=>RUN.commands.find(c=>c.key===k);
+async function startJob(key,values){const j=await rapi('/api/jobs',{key,values:values||{}});curJob=j.id;return j}
+const jobJson=t=>{const i=(t||'').search(/^\{/m);if(i<0)return null;try{return JSON.parse(t.slice(i))}catch(e){return null}};
+function jobSummary(j){
+ if(j.status==='running')return 'Running. The output below updates by itself. You can stop it at any time.';
+ if(j.status==='cancelled')return 'You stopped this job. Anything it had already saved is kept.';
+ if(j.status==='interrupted')return 'The panel was closed while this was running, so it may not have finished.';
+ if(j.status!=='done')return 'It did not finish ('+j.status+'). The last lines of the output say why.';
+ const o=jobJson(j.text),t=j.text||'';
+ if(j.key==='run'&&o){
+  if(o.dry_run){const segs=[...new Set((o.tasks||[]).map(x=>x.segment).filter(Boolean))],skip=o.search_skipped_no_key||[];
+   return 'Preview only: nothing was fetched or saved. A real run would do '+(o.planned_fetches||0)+' fetches'+(segs.length?' ('+segs.join(', ')+')':'')+'.'+(skip.length?' Web search is switched off because no search key is set up; the map search still runs.':'')+' To do it for real, press "Find leads and save" on Home.'}
+  return 'Done. '+(o.new_leads||0)+' new leads, '+(o.prospects||0)+' prospects without a verified quote yet, '+(o.pages||0)+' pages read'+(o.errors?', '+o.errors+' errors':'')+(o.capped?', '+o.capped+' left for the next run (a cap was reached)':'')+'.'+(o.notice?' '+o.notice:'')+' Open the Leads tab to look at them.'}
+ if(j.key==='backup zip'){const m=t.match(/Backup written: (.+?) \(/);return m?'Backup saved to '+m[1]+'. It holds personal data: keep it private.':'Backup finished.'}
+ if(j.key.startsWith('inbox')&&o&&'seen' in o)return 'Scanned your inbox read-only: '+o.seen+' messages looked at, '+(o.stored||0)+' kept ('+(o.reply||0)+' replies, '+(o.stop||0)+' stop requests, '+(o.maybe_stop||0)+' maybe-stop, '+(o.bounce||0)+' bounces). Open the Replies tab.'+(o.note?' '+o.note:'');
+ if(j.key==='inbox needs'&&o)return (o.new_replies||0)+' new replies and '+(o.suggested_optouts_to_confirm||0)+' stop suggestions are waiting for you.';
+ return 'Finished without errors. The output is below.'}
+const jobTime=ts=>{const d=new Date(String(ts).replace(/(\.\d{3})\d+Z$/,'$1Z'));return isNaN(d)?'':d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
+function jobBox(jobs){
+ const j=jobs.find(x=>x.id===curJob)||jobs[0];
+ if(!j)return $('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Output'),$('p',{class:'meta'},'Nothing has run yet. Start something above and its result appears here.'));
+ const live=j.status==='running',ok=j.status==='done',tagc=live?'warn':ok?'ok':'bad';
+ const pre=$('pre',{class:'jobout',tabindex:'0','aria-label':'Output of '+j.title},j.text||(live?'Starting...':'(no output)'));
+ setTimeout(()=>{pre.scrollTop=pre.scrollHeight},0);
+ const others=jobs.filter(x=>x.id!==j.id).slice(0,5);
+ return $('section',{class:'card',style:'margin-top:12px',id:'jobbox','aria-live':'polite'},
+  $('h3',{},j.title,' ',$('span',{class:'tag '+tagc},live?'running':j.status)),
+  $('p',{class:'jobsum'},jobSummary(j)),
+  $('p',{class:'meta'},'Started '+fmtTime(j.started)+(j.ended?'. Ended '+fmtTime(j.ended):'')+(j.exit&&j.status!=='cancelled'?'. Exit code '+j.exit:'')),
+  $('details',{class:'rawout',open:!ok},$('summary',{class:'meta'},ok?'Show details':'Output'),$('p',{class:'meta'},'Command: ',$('code',{},j.shown)),pre),
+  $('div',{class:'actions'},live?$('button',{class:'btn danger stop',type:'button',onclick:go(()=>rapi('/api/jobs/'+j.id+'/cancel',{}),'Stopped')},'Stop this job'):null),
+  others.length?$('div',{class:'hist'},$('span',{class:'meta'},'Earlier:'),...others.map(x=>$('button',{class:'btn small',type:'button',title:fmtTime(x.started),onclick:()=>{curJob=x.id;render()}},x.title+' · '+jobTime(x.started)+' · '+x.status))):null);
+}
+async function loadJobs(){const J=await rapi('/api/jobs'),live=J.jobs.find(x=>x.status==='running');if(live&&!curJob)curJob=live.id;
+ if(curJob&&!J.jobs.some(x=>x.id===curJob))curJob=null;
+ if(curJob){const full=await rapi('/api/jobs/'+curJob);J.jobs=J.jobs.map(x=>x.id===curJob?full:x)}
+ else if(J.jobs[0]){const full=await rapi('/api/jobs/'+J.jobs[0].id);J.jobs[0]=full}
+ if(J.running)setTimeout(()=>{const typing=resetFlow||[...main.querySelectorAll('input[type=text],input[type=number],input:not([type])')].some(i=>i.value);if(['home','run','replies'].includes(tab)&&!typing)render();else if(typing&&J.running)loadJobs().then(x=>{const b=document.getElementById('jobbox');if(b&&x){const n=jobBox(x.jobs);b.replaceWith(n)}}).catch(()=>{})},1500);return J}
+
+/* a form for one registered command: only fields the person fills are sent */
+function cmdForm(c,onRun){
+ const vals={},els={};
+ const rows=c.fields.map(f=>{
+  const id='f-'+c.key.replace(/\W/g,'-')+'-'+f.name;
+  if(f.kind==='bool'){const cb=$('input',{type:'checkbox',id,checked:!!f.default});vals[f.name]=()=>cb.checked;return $('label',{class:'chk',for:id},cb,' ',f.label)}
+  if(f.kind==='segments'){const boxes=(f.choices||[]).map(n=>{const cb=$('input',{type:'checkbox',value:n});return $('label',{class:'chk'},cb,' '+n)});vals[f.name]=()=>boxes.map(l=>l.firstChild).filter(b=>b.checked).map(b=>b.value);
+   return $('fieldset',{class:'seg'},$('legend',{},f.label),boxes.length?boxes:$('span',{class:'meta'},'Everything in your settings will be searched.'))}
+  if(f.kind==='choice'){const sel=$('select',{id},$('option',{value:''},'(any)'),...f.choices.map(x=>$('option',{value:x,selected:x===f.default},x)));vals[f.name]=()=>sel.value;return $('label',{for:id},f.label,sel)}
+  const inp=$('input',{id,type:f.kind==='int'?'number':'text',min:f.lo,max:f.hi,autocomplete:'off',required:f.required});vals[f.name]=()=>inp.value;return $('label',{for:id},f.label+(f.required?' (required)':''),inp)});
+ const collect=()=>Object.fromEntries(c.fields.map(f=>[f.name,vals[f.name]()]));
+ return {rows,collect};
+}
+function sentence(c,v){
+ if(c.key==='run'){const d=v.dry_run,s=(v.segment||[]).length?(v.segment||[]).join(', '):'everything in your settings';return (d?'Will only show the plan for':'Will look for leads in')+' '+s+(d?'. Nothing is fetched or saved.':'. Found leads are saved here. Nothing is emailed; you approve every lead yourself.')+(v.refetch?' Pages seen recently are read again.':'')}
+ return c.help}
+const GICON={Find:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',Replies:'<path d="M4 4h16v12H8l-4 4z"/>',Data:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',Safety:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/>',Advanced:'<path d="M4 17l6-6-6-6M12 19h8"/>'};
+const GDESC={Find:'Look for new leads from the places your config lists.',Replies:'Read your inbox (read-only) and see what came back.',Data:'Back up or export what you have.',Safety:'Checks, opt-outs and clean-up. Nothing here sends mail.',Advanced:'Everything else.'};
+const firstSentence=t=>{const m=String(t).match(/^.*?[.!?](?=\s+[A-Z]|$)/);return m?m[0].trim():t};
+function runCard(c,compact){
+ const F=cmdForm(c),out=$('p',{class:'meta',role:'status'},sentence(c,F.collect()));
+ const upd=()=>{out.textContent=sentence(c,F.collect())};
+ const box=$('div',{class:'form'},...F.rows);box.addEventListener('change',upd);box.addEventListener('input',upd);
+ const phrase=$('input',{placeholder:'type '+(c.phrase||''),autocomplete:'off','aria-label':'Type the confirmation phrase'});
+ const btn=$('button',{class:'btn primary',type:'button',onclick:go(async()=>{
+   const v=F.collect();
+   if(c.tier==='confirm'){const t=await rapi('/api/jobs/confirm',{key:c.key,values:v});if(phrase.value.trim()!==t.phrase){throw new Error('Type '+t.phrase+' first')}
+     const j=await rapi('/api/jobs',{key:c.key,values:v,token:t.token,phrase:phrase.value});curJob=j.id}
+   else await startJob(c.key,v)},null)},c.key==='run'?'Run':c.title);
+ return $('details',{class:'cmd',open:!!compact},$('summary',{},svg(GICON[c.group]||GICON.Advanced,'gi'),$('span',{class:'ct'},$('b',{},c.title),$('span',{class:'cd'},firstSentence(c.help))),$('span',{class:'go','aria-hidden':'true'},$('span',{class:'got'},'Open'),svg('<path d="M9 6l6 6-6 6"/>','chev'))),c.cost?$('p',{class:'meta'},'Note: '+c.cost):null,box,c.key==='run'?out:null,
+  c.tier==='confirm'?$('label',{class:'form'},'To run it, type '+c.phrase,phrase):null,$('div',{class:'actions'},btn));
+}
+
+/* Start fresh: one flow for the three reset levels. The server asks for the typed phrase again and checks it. */
+const LEVELS=[['reset','Clear new leads','Removes leads you have not approved yet. Approved, rejected and emailed leads stay.'],
+ ['soft','Clear new and approved leads','Also removes leads you approved but have not emailed.'],
+ ['hard','Erase everything','Removes all leads and the sent log. The list of addresses already emailed is kept so nobody is emailed twice.']];
+function resetBox(){
+ const box=$('section',{class:'card',style:'margin-top:12px'},$('h3',{},'Start fresh'),
+  $('p',{class:'sub'},'Use this to clear out old leads and begin again. A backup is saved first, and if the backup fails nothing is deleted. People who asked not to be emailed are never removed.'));
+ if(resetFlow&&resetFlow.done){box.append($('div',{class:'note',role:'status'},svg(ICON.check),$('span',{},'Done. Backup: '+resetFlow.done.backup+'. Kept '+resetFlow.done.optouts_kept+' opt-outs and '+resetFlow.done.contacted_kept+' already-contacted addresses. The backup holds personal data: keep it private.')),
+  $('div',{class:'actions'},$('button',{class:'btn',type:'button',onclick:()=>{resetFlow=null;render()}},'Close')));return box}
+ if(resetFlow&&resetFlow.plan){const p=resetFlow.plan,c=p.counts,phrase=$('input',{placeholder:'type '+p.phrase,autocomplete:'off','aria-label':'Type the confirmation phrase'});
+  box.append($('h4',{},LEVELS.find(l=>l[0]===p.level)[1]),
+   $('p',{},'This will delete '+c.leads+' leads and their evidence and drafts'+(p.level==='hard'?', '+c.sent_log+' sent-message records and the saved pages and exports':'')+'.'),
+   p.level==='hard'?$('p',{class:'meta'},'Before the sent log goes, the addresses you emailed are saved to the already-contacted list, so a lead you find again is still not emailed twice. That list is kept as scrambled codes, not plain addresses, and it can be erased for one person on request.'):null,
+   $('p',{class:'meta'},'Kept: '+c.optouts_kept+' opt-outs, '+c.contacted_kept+' already-contacted addresses, your config and .env.'),
+   $('div',{class:'form'},$('label',{},'To confirm, type '+p.phrase,phrase)),
+   $('div',{class:'actions'},$('button',{class:'btn danger solid',type:'button',onclick:go(async()=>{if(phrase.value.trim()!==p.phrase)throw new Error('Type '+p.phrase+' first');resetFlow={done:await rapi('/api/reset/run',{token:p.token,phrase:phrase.value})}},null)},'Back up, then delete'),
+    $('button',{class:'btn',type:'button',onclick:()=>{resetFlow=null;render()}},'Cancel')));return box}
+ box.append($('div',{class:'actions',style:'border:0;padding:0;margin:0'},...LEVELS.map(([k,t,h])=>$('button',{class:'btn'+(k==='hard'?' danger':''),type:'button',title:h,onclick:go(async()=>{resetFlow={plan:await rapi('/api/reset/plan',{level:k})}},null)},t))),
+  $('ul',{class:'lvl'},...LEVELS.map(l=>$('li',{},$('b',{},l[1]+': '),l[2]))));
+ return box}
+
+async function viewHome(){
+ const [H,J]=await Promise.all([rapi('/api/home'),loadJobs()]);
+ const busy=!!H.running;
+ const next=busy?'A job is running: '+H.running.title+'.':!H.total?'Start here: find your first leads.':H.to_read?H.to_read+(H.to_read===1?' draft needs':' drafts need')+' your read (Send tab).':
+  H.new_replies?H.new_replies+(H.new_replies===1?' new reply':' new replies')+' to look at (Replies tab).':H.ready_to_send?H.ready_to_send+' ready to send (Send tab, you click Send).':'Nothing urgent. Find more leads when you like.';
+ const toTab=(k,t,c)=>$('button',{class:c||'btn',type:'button',onclick:()=>{tab=k;drawTabs();render()}},t);
+ const nextTab=busy?null:(H.to_read||H.ready_to_send)?'send':H.new_replies?'replies':null;const find=cmd('run'),scan=cmd('inbox check'),bk=cmd('backup zip');
+ const F=cmdForm({...find,fields:find.fields.filter(f=>['segment','refetch'].includes(f.name))});const base={no_notify:true,no_backup:true};let mode=false;const col=()=>({...F.collect(),dry_run:mode}),out=$('p',{class:'meta',role:'status'},'Press Find leads and save to start. It can take several minutes.');
+ const segRows=F.rows.filter(r=>r.tagName==='FIELDSET'),moreRows=F.rows.filter(r=>r.tagName!=='FIELDSET');const fbox=$('div',{class:'form'},...segRows,moreRows.length?$('details',{class:'more'},$('summary',{class:'meta'},'More options (optional)'),...moreRows):null);const upd=()=>{out.textContent=sentence(find,{...F.collect(),dry_run:false})};fbox.addEventListener('change',upd);
+ const kids=[$('div',{class:'page-h'},$('h2',{},'Home'),$('p',{class:'sub'},'Start here. Next step: ',$('b',{},next)),nextTab?toTab(nextTab,'Go there','btn primary'):null),
+  $('div',{class:'grid2'},
+   $('section',{class:'card'},$('h3',{},'Find leads'),$('p',{class:'sub'},'Searches the places listed in your settings for businesses to contact, and saves what it finds. It never sends email. Try "Preview only" first if you are unsure: it shows the plan and saves nothing.'),fbox,out,
+    $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',disabled:busy,onclick:go(()=>startJob('run',{...base,...F.collect(),dry_run:false}),null)},'Find leads and save'),$('button',{class:'btn',type:'button',disabled:busy,onclick:go(()=>startJob('run',{...base,...F.collect(),dry_run:true}),null)},'Preview only'),toTab('leads','Open Leads'))),
+   $('section',{class:'card'},$('h3',{},'Check for replies'),$('p',{class:'sub'},H.inbox_enabled?'Looks in your mailbox for answers to your emails. It only reads: nothing is deleted, moved or marked as read.':'Not set up yet. This looks in your mailbox for answers to your emails. Press the button to see exactly what is still missing.'),
+    $('p',{class:'meta'},(H.new_replies?H.new_replies+' new '+(H.new_replies===1?'reply':'replies')+' to read.':'No new replies.')+(H.suggested_optouts?' '+H.suggested_optouts+' may be asking you to stop emailing them.':'')),
+    $('div',{class:'actions'},$('button',{class:'btn',type:'button',disabled:busy,onclick:go(()=>startJob(H.inbox_enabled?'inbox check':'inbox setup',{}),null)},H.inbox_enabled?'Check for replies now':'See what is missing'),toTab('replies','Open Replies'))),
+   $('section',{class:'card'},$('h3',{},'Save a backup'),$('p',{class:'sub'},'Makes a copy of all your leads and settings in one zip file, then checks the copy opens. Do this before an upgrade or before Start fresh.'),
+    $('p',{class:'meta'},H.last_backup?'Last backup: '+fmtTime(H.last_backup):'No backup made from here yet.'),
+    $('div',{class:'actions'},$('button',{class:'btn',type:'button',disabled:busy,onclick:go(()=>startJob('backup zip',{}),null)},'Save a backup now'))),
+   $('section',{class:'card'},$('h3',{},'At a glance'),
+    $('dl',{},$('dt',{},'Leads found'),$('dd',{},H.total+(H.total?' ('+Object.entries(H.leads).map(([k,v])=>v+' '+(k==='gated'?'passed the safety check':k)).join(', ')+')':'')),$('dt',{},'Emails sent so far'),$('dd',{},H.sent_total),
+     $('dt',{},'People who asked not to be emailed'),$('dd',{},H.optouts),$('dt',{},'Addresses already emailed'),$('dd',{},H.contacted_ledger+' (kept so nobody gets two emails from you)'),$('dt',{},'Last lead search'),$('dd',{},H.last_run?fmtTime(H.last_run):'not yet'),
+     $('dt',{},'Version'),$('dd',{},H.version)),
+    H.kill_switch?$('p',{class:'why'},'Sending is switched off by your kill switch: '+H.kill_switch):null)),
+  resetBox(),jobBox(J.jobs)];
+ main.replaceChildren(...kids)}
+
+async function viewReplies(){
+ const [R,J]=await Promise.all([rapi('/api/replies'),loadJobs()]);
+ const busy=J.running,sec=(t,n,sub,...k)=>$('section',{class:'card',style:'margin-top:12px'},$('h3',{},t,' ',$('span',{class:'tag'},String(n))),sub?$('p',{class:'sub'},sub):null,...k);
+ const kids=[$('div',{class:'page-h'},$('h2',{},'Replies'),$('p',{class:'sub'},'Answers from people you emailed. This page only reads your mailbox. It never sends anything.')),
+  $('div',{class:'card'},$('p',{},R.last_check?'Last checked: '+fmtTime(R.last_check):'Not checked yet.'),
+   !R.enabled||R.problems.length?$('p',{class:'why'},'This is not set up yet. Setting it up means editing two settings files once; the steps are below. Technical detail: '+(R.problems.join(' | ')||'the inbox check is switched off.')):null,
+   $('div',{class:'actions'},$('button',{class:'btn primary',type:'button',disabled:busy,onclick:go(()=>startJob(R.enabled?'inbox check':'inbox setup',{}),null)},R.enabled?'Check for replies now':'See what is missing')))];
+ if(!R.enabled&&!R.items.length){kids.push($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'Turn the inbox check on'),$('ol',{class:'how'},$('li',{},'Use a mailbox only for this outreach, never a work account.'),$('li',{},'Put IMAP_HOST, IMAP_USER and IMAP_PASSWORD in your .env (Gmail needs an app password).'),$('li',{},'In the config set inbox.enabled: true and inbox.allowed_users to that one address.'),$('li',{},'Press the button above to check it. More detail is in docs/inbox.md.'))),jobBox(J.jobs));main.replaceChildren(...kids);return}
+ const by=k=>R.items.filter(i=>i.kind===k);
+ const sug=R.items.filter(i=>i.status==='suggest_optout');
+ const row=i=>$('div',{class:'srow'},$('b',{},i.company||i.from),$('span',{class:'meta'},' '+i.from+' '+(i.at||'')),$('p',{class:'meta'},i.subject),i.snippet?$('blockquote',{},i.snippet):null,i.reason?$('p',{class:'meta'},i.reason):null,
+  i.status==='suggest_optout'?$('div',{class:'actions'},$('button',{class:'btn danger',type:'button',onclick:go(()=>rapi('/api/inbox/confirm',{id:i.id}),'Opted out')},'Confirm opt-out'),$('button',{class:'btn',type:'button',onclick:go(()=>rapi('/api/inbox/dismiss',{id:i.id}),'Dismissed')},'Not a stop request')):null);
+ if(sug.length)kids.push(sec('May be asking you to stop',sug.length,'An opt-out is nearly permanent, so nothing is opted out until you confirm.',...sug.map(row)));
+ kids.push(sec('Replies',by('reply').length,by('reply').length?'Answer these yourself, from your own mail.':'No replies stored yet.',...by('reply').map(row)));
+ kids.push(sec('Asked to stop, or email bounced',by('stop').length+by('bounce').length,'Already on your do-not-email list.',...by('stop').concat(by('bounce')).map(row)));
+ kids.push(sec('No answer yet',R.waiting.length,'Emailed at least '+R.followup_after_days+' days ago, no reply, bounce or opt-out, and fewer than '+R.max_followups+' follow-ups. This tool does not send follow-ups. The note is plain text to read, edit and copy into your own mail if you choose; it carries your opt-out line and address.',
+  ...R.waiting.map(w=>$('div',{class:'srow'},$('b',{},w.company||w.to),$('span',{class:'meta'},' '+w.to+' - '+w.days+' days ago'),
+   $('details',{},$('summary',{},'Follow-up note'),$('pre',{style:'white-space:pre-wrap;margin:6px 0 0;font:inherit'},w.note),
+    $('div',{class:'actions'},$('button',{class:'btn',type:'button',onclick:()=>navigator.clipboard.writeText(w.note).then(()=>toast('Copied'),()=>toast('Could not copy'))},'Copy note')))))));
+ kids.push(jobBox(J.jobs));main.replaceChildren(...kids)}
+
+async function viewRun(){
+ const J=await loadJobs(),groups=['Find','Replies','Data','Safety','Advanced'],cs=RUN.commands;
+ const kids=[$('div',{class:'page-h'},$('h2',{},'Advanced'),$('p',{class:'sub'},'Every command the panel may run. Click a row to open its form; anything you leave blank is left out. Sending, arming auto-send, lifting an opt-out and signing in to Google are not here on purpose.'))];
+ for(const g of groups){const list=cs.filter(c=>c.group===g);if(list.length)kids.push($('section',{class:'card',style:'margin-top:12px'},$('h3',{},g),$('p',{class:'sub'},GDESC[g]||''),...list.map(c=>runCard(c))))}
+ kids.push(jobBox(J.jobs));main.replaceChildren(...kids)}
+Object.assign(EXTRA_VIEWS,{home:viewHome,replies:viewReplies,run:viewRun});
+/*RUN-END*/
+
 let drawn;
 async function render(){
  try{await banner();if(drawn!==tab){drawn=tab;main.replaceChildren($('div',{class:'skeleton'}))}
   if(!render.probed){render.aboutDone=true;const ab=await loadAbout();render.wantAbout=ab.show!==false}
+  if(typeof probeRun==='function'&&!probeRun.done){await probeRun();if(tab==='home'&&drawn!==tab){drawn=tab;main.replaceChildren($('div',{class:'skeleton'}))}}
   if(!TABS.some(t=>t[0]==='send')&&!render.probed){render.probed=true;try{await api('/api/send');TABS.push(['send','Send','<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>']);drawTabs()}catch(e){}}
   if(render.wantAbout&&!TABS.some(t=>t[0]==='about')){TABS.push(['about','About','<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>']);drawTabs()}
-  await({about:viewAbout,leads:viewLeads,approved:()=>viewLeads('approved'),compliance:viewCompliance,report:viewReport,send:(typeof viewSend==='function'?viewSend:viewLeads)}[tab])()}
+  await(EXTRA_VIEWS[tab]||{about:viewAbout,leads:viewLeads,approved:()=>viewLeads('approved'),compliance:viewCompliance,report:viewReport,send:(typeof viewSend==='function'?viewSend:viewLeads)}[tab])()}
  catch(e){main.replaceChildren($('div',{class:'card why'},'Could not load: '+e.message+'. If this says "open the URL", start the panel again with leadproof ui.'))}}
 drawTabs();render();
 </script>

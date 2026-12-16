@@ -6,6 +6,8 @@
 
 Leads and evidence you collect (names, emails, company, quoted public sentences, URLs), page snapshots, a provenance log, opt-out hashes, drafts and run history, in `leadproof-data/`. It reads your config and `.env`, and the files you import.
 
+- The already-contacted ledger (2.0.0): a keyed hash of each address this engine mailed, kept after any reset so nobody is mailed twice. It is personal data in coded form, not anonymous, because the key sits in the same database. `leadproof erase` removes a person's entry.
+
 ## What leaves your machine, only if you switch it on
 
 | Feature | Sent to | What |

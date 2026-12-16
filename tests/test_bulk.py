@@ -15,7 +15,7 @@ JS = r'''
 const {chromium}=require('playwright');
 (async()=>{const url=process.argv[2];const out=[];const errs=[];const b=await chromium.launch();
  const p=await b.newPage({viewport:{width:1300,height:900}});p.on('pageerror',e=>errs.push(String(e)));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
- await p.goto(url);await p.waitForSelector('.lead');
+ await p.goto(url);await p.click('#tabs button:has-text("Leads")');await p.waitForSelector('.lead');
  const kinds=await p.$$eval('.bsel input',a=>a.map(x=>x.dataset.kind).sort().join(','));
  if(kinds!=='approve,use,use')out.push('kinds '+kinds);
  await p.locator('.bsel input[data-kind=use]').first().check();
@@ -66,7 +66,7 @@ const {chromium}=require('playwright');
 (async()=>{const url=process.argv[2];const out=[];const errs=[];const b=await chromium.launch();
  for(const w of [1300,375]){
  const p=await b.newPage({viewport:{width:w,height:900}});p.on('pageerror',e=>errs.push(String(e)));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
- await p.goto(url);await p.waitForSelector('.lead');
+ await p.goto(url);await p.click((w<960?'#bottom':'#tabs')+' button:has-text("Leads")');await p.waitForSelector('.lead');
  const nav=(w<960?'#bottom':'#tabs')+' button';
  if(/null/.test(await p.locator('.bulkrow').innerText()))out.push('null text '+w);
  const leadsNames=await p.$$eval('.lead h3',a=>a.map(x=>x.textContent));
