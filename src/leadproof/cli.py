@@ -19,6 +19,7 @@ from . import draft as draftmod
 from . import evidence as evmod
 from . import exchange, report as repmod
 from .db import Store
+from .search_providers import SearchKeyMissing
 from .runner import run_find
 from .score import score_all
 from .util import restrict_to_owner
@@ -130,8 +131,12 @@ def cmd_run(a):
         if bad:
             print(f"unknown segment(s): {', '.join(bad)}. Known: {', '.join(sorted(names)) or 'none'}", file=sys.stderr)
             return 2
-        stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch, only_segments=set(a.segment or []),
-                         progress=None if a.quiet else (lambda m: print(m, file=sys.stderr, flush=True)))
+        try:
+            stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch, only_segments=set(a.segment or []), search=a.search,
+                             progress=None if a.quiet else (lambda m: print(m, file=sys.stderr, flush=True)))
+        except SearchKeyMissing as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
         _out(a, stats, None if a.json else json.dumps(stats, indent=2))
         if cfg["telegram"]["enabled"] and not a.dry_run and not a.no_notify:
             _try_tg(cfg, st, lambda b: b.run_summary(stats))
@@ -684,6 +689,8 @@ def build_parser():
     s.add_argument("--refetch", action="store_true", help="fetch every source again now, not only stale ones")
     s.add_argument("--quiet", action="store_true", help="no progress lines on stderr (the result is still printed)")
     s.add_argument("--segment", action="append", help="run only this segment's sources (repeatable); default is every segment")
+    s.add_argument("--search", choices=["auto", "free", "key"], default="auto",
+                   help="free = only sources that need no key; key = also use web search and stop with an error if its key is missing; auto = web search only if a key is set (default)")
     s.add_argument("--no-notify", action="store_true"); s.add_argument("--no-backup", action="store_true")
     add("score", cmd_score, help="re-verify evidence, re-score, re-run the gate")
     add("gate", cmd_gate, help="re-run the compliance gate")

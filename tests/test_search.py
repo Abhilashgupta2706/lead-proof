@@ -47,7 +47,7 @@ def test_search_and_osm_config_validation(cfg):
     assert any("non-empty queries" in e for e in cfgmod.validate(cfg))
     cfg["sources"][1] = {"type": "search", "queries": ["x"], "provider": "bing"}
     assert any("provider must be" in e for e in cfgmod.validate(cfg))
-    for t in ("hn", "feed"):
+    for t in ("feed",):
         cfg["sources"] = [{"type": t, "queries": ["x"], "urls": ["https://a.example/f"]}]
         assert any("type must be one of" in e for e in cfgmod.validate(cfg))
 

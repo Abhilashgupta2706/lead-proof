@@ -17,7 +17,33 @@ from .sources import REGISTRY, Candidate
 from .util import domain_of, normalize_email, now_iso
 
 
-def plan_tasks(cfg, only_segments=None) -> list:
+SEARCH_MODES = ("auto", "free", "key")
+
+
+def search_off(cfg, spec: dict, mode: str = "auto") -> bool:
+    """True when a `search` source is not used this run: always in 'free' mode, and without its key in 'auto' mode.
+    In 'key' mode run_find has already refused to start if a key is missing, so nothing is off."""
+    if spec.get("type") != "search":
+        return False
+    return mode == "free" or (mode == "auto" and not sp.api_key(cfg, spec.get("provider") or sp.DEFAULT_PROVIDER))
+
+
+def check_search_mode(cfg, mode: str, only_segments=None) -> None:
+    """mode 'key' means the user chose to use web search: if a key it needs is missing, say so and run nothing."""
+    if mode not in SEARCH_MODES:
+        raise ValueError(f"search must be one of {SEARCH_MODES}")
+    if mode != "key":
+        return
+    specs = sp.search_specs(cfg) if not only_segments else [x for sg in cfg.get("segments") or [] if sg["name"] in only_segments
+                                                           for x in sg.get("sources") or [] if x.get("type") == "search"]
+    if not specs:
+        raise sp.SearchKeyMissing("You chose to run with web search, but no web search source is set in your settings. Choose 'free sources only' or add a source of type search.")
+    need = sorted({sp.KEY_ENV[x.get("provider") or sp.DEFAULT_PROVIDER] for x in specs if not sp.api_key(cfg, x.get("provider") or sp.DEFAULT_PROVIDER)})
+    if need:
+        raise sp.SearchKeyMissing(f"You chose to run with web search, but {', '.join(need)} is not set. Add it to the .env file and run again, or choose 'free sources only'. Nothing was run.")
+
+
+def plan_tasks(cfg, only_segments=None, search: str = "auto") -> list:
     """Global sources have no segment. Each segment's own sources are tagged with its name."""
     tasks = []
     groups = [("", cfg["sources"])] + [(sg["name"], sg.get("sources") or []) for sg in cfg.get("segments") or []]
@@ -26,14 +52,14 @@ def plan_tasks(cfg, only_segments=None) -> list:
     for seg, specs in groups:
         for spec in specs:
             src = REGISTRY[spec["type"]]
-            if spec["type"] == "search" and not sp.api_key(cfg, spec.get("provider") or sp.DEFAULT_PROVIDER):
-                continue                      # the search key is optional: without it this source is skipped, OSM and others still run
+            if search_off(cfg, spec, search):
+                continue                      # free mode, or no key in auto mode: this source is skipped, OSM, HN and others still run
             for t in src.plan(spec):
                 tasks.append((spec["type"], {**t, "segment": seg}))
     return tasks
 
 
-def skipped_search(cfg, only_segments=None) -> dict:
+def skipped_search(cfg, only_segments=None, search: str = "auto") -> dict:
     """Which parts of the plan are dropped because a search source has no key: {'segments_idle': [...], 'segments_partial': [...]}.
     A segment is idle when ALL of its sources are skipped, so it will find nothing at all this run."""
     idle, partial = [], []
@@ -41,7 +67,7 @@ def skipped_search(cfg, only_segments=None) -> dict:
     if only_segments:
         groups = [(n, sp_) for n, sp_ in groups if n in only_segments]
     for name, specs in groups:
-        dead = [x for x in specs if x["type"] == "search" and not sp.api_key(cfg, x.get("provider") or sp.DEFAULT_PROVIDER)]
+        dead = [x for x in specs if search_off(cfg, x, search)]
         if dead and len(dead) == len(specs):
             idle.append(name)
         elif dead:
@@ -55,9 +81,12 @@ def explain_run(stats: dict, cfg) -> list:
     days = cfg["budget"].get("refetch_after_days", 7)
     keys = stats.get("search_skipped_no_key") or []
     idle = stats.get("segments_idle") or []
-    if idle:
+    if idle and stats.get("search_mode") == "free":
+        out.append(f"{len(idle)} group(s) were skipped because you chose free sources only and they have no free source in your settings: {', '.join(idle)}. "
+                   "Choose 'also use web search' (needs a key) to run them, or add a free source (type: hn or osm) to them.")
+    elif idle:
         out.append(f"{len(idle)} group(s) were skipped completely because they only use web search and no search key is set ({', '.join(keys) or 'none'}; add it to the .env file): {', '.join(idle)}.")
-    elif keys:
+    elif keys and stats.get("search_mode", "auto") == "auto":
         out.append(f"Web search was skipped (no {', '.join(keys)}); other sources still ran.")
     if stats.get("tasks_planned", 0) and not stats.get("tasks_new") and stats.get("tasks_already_done") == stats.get("tasks_planned"):
         out.append(f"All {stats['tasks_already_done']} planned map or web searches were already finished in an earlier run. They are only repeated after {days} days, "
@@ -73,13 +102,17 @@ def explain_run(stats: dict, cfg) -> list:
     if stats.get("capped"):
         out.append(f"{stats['capped']} page(s) were left for the next run because the page cap ({cfg['budget']['max_pages_per_run']}) was reached.")
     if not stats.get("tasks_planned") and not stats.get("pending_at_start"):
-        out.append("No searches could be planned at all. Check that the segments have a source that does not need a key (for example type: osm).")
+        out.append("No searches could be planned at all. Check that the segments have a source that does not need a key (for example type: osm or type: hn).")
     return out
 
 
 def _target(t: dict) -> str:
     if t.get("type") in ("osm_geo", "osm_query"):
         return f"{t['type']}:{t.get('place', '')}#{t.get('tag', '')}"
+    if t.get("type") == "hn_threads":
+        return f"hn_threads:{t.get('title', '')}"
+    if t.get("type") == "hn_comments":
+        return f"hn_comments:{t.get('story', '')}#{t.get('kw', '')}"
     return t.get("url") or t.get("query") or f"{t.get('file', '')}#{t.get('n', '')}"
 
 
@@ -90,6 +123,10 @@ def _describe(t: dict) -> str:
         return f"Finding the place on the map: {t.get('place', '')}{seg}"
     if k == "osm_query":
         return f"Listing businesses on the map: {t.get('tag', '')} in {t.get('place', '')}{seg}"
+    if k == "hn_threads":
+        return f"Finding the Hacker News thread: {t.get('title', '')}{seg}"
+    if k == "hn_comments":
+        return f"Reading Hacker News comments{(' about ' + t['kw']) if t.get('kw') else ''}{seg}"
     if k == "search":
         return f"Web search: {t.get('query', '')[:60]}{seg}"
     return f"Reading page: {(t.get('url') or t.get('file') or '')[:80]}{seg}"
@@ -251,13 +288,14 @@ def check_domains(store, cfg, stats: dict) -> None:
         stats["domains_checked"], stats["dead_mail_domains"] = r["checked"], r["blocked"]
 
 
-def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None, only_segments=None, progress=None) -> dict:
-    planned = plan_tasks(cfg, only_segments)
-    skipped = sp.missing_keys(cfg)           # search sources without a key are skipped, not fatal
+def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None, only_segments=None, progress=None, search: str = "auto") -> dict:
+    check_search_mode(cfg, search, only_segments)      # 'key': a missing key stops everything here, before anything is fetched or saved
+    planned = plan_tasks(cfg, only_segments, search)
+    skipped = sp.missing_keys(cfg) if search == "auto" else []
     if dry_run:
         return {"dry_run": True, "search_skipped_no_key": skipped, "planned_fetches": len(planned),
                 "tasks": [{"source": s, "segment": t.get("segment", ""), "target": _target(t)} for s, t in planned][:200],
-                **skipped_search(cfg, only_segments),
+                **skipped_search(cfg, only_segments, search),
                 "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0,
                 "ai_estimate": engine_ai.estimate(cfg, len(planned))}
     if engine_ai.uses_ai(cfg) and ai.settings(cfg)["provider"] != "agent":
@@ -266,13 +304,13 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     say = progress or (lambda m: None)
     fetcher.progress = say
     run_id = store.start_run("find")
-    stats = {"search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
+    stats = {"search_mode": search, "search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
                             "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued", "decision_makers", "emails_invalid", "emails_risky")}}
     ok = True
     if skipped:
         store.log("", "search_skipped", f"no key for {', '.join(skipped)}: search sources skipped this run")
     try:
-        stats.update(skipped_search(cfg, only_segments))
+        stats.update(skipped_search(cfg, only_segments, search))
         stats["tasks_planned"] = len(planned)
         stats["tasks_new"] = sum(1 for s, t in planned if store.enqueue(s, _task_key(t), t))
         stats["requeued"] = store.requeue_stale(float(cfg["budget"].get("refetch_after_days", 7)), force=refetch, segments=only_segments)

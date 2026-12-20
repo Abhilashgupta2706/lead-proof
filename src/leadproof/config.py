@@ -61,7 +61,7 @@ DEFAULTS = {
                         {"label": "Source code", "url": "https://github.com/Abhilashgupta2706/lead-proof"}]},
 }
 
-SOURCE_TYPES = ("osm", "search", "web", "csv")
+SOURCE_TYPES = ("osm", "hn", "search", "web", "csv")
 SEARCH_PROVIDERS = ("brave", "serpapi")
 ENGINE_MODES = ("rules", "ai_assisted", "ai_full")
 
@@ -87,6 +87,8 @@ def _check_sources(sources, prefix):
             errs.append(f"{prefix}[{i}] (osm) needs a non-empty places list, for example [\"Pune, India\"]")
         elif t == "osm" and any(not osm_tag_ok(x) for x in s.get("tags") or []):
             errs.append(f"{prefix}[{i}] (osm) tags must look like key=value, for example amenity=dentist")
+        elif t == "hn" and not (isinstance(s.get("threads"), list) and s["threads"] and all(isinstance(x, str) and x.strip() for x in s["threads"])):
+            errs.append(f"{prefix}[{i}] (hn) needs a non-empty threads list of title words, for example [\"Seeking freelancer\"]")
         elif t == "search" and (s.get("provider") or "brave") not in SEARCH_PROVIDERS:
             errs.append(f"{prefix}[{i}] (search) provider must be one of {SEARCH_PROVIDERS}")
     return errs
