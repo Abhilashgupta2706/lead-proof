@@ -22,6 +22,7 @@ import threading
 from . import dnscheck
 from . import draft as draftmod
 from . import inbox as inboxmod
+from . import errors
 from . import jobs as jobsmod
 from . import replies as repliesmod
 from . import report
@@ -202,8 +203,22 @@ def make_handler(state: PanelState):
                     "running": state.jobs.running() and state.jobs.view(state.jobs.running())}
 
         def do_GET(self):
+            self._guarded(self._do_GET)
+
+        def _guarded(self, fn):
+            try:
+                return fn()
+            except (BrokenPipeError, ConnectionResetError):
+                return None
+            except Exception as e:       # a failure inside a request ends as a plain message in the page, never a dropped connection
+                try:
+                    return self._send(500, {"error": errors.format_error(e).replace("Problem: ", "", 1).replace("\nWhat to do: ", " What to do: ")})
+                except Exception:
+                    return None
+
+        def _do_GET(self):
             if not self._host_ok():
-                return self._send(400, {"error": "bad host"})
+                return self._send(400, {"error": "The panel was opened with an address it does not accept. Open the address printed in the terminal where you started it (it starts with http://127.0.0.1)."})
             u = urlparse(self.path)
             q = parse_qs(u.query)
             if u.path == "/" and not state.lan and q.get("token", [""])[0] and hmac.compare_digest(q["token"][0], state.token):
@@ -211,7 +226,7 @@ def make_handler(state: PanelState):
             if not self._authed():
                 if state.lan and u.path == "/":
                     return self._send(200, login, "text/html; charset=utf-8")
-                return self._send(401, {"error": "open the URL printed by `leadproof ui`"})
+                return self._send(401, {"error": "You are not signed in to the panel. Open the full address printed in the terminal window where you started it (it carries a one-time token), or start `leadproof ui` again."})
             st = self._store()
             try:
                 if u.path == "/":
@@ -251,7 +266,7 @@ def make_handler(state: PanelState):
                         return
                     b = st.db.execute("SELECT * FROM send_batches WHERE id=?", (int(m.group(1)),)).fetchone()
                     if b is None:
-                        return self._send(404, {"error": "no such batch"})
+                        return self._send(404, {"error": "That batch no longer exists. Open the Send tab and plan a new one."})
                     ents = sendmod.current_entries(st, b)
                     return self._send(200, {"id": b["id"], "hash": sendmod.batch_hash(ents), "state": b["state"], "approved": bool(b["approved_hash"]),
                                             "changed_since_approval": bool(b["approved_hash"]) and sendmod.batch_hash(ents) != b["approved_hash"],
@@ -269,7 +284,7 @@ def make_handler(state: PanelState):
                     if u.path == "/api/jobs":
                         return self._send(200, {"jobs": state.jobs.list(), "running": bool(state.jobs.running())})
                     j = state.jobs.jobs.get(u.path.rsplit("/", 1)[-1])
-                    return self._send(200, state.jobs.view(j, full=True)) if j else self._send(404, {"error": "no such job"})
+                    return self._send(200, state.jobs.view(j, full=True)) if j else self._send(404, {"error": "That job is no longer in the list. Start it again."})
                 if u.path == "/api/report":
                     return self._send(200, {**report.build(st), "engine": __import__("leadproof").build_info()})
                 if u.path == "/api/optouts":
@@ -361,7 +376,7 @@ def make_handler(state: PanelState):
             except (jobsmod.JobError, resetops.ResetError) as e:
                 return self._send(409, {"error": str(e)})
             except (ValueError, TypeError):
-                return self._send(400, {"error": "bad request"})
+                return self._send(400, {"error": "The panel could not understand that request. Reload the page and try again; if it repeats, restart the panel."})
 
         def _post_send(self, st, body):
             if not self._send_ok(True):
@@ -386,7 +401,7 @@ def make_handler(state: PanelState):
                 bid = int(body.get("batch", 0))
                 b = st.db.execute("SELECT * FROM send_batches WHERE id=?", (bid,)).fetchone()
                 if b is None:
-                    return self._send(404, {"error": "no such batch"})
+                    return self._send(404, {"error": "That batch no longer exists. Open the Send tab and plan a new one."})
                 ents = sendmod.current_entries(st, b)
                 now_h = sendmod.batch_hash(ents)
                 if act == "approve":
@@ -442,18 +457,22 @@ def make_handler(state: PanelState):
                     raise ValueError(str(e))
                 return {"ai": False, "error": str(e)}
             except Exception as e:                      # a provider or network problem must never break the click
-                return {"ai": False, "error": f"AI step failed: {type(e).__name__}"}
+                pr, fx = errors.explain(e)
+                return {"ai": False, "error": f"{pr} {fx}"}
 
         def do_POST(self):
+            self._guarded(self._do_POST)
+
+        def _do_POST(self):
             if not self._host_ok() or not self._origin_ok():
-                return self._send(403, {"error": "forbidden origin"})
+                return self._send(403, {"error": "The panel refused a request that came from another website or address. Close other tabs, reload this page from the address printed in the terminal, and try again."})
             n = int(self.headers.get("Content-Length") or 0)
             if n > 20000:
-                return self._send(413, {"error": "too large"})
+                return self._send(413, {"error": "That is too much data for one request. Try a smaller selection."})
             raw = self.rfile.read(n)
             if self.path == "/login" and state.lan:
                 if state.rate_limited():
-                    return self._send(429, {"error": "too many attempts, wait a minute"})
+                    return self._send(429, {"error": "Too many wrong PIN attempts. Wait a minute and try again."})
                 pin = parse_qs(raw.decode()).get("pin", [""])[0]
                 if state.pin and hmac.compare_digest(pin, state.pin):
                     return self._start_session()
@@ -464,14 +483,14 @@ def make_handler(state: PanelState):
             try:
                 body = json.loads(raw or b"{}")
             except ValueError:
-                return self._send(400, {"error": "bad json"})
+                return self._send(400, {"error": "The panel could not read what the page sent. Reload the page and try again."})
             st = self._store()
             try:
                 m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/(use-anyway|undo-use-anyway)", self.path)
                 if m:                       # the owner's own click: waives only the 'verified quote' rule for this one lead
                     lead = st.get_lead(m.group(1))
                     if lead is None:
-                        return self._send(404, {"error": "no such lead"})
+                        return self._send(404, {"error": "That lead no longer exists. Reload the page; it may have been removed by a reset."})
                     if lead["status"] in ("rejected", "suppressed", "contacted"):
                         return self._send(409, {"error": f"this lead is {lead['status']}"})
                     on = m.group(2) == "use-anyway"
@@ -484,7 +503,7 @@ def make_handler(state: PanelState):
                 if m:
                     lead = st.get_lead(m.group(1))
                     if lead is None:
-                        return self._send(404, {"error": "no such lead"})
+                        return self._send(404, {"error": "That lead no longer exists. Reload the page; it may have been removed by a reset."})
                     r = dnscheck.refresh_lead(st, state.cfg, lead["id"])
                     Gate(st, state.cfg).run_all()
                     return self._send(200, {"ok": True, **r})
@@ -492,7 +511,7 @@ def make_handler(state: PanelState):
                 if m:                       # the owner asks for a (new) AI-written draft; it replaces an unsent one and needs reading again
                     lead = st.get_lead(m.group(1))
                     if lead is None:
-                        return self._send(404, {"error": "no such lead"})
+                        return self._send(404, {"error": "That lead no longer exists. Reload the page; it may have been removed by a reset."})
                     try:
                         return self._send(200, {"ok": True, "draft": self._ai_draft(st, lead["id"], force=True, raise_errors=True)})
                     except ValueError as e:
@@ -508,14 +527,14 @@ def make_handler(state: PanelState):
                         r = draftmod.edit_draft(st, state.cfg, m.group(1), str(body.get("subject", "")), str(body.get("body", "")))
                         return self._send(200, {"ok": True, **r})
                     except KeyError:
-                        return self._send(404, {"error": "no such draft"})
+                        return self._send(404, {"error": "That draft no longer exists. Reload the page and write it again."})
                     except ValueError as e:
                         return self._send(409, {"error": str(e)})
                 m = re.fullmatch(r"/api/lead/([0-9a-f]{6,32})/opening", self.path)
                 if m:                       # the owner's own words for a 'Use anyway' draft; only this route fills the slot
                     lead = st.get_lead(m.group(1))
                     if lead is None:
-                        return self._send(404, {"error": "no such lead"})
+                        return self._send(404, {"error": "That lead no longer exists. Reload the page; it may have been removed by a reset."})
                     try:
                         r = draftmod.set_opening(st, Gate(st, state.cfg), lead["id"], str(body.get("text", "")))
                     except ValueError as e:
@@ -525,7 +544,7 @@ def make_handler(state: PanelState):
                 if m:
                     lead = st.get_lead(m.group(1))
                     if lead is None:
-                        return self._send(404, {"error": "no such lead"})
+                        return self._send(404, {"error": "That lead no longer exists. Reload the page; it may have been removed by a reset."})
                     if m.group(2) == "reject":
                         st.set_status(lead["id"], "rejected", "panel")
                         return self._send(200, {"ok": True})

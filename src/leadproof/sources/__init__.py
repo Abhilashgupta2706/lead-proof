@@ -13,10 +13,12 @@ from dataclasses import dataclass, field
 import ipaddress
 from urllib.parse import urldefrag, urljoin, urlparse
 
+from .. import hn
 from .. import osm
 from .. import search_providers as sp
 from ..extract import exclude_hit
 from ..fetch import Blocked, Fetcher, classify_fetch_error, html_to_page
+from ..emailcheck import FREE as FREE_MAIL
 from ..util import domain_of, normalize_email
 
 TERMS = ("open-data", "official-api", "public-pages", "user-supplied", "terms-violating")
@@ -328,7 +330,7 @@ class SearchSource:
             raise sp.SearchKeyMissing(f"{sp.KEY_ENV[task['provider']]} is not set")
         url, headers = sp.build_request(task["provider"], task["query"], task["n"], task.get("country", ""), key)
         pg = fetcher.get(url, check_robots=False, accept="application/json", headers=headers)
-        if pg.status in (401, 403):
+        if pg.status in (401, 402, 403, 422):
             raise sp.SearchKeyMissing(f"{task['provider']} refused the key (HTTP {pg.status})")
         if pg.status >= 400:
             raise RuntimeError(f"search API HTTP {pg.status}")
@@ -346,7 +348,77 @@ class SearchSource:
         return Result(new_tasks=out)
 
 
+class SourceProblem(RuntimeError):
+    """A source failed for a reason it can explain: `fix` says what the person can do."""
+    def __init__(self, msg: str, fix: str):
+        super().__init__(msg)
+        self.fix = fix
+
+
+class HnSource:
+    """Stated needs from the official monthly Hacker News threads (free, no key, official API). A comment is the page: the quote must be
+    a verbatim part of the comment, which is checked like any page. A comment is kept only if it shows a business's own website or an
+    address on a business domain, because a bare thread link or a free-mail address is not a company you can identify."""
+    name, terms_status = "hn", "official-api"
+
+    def plan(self, spec):
+        return [{"type": "hn_threads", "title": t, "max_threads": int(spec.get("max_threads", 2)), "days": int(spec.get("days", 70)),
+                 "keywords": list(spec.get("keywords") or []), "first_line": [x.casefold() for x in spec.get("first_line_contains") or []],
+                 "n": int(spec.get("max_results", 100))} for t in spec["threads"]]
+
+    def process(self, task, fetcher: Fetcher, cfg) -> Result:
+        t = task["type"]
+        if t == "hn_threads":
+            pg = fetcher.get(hn.threads_url(task["title"]), check_robots=False, accept="application/json")
+            if pg.status >= 400:
+                raise RuntimeError(f"Hacker News API HTTP {pg.status}")
+            found = hn.parse_threads(pg.raw, task["title"], task["max_threads"], task["days"])
+            if not found:
+                raise SourceProblem(f"no Hacker News thread posted in the last {task['days']} days has a title like {task['title']!r}",
+                                    "That monthly thread is not being posted any more, or has a different title. Open https://news.ycombinator.com/user?id=whoishiring to see what is "
+                                    "current, then change `threads` in the hn source (or remove the source). The other sources still ran.")
+            return Result(new_tasks=[{"type": "hn_comments", "story": f["id"], "kw": kw, "page": 0, "first_line": task["first_line"], "n": task["n"]}
+                                     for f in found for kw in (task["keywords"] or [""])])
+        pg = fetcher.get(hn.comments_url(task["story"], task["kw"], task["page"]), check_robots=False, accept="application/json")
+        if pg.status >= 400:
+            raise RuntimeError(f"Hacker News API HTTP {pg.status}")
+        excl = _exclusions(cfg, task.get("segment", ""))
+        out = []
+        for c in hn.parse_comments(pg.raw, task["story"])[: task["n"]]:
+            first = c["text"].split("\n", 1)[0].casefold()
+            if task["first_line"] and not any(x in first for x in task["first_line"]):
+                continue                          # for example 'seeking work' posts by freelancers in the same thread
+            cand = _hn_candidate(c, excl)
+            if cand:
+                out.append(cand)
+        return Result(out)
+
+
+def _hn_candidate(c: dict, excl: list):
+    text = c["text"]
+    if exclude_hit(text, excl):
+        return None
+    emails = [normalize_email(e) for e in hn.EMAIL_RE.findall(text)]
+    emails = [e for e in dict.fromkeys(emails) if e]
+    site = ""
+    for m in re.findall(r"\((https?://[^)\s]+)\)|(https?://[^\s)]+)", text):
+        u = m[0] or m[1]
+        if domain_of(u) and not sp.is_platform(domain_of(u)) and domain_of(u) not in FREE_MAIL and "ycombinator.com" not in domain_of(u):
+            site = domain_of(u)
+            break
+    biz = [e for e in emails if domain_of(e) not in FREE_MAIL and not sp.is_platform(domain_of(e))]
+    domain = site or (domain_of(biz[0]) if biz else "")
+    if not domain:
+        return None
+    own = [e for e in emails if domain_of(e) == domain or domain_of(e).endswith("." + domain)]
+    email = (own or biz or [""])[0]
+    first = text.split("\n", 1)[0]
+    company = re.split(r"\s*[|:\u2013\u2014]\s*", first)[0].strip()[:80] or domain
+    return Candidate(source="hn", url=c["url"], text=text, title=first[:120], company=company, email=email, email_origin="published" if email else "none",
+                     domain=domain, terms_status="official-api", emails_seen=emails)
+
+
 _WEB = WebSource()
 
 
-REGISTRY = {"osm": OsmSource(), "search": SearchSource(), "web": WebSource(), "csv": CsvSource()}
+REGISTRY = {"osm": OsmSource(), "hn": HnSource(), "search": SearchSource(), "web": WebSource(), "csv": CsvSource()}

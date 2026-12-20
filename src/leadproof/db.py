@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 from pathlib import Path
@@ -13,6 +14,7 @@ from .util import domain_of, new_id, normalize_email, now_iso, sha256
 MERGEABLE = ("email", "domain", "company", "name", "role_title", "url", "country", "phone", "notes")
 LISTING_HOSTS = ("openstreetmap.org",)
 from .emailcheck import FREE as FREE_MAIL
+from .errors import UserInputError
 PROTECTED_COLUMNS = ("manual_use", "manual_use_email", "mail_dns", "site_dns", "dns_checked_at", "fetch_status")
 STATUSES = ("new", "evidenced", "gated", "approved", "rejected", "exported", "contacted", "suppressed")
 
@@ -327,6 +329,12 @@ class Store:
     def add_optout(self, kind: str, value: str, source: str = "manual", note: str = "", added_at: str | None = None, key_hash: str | None = None):
         if kind not in ("email", "domain"):
             raise ValueError("kind must be email or domain")
+        if not key_hash:
+            v = (value or "").strip()
+            if kind == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", v):
+                raise UserInputError(f"{v[:40]!r} is not an email address. Type the whole address, for example name@company.com.")
+            if kind == "domain" and not re.fullmatch(r"(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}", v.lower().removeprefix("www.")):
+                raise UserInputError(f"{v[:40]!r} is not a website domain. Type it like company.com (no http://, no spaces).")
         if kind == "domain" and domain_of(value) in FREE_MAIL and not key_hash:
             raise ValueError("a free mail provider cannot be opted out as a whole: opt out the address instead")
         key = key_hash or optout_key(kind, value)

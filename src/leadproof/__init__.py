@@ -1,7 +1,7 @@
 """LeadProof: evidence-first lead finder with a local compliance gate."""
 from __future__ import annotations
 
-__version__ = "2.0.1"
+__version__ = "2.1.0"
 SCHEMA_VERSION = 1
 
 

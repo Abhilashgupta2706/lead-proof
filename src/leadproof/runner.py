@@ -11,13 +11,41 @@ from .config import segment_settings
 from .extract import exclude_hit, find_decision_maker, find_signals, keyword_hit
 from .fetch import Blocked, Fetcher, classify_fetch_error, describe_fetch_failure
 from .score import score_all
+from . import ai as ai_mod
+from . import errors
 from . import search_providers as sp
 from .site_cues import BOOSTERS
 from .sources import REGISTRY, Candidate
 from .util import domain_of, normalize_email, now_iso
 
 
-def plan_tasks(cfg, only_segments=None) -> list:
+SEARCH_MODES = ("auto", "free", "key")
+
+
+def search_off(cfg, spec: dict, mode: str = "auto") -> bool:
+    """True when a `search` source is not used this run: always in 'free' mode, and without its key in 'auto' mode.
+    In 'key' mode run_find has already refused to start if a key is missing, so nothing is off."""
+    if spec.get("type") != "search":
+        return False
+    return mode == "free" or (mode == "auto" and not sp.api_key(cfg, spec.get("provider") or sp.DEFAULT_PROVIDER))
+
+
+def check_search_mode(cfg, mode: str, only_segments=None) -> None:
+    """mode 'key' means the user chose to use web search: if a key it needs is missing, say so and run nothing."""
+    if mode not in SEARCH_MODES:
+        raise ValueError(f"search must be one of {SEARCH_MODES}")
+    if mode != "key":
+        return
+    specs = sp.search_specs(cfg) if not only_segments else [x for sg in cfg.get("segments") or [] if sg["name"] in only_segments
+                                                           for x in sg.get("sources") or [] if x.get("type") == "search"]
+    if not specs:
+        raise sp.SearchKeyMissing("You chose to run with web search, but no web search source is set in your settings. Choose 'free sources only' or add a source of type search.")
+    need = sorted({sp.KEY_ENV[x.get("provider") or sp.DEFAULT_PROVIDER] for x in specs if not sp.api_key(cfg, x.get("provider") or sp.DEFAULT_PROVIDER)})
+    if need:
+        raise sp.SearchKeyMissing(f"You chose to run with web search, but {', '.join(need)} is not set. Add it to the .env file and run again, or choose 'free sources only'. Nothing was run.")
+
+
+def plan_tasks(cfg, only_segments=None, search: str = "auto") -> list:
     """Global sources have no segment. Each segment's own sources are tagged with its name."""
     tasks = []
     groups = [("", cfg["sources"])] + [(sg["name"], sg.get("sources") or []) for sg in cfg.get("segments") or []]
@@ -26,14 +54,14 @@ def plan_tasks(cfg, only_segments=None) -> list:
     for seg, specs in groups:
         for spec in specs:
             src = REGISTRY[spec["type"]]
-            if spec["type"] == "search" and not sp.api_key(cfg, spec.get("provider") or sp.DEFAULT_PROVIDER):
-                continue                      # the search key is optional: without it this source is skipped, OSM and others still run
+            if search_off(cfg, spec, search):
+                continue                      # free mode, or no key in auto mode: this source is skipped, OSM, HN and others still run
             for t in src.plan(spec):
                 tasks.append((spec["type"], {**t, "segment": seg}))
     return tasks
 
 
-def skipped_search(cfg, only_segments=None) -> dict:
+def skipped_search(cfg, only_segments=None, search: str = "auto") -> dict:
     """Which parts of the plan are dropped because a search source has no key: {'segments_idle': [...], 'segments_partial': [...]}.
     A segment is idle when ALL of its sources are skipped, so it will find nothing at all this run."""
     idle, partial = [], []
@@ -41,12 +69,26 @@ def skipped_search(cfg, only_segments=None) -> dict:
     if only_segments:
         groups = [(n, sp_) for n, sp_ in groups if n in only_segments]
     for name, specs in groups:
-        dead = [x for x in specs if x["type"] == "search" and not sp.api_key(cfg, x.get("provider") or sp.DEFAULT_PROVIDER)]
+        dead = [x for x in specs if search_off(cfg, x, search)]
         if dead and len(dead) == len(specs):
             idle.append(name)
         elif dead:
             partial.append(name)
     return {"segments_idle": idle, "segments_partial": partial}
+
+
+def internet_works() -> bool:
+    """One cheap check that tells a dead website from a dead connection: can this computer reach a site that is always there, the way
+    the run itself does (through any proxy)? Any answer, even an error page, means the connection works."""
+    import urllib.error
+    import urllib.request
+    try:
+        urllib.request.urlopen(urllib.request.Request("https://nominatim.openstreetmap.org/", method="HEAD"), timeout=6).close()
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
 
 
 def explain_run(stats: dict, cfg) -> list:
@@ -55,9 +97,12 @@ def explain_run(stats: dict, cfg) -> list:
     days = cfg["budget"].get("refetch_after_days", 7)
     keys = stats.get("search_skipped_no_key") or []
     idle = stats.get("segments_idle") or []
-    if idle:
+    if idle and stats.get("search_mode") == "free":
+        out.append(f"{len(idle)} group(s) were skipped because you chose free sources only and they have no free source in your settings: {', '.join(idle)}. "
+                   "Choose 'Free sources and web search' (needs a search key in .env) to run them, or give them a map source (type: osm).")
+    elif idle:
         out.append(f"{len(idle)} group(s) were skipped completely because they only use web search and no search key is set ({', '.join(keys) or 'none'}; add it to the .env file): {', '.join(idle)}.")
-    elif keys:
+    elif keys and stats.get("search_mode", "auto") == "auto":
         out.append(f"Web search was skipped (no {', '.join(keys)}); other sources still ran.")
     if stats.get("tasks_planned", 0) and not stats.get("tasks_new") and stats.get("tasks_already_done") == stats.get("tasks_planned"):
         out.append(f"All {stats['tasks_already_done']} planned map or web searches were already finished in an earlier run. They are only repeated after {days} days, "
@@ -67,19 +112,42 @@ def explain_run(stats: dict, cfg) -> list:
     if stats.get("tasks_failed_waiting"):
         out.append(f"{stats['tasks_failed_waiting']} planned search(es) failed or were blocked earlier and are retried after {days} days; 'Read pages again' retries them now.")
     if stats.get("segments_partial"):
-        out.append(f"Some web searches were skipped in: {', '.join(stats['segments_partial'])} (their other sources still ran).")
+        out.append(f"Web search did not run for: {', '.join(stats['segments_partial'])}"
+                   + (" because you chose free sources only" if stats.get("search_mode") == "free" else " because no search key is set")
+                   + ". Their free sources did run. To include web search, add the key to .env and choose 'Free sources and web search'.")
     if not stats.get("pages") and stats.get("pending_at_start") and (stats.get("blocked") or stats.get("errors")):
         out.append(f"{stats['pending_at_start']} task(s) were waiting but none read a page: {stats.get('blocked', 0)} blocked and {stats.get('errors', 0)} failed. See 'failures' in the full output.")
+    ai_s = stats.get("ai") or {}
+    if ai_s.get("errors"):
+        pr, fx = errors.explain(ai_mod.AIError(ai_s.get("last_error", "")))
+        out.append(f"The AI step failed on {ai_s['errors']} of {ai_s.get('calls', 0)} call(s): {pr} {fx}" if ai_s["errors"] >= ai_s.get("calls", 0)
+                   else f"The AI step failed on {ai_s['errors']} of {ai_s.get('calls', 0)} call(s). Those leads were not judged this time; run again to retry. Last problem: {pr} {fx}")
+    kinds = stats.get("failure_kinds") or {}
+    net_n = kinds.get("dns", 0) + kinds.get("network", 0)
+    if net_n >= 1 and net_n >= 0.8 * sum(kinds.values()) and not internet_works():
+        stats["internet_down"] = True
+        out.append("Most websites could not be reached. Your internet connection (or VPN, proxy or DNS) is down or blocked. "
+                   "Check it, then run again: nothing was lost and failed searches are retried.")
+    else:
+        for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]):
+            if k in ("robots",):
+                continue
+            out.append(f"{n} request(s) failed: {describe_fetch_failure(k)}. {errors.fetch_fix(k)}")
     if stats.get("capped"):
-        out.append(f"{stats['capped']} page(s) were left for the next run because the page cap ({cfg['budget']['max_pages_per_run']}) was reached.")
+        out.append(f"{stats['capped']} result(s) were not saved because this run already saved the most new leads it is allowed to ({cfg['budget']['max_new_leads_per_run']}, "
+                   "setting budget.max_new_leads_per_run). Run again to continue, or raise that number.")
     if not stats.get("tasks_planned") and not stats.get("pending_at_start"):
-        out.append("No searches could be planned at all. Check that the segments have a source that does not need a key (for example type: osm).")
+        out.append("Nothing could be planned: your settings list no place to look. Open leadproof.config.yaml and give at least one group (segment) a source that needs no key, for example `type: osm` (map listings), then run again. If you chose 'Free sources only', groups that only use web search are skipped.")
     return out
 
 
 def _target(t: dict) -> str:
     if t.get("type") in ("osm_geo", "osm_query"):
         return f"{t['type']}:{t.get('place', '')}#{t.get('tag', '')}"
+    if t.get("type") == "hn_threads":
+        return f"hn_threads:{t.get('title', '')}"
+    if t.get("type") == "hn_comments":
+        return f"hn_comments:{t.get('story', '')}#{t.get('kw', '')}"
     return t.get("url") or t.get("query") or f"{t.get('file', '')}#{t.get('n', '')}"
 
 
@@ -90,20 +158,33 @@ def _describe(t: dict) -> str:
         return f"Finding the place on the map: {t.get('place', '')}{seg}"
     if k == "osm_query":
         return f"Listing businesses on the map: {t.get('tag', '')} in {t.get('place', '')}{seg}"
+    if k == "hn_threads":
+        return f"Finding the Hacker News thread: {t.get('title', '')}{seg}"
+    if k == "hn_comments":
+        return f"Reading Hacker News comments{(' about ' + t['kw']) if t.get('kw') else ''}{seg}"
     if k == "search":
         return f"Web search: {t.get('query', '')[:60]}{seg}"
     return f"Reading page: {(t.get('url') or t.get('file') or '')[:80]}{seg}"
 
 
-def _note_failure(stats: dict, task: dict, why: str) -> None:
-    """Keep the first few failures so a run can say WHICH search or page failed and why (never page contents)."""
-    if "Overpass" in why:
-        stats["notice"] = ("The map search failed on every server (see failures). Nothing was lost: run again later, with --refetch to retry those searches. "
-                           "You can add more servers under overpass_servers in the osm source.")
-    f = stats.setdefault("failures", [])
+def _note_failure(stats: dict, task: dict, why: str, fix: str = "") -> None:
+    """Keep the first few failures so a run can say WHICH search or page failed, why, and what to do (never page contents)."""
     kind = classify_fetch_error(why)
+    if "Overpass" in why:
+        stats["notice"] = ("The free map service (OpenStreetMap's Overpass) failed on every server"
+                           + (" because it is busy or down on their side (a server error, not something you did)" if kind.startswith("http_5") else "")
+                           + ". Nothing was lost. Wait a few minutes, then run again with 'Read pages again' ticked (or --refetch) to retry those map searches. "
+                             "You can add more servers under overpass_servers in the osm source.")
+    if "refused the key" in why or ("is not set" in why and task.get("type") == "search"):
+        stats["search_key_refused"] = True
+        stats["notice"] = ("The web search service did not accept your key, so no web search ran. Copy a fresh key into your .env file and run again, "
+                           "or choose 'Free sources only' to run without it.")
+    kinds = stats.setdefault("failure_kinds", {})
+    kinds[kind] = kinds.get(kind, 0) + 1
+    f = stats.setdefault("failures", [])
     if len(f) < 15:
-        f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "kind": kind, "error": describe_fetch_failure(kind) + " | " + why[:120]})
+        f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "kind": kind, "error": describe_fetch_failure(kind) + " | " + why[:120],
+                  "what_to_do": fix or errors.fetch_fix(kind)})
 
 
 PAGE_TASKS = {"web", "sitemap", "csvrow"}      # tasks that read a business's page; only these count toward budget.max_pages_per_run
@@ -251,13 +332,14 @@ def check_domains(store, cfg, stats: dict) -> None:
         stats["domains_checked"], stats["dead_mail_domains"] = r["checked"], r["blocked"]
 
 
-def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None, only_segments=None, progress=None) -> dict:
-    planned = plan_tasks(cfg, only_segments)
-    skipped = sp.missing_keys(cfg)           # search sources without a key are skipped, not fatal
+def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, refetch: bool = False, ai_transport=None, only_segments=None, progress=None, search: str = "auto") -> dict:
+    check_search_mode(cfg, search, only_segments)      # 'key': a missing key stops everything here, before anything is fetched or saved
+    planned = plan_tasks(cfg, only_segments, search)
+    skipped = sp.missing_keys(cfg) if search == "auto" else []
     if dry_run:
         return {"dry_run": True, "search_skipped_no_key": skipped, "planned_fetches": len(planned),
                 "tasks": [{"source": s, "segment": t.get("segment", ""), "target": _target(t)} for s, t in planned][:200],
-                **skipped_search(cfg, only_segments),
+                **skipped_search(cfg, only_segments, search),
                 "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0,
                 "ai_estimate": engine_ai.estimate(cfg, len(planned))}
     if engine_ai.uses_ai(cfg) and ai.settings(cfg)["provider"] != "agent":
@@ -266,13 +348,13 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     say = progress or (lambda m: None)
     fetcher.progress = say
     run_id = store.start_run("find")
-    stats = {"search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
+    stats = {"search_mode": search, "search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
                             "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued", "decision_makers", "emails_invalid", "emails_risky")}}
     ok = True
     if skipped:
         store.log("", "search_skipped", f"no key for {', '.join(skipped)}: search sources skipped this run")
     try:
-        stats.update(skipped_search(cfg, only_segments))
+        stats.update(skipped_search(cfg, only_segments, search))
         stats["tasks_planned"] = len(planned)
         stats["tasks_new"] = sum(1 for s, t in planned if store.enqueue(s, _task_key(t), t))
         stats["requeued"] = store.requeue_stale(float(cfg["budget"].get("refetch_after_days", 7)), force=refetch, segments=only_segments)
@@ -285,13 +367,18 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
             say(f"Skipped (needs a search key): {', '.join(stats['segments_idle'])}.")
         cap = cfg["budget"]["max_pages_per_run"]
         tried: set = set()
+        dead_providers: set = set()
         while True:
-            batch = [r for r in store.pending_tasks(50, only_segments) if r["id"] not in tried]
+            batch = [r for r in store.pending_tasks(50 + len(tried), only_segments) if r["id"] not in tried][:50]
             if not batch:
                 break
             tried.update(r["id"] for r in batch)
             for row in batch:
                 task, src = json.loads(row["payload"]), REGISTRY[row["source"]]
+                if task.get("type") == "search" and task.get("provider") in dead_providers:
+                    continue                      # this provider already refused the key in this run: do not send it more searches
+                if task.get("type") == "search" and search_off(cfg, {"type": "search", "provider": task.get("provider")}, search):
+                    continue                      # a web search waiting from an earlier run: it stays waiting, a free-only run never calls web search
                 reads_page = task.get("type") in PAGE_TASKS
                 if reads_page and stats["pages"] >= cap:
                     continue                      # stays pending for the next run; map and search lookups never use up the page cap
@@ -308,7 +395,9 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                     continue
                 except Exception as e:  # network or parse error: retry up to 3 times across runs
                     stats["errors"] += 1
-                    _note_failure(stats, task, str(e))
+                    _note_failure(stats, task, str(e), getattr(e, "fix", ""))
+                    if isinstance(e, sp.SearchKeyMissing) and "refused" in str(e):
+                        dead_providers.add(task.get("provider"))
                     store.log("", "fetch_error", f"{_task_key(task)}: {e}")
                     store.db.execute("UPDATE tasks SET attempts=attempts+1, error=?, done_at=? WHERE id=?", (str(e)[:300], now_iso(), row["id"]))
                     store.db.commit()
@@ -346,6 +435,9 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
         stats["explain"] = explain_run(stats, cfg)
         for line in stats["explain"]:
             say(line)
+        if stats.get("internet_down") or stats.get("search_key_refused"):
+            ok = False                         # not a successful run: the "last successful run" date and the exit code say so
+            stats["failed_run"] = "internet down" if stats.get("internet_down") else "search key refused"
     except Exception as e:
         ok = False
         stats["fatal"] = str(e)
