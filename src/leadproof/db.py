@@ -542,6 +542,10 @@ class Store:
             " ORDER BY CASE WHEN payload LIKE '%\"type\": \"osm_%' OR payload LIKE '%\"type\": \"search\"%' THEN 0 ELSE 1 END, id LIMIT ?",
             args + (limit,)).fetchall()
 
+    def task_state(self, source: str, key: str) -> str:
+        r = self.db.execute("SELECT state, attempts FROM tasks WHERE source=? AND key=?", (source, key)).fetchone()
+        return "" if not r else ("exhausted" if r["state"] == "pending" and r["attempts"] >= 3 else r["state"])
+
     def finish_task(self, task_id: int, state: str, error: str = ""):
         self.db.execute("UPDATE tasks SET state=?, error=?, attempts=attempts+1, done_at=? WHERE id=?", (state, error, now_iso(), task_id))
         self.db.commit()

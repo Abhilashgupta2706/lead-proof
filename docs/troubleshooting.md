@@ -5,6 +5,7 @@
 | `No config at ...` | Wrong folder | `cd` to the folder with `leadproof.config.yaml` or pass `-c path`. |
 | `doctor` says `no signals defined` | Empty `signals` | Add at least one with real phrases. |
 | Run finds pages but 0 leads | No sentence matched, or `icp.keywords` too narrow | Read `dropped_no_evidence` and `off_icp` in the run output. Loosen keywords, check the page really contains the phrase as text (not in an image or script). |
+| Run reads `0 pages`, few or no new leads | Searches finished less than `budget.refetch_after_days` (7) ago are not repeated, and segments that only use web search are skipped without a search key | Since 2.0.1 the result lists `explain` (and the panel prints it under "Why no pages were read"). Tick "Read pages again" or run `--refetch` to repeat finished searches; add `BRAVE_SEARCH_API_KEY` to `.env` or give the segment a map (`osm`) source. |
 | Everything is `blocked` | Gate rules | `leadproof report` shows blocked-by counts. See [compliance](compliance.md) for each rule's fix. |
 | `personal_email` blocks leads | Named address under `review` | Read the lead, then `leadproof approve <id>`. |
 | Drafts blocked: `postal_address` | Missing `offer.postal_address` | Add a real address. |
