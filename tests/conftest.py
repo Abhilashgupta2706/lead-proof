@@ -71,6 +71,12 @@ def _search_key(monkeypatch):
     monkeypatch.delenv("CI", raising=False)   # gbackup refuses to create a sheet when CI is set; tests that need that set it themselves
 
 
+@pytest.fixture(autouse=True)
+def _no_real_internet_probe(monkeypatch):
+    from leadproof import runner
+    monkeypatch.setattr(runner, "internet_works", lambda: True)    # tests never touch the network; a test of an outage patches this itself
+
+
 @pytest.fixture
 def net():
     return FakeNet()

@@ -124,9 +124,9 @@ def explain_run(stats: dict, cfg) -> list:
                    else f"The AI step failed on {ai_s['errors']} of {ai_s.get('calls', 0)} call(s). Those leads were not judged this time; run again to retry. Last problem: {pr} {fx}")
     kinds = stats.get("failure_kinds") or {}
     net_n = kinds.get("dns", 0) + kinds.get("network", 0)
-    if net_n >= 1 and net_n >= 0.8 * sum(kinds.values()) and not stats.get("new_leads") and not internet_works():
+    if net_n >= 1 and net_n >= 0.8 * sum(kinds.values()) and not internet_works():
         stats["internet_down"] = True
-        out.append("Several website names could not be looked up and no lead was found. Your internet connection (or VPN or DNS) is probably down. "
+        out.append("Most websites could not be reached. Your internet connection (or VPN, proxy or DNS) is down or blocked. "
                    "Check it, then run again: nothing was lost and failed searches are retried.")
     else:
         for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]):

@@ -137,7 +137,9 @@ def cmd_run(a):
                              progress=None if a.quiet else (lambda m: print(m, file=sys.stderr, flush=True)))
         _out(a, stats, None if a.json else json.dumps(stats, indent=2))
         if stats.get("failed_run"):
-            print("Problem: this run did not work (" + stats["failed_run"] + "). It is not counted as a successful run.\nWhat to do: " + "; ".join(stats.get("explain") or []), file=sys.stderr)
+            why = [stats["notice"]] if stats.get("search_key_refused") and stats.get("notice") else \
+                [x for x in stats.get("explain") or [] if "internet" in x] or list(stats.get("explain") or [])
+            print("Problem: this run did not work (" + stats["failed_run"] + "). It is not counted as a successful run.\nWhat to do: " + " ".join(why), file=sys.stderr)
             return 1
         if cfg["telegram"]["enabled"] and not a.dry_run and not a.no_notify:
             _try_tg(cfg, st, lambda b: b.run_summary(stats))

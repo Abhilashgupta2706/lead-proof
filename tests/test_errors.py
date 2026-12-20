@@ -91,7 +91,7 @@ def test_internet_down_is_called_internet_down(cfg, store, monkeypatch):
     monkeypatch.setattr(runner, "internet_works", lambda: False)
     cfg["sources"] = [{"type": "web", "urls": [f"https://s{i}.example/" for i in range(4)]}]
     stats = run_find(cfg, store, Fetcher(delay=0, transport=transport, sleep=lambda s: None))
-    assert any("internet connection" in x and "probably down" in x for x in stats["explain"]), stats["explain"]
+    assert any("internet connection" in x and "down or blocked" in x for x in stats["explain"]), stats["explain"]
     assert stats["failures"][0]["what_to_do"]
 
 
@@ -293,3 +293,19 @@ def test_brave_answers_422_for_a_wrong_key_and_the_run_fails_without_more_search
 def test_junk_optout_error_is_plain():
     p, f = errors.explain(errors.UserInputError("'abc' is not a website domain. Type it like company.com"))
     assert "company.com" in p and "Nothing was changed" in f and "unexpected" not in p
+
+
+def test_outage_is_flagged_even_when_a_few_queued_entries_still_save_leads(cfg, store, monkeypatch):
+    from leadproof import runner
+    monkeypatch.setattr(runner, "internet_works", lambda: False)
+    stats = {"failure_kinds": {"network": 30, "http_404": 1}, "new_leads": 2, "pages": 5}
+    out = runner.explain_run(stats, cfg)
+    assert stats["internet_down"] and any("down or blocked" in x for x in out)
+
+
+def test_the_cli_failure_text_names_the_key_or_the_internet(cfg, capsys, monkeypatch):
+    from leadproof import cli, runner
+    monkeypatch.setattr(cli, "run_find", lambda *a, **k: {"failed_run": "search key refused", "search_key_refused": True,
+                                                         "notice": "The web search service did not accept your key, so no web search ran.", "explain": ["1 request(s) failed: x"]})
+    rc, err = run_cli(cfg, capsys, "run", "--quiet")
+    assert rc == 1 and "did not accept your key" in err.split("What to do:")[1] and "request(s) failed" not in err
