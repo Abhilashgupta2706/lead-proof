@@ -18,6 +18,7 @@ FETCH_FIX = {
     "dns": "The name could not be looked up. If every site fails the same way, your internet or DNS is down: check your connection or VPN and run again. If only one site fails, its domain is probably dead and it is safe to ignore.",
     "robots": "The site asks programs not to read it, so LeadProof skips it. Nothing to fix.",
     "ssl": "The site's security certificate is wrong or expired. Nothing to fix on your side; the site owner has to renew it.",
+    "network": "Your computer could not reach the internet (or a proxy or firewall blocked it). Check your connection, VPN and proxy settings, then run again. Nothing was lost; failed searches are retried.",
     "timeout": "The site (or your connection) was too slow. Run again later; failed pages are retried on the next run.",
     "http_429": "The server says you are asking too often. Wait ten minutes and run again; lower the number of pages in `budget.max_pages_per_run` if it keeps happening.",
     "http_502": "The server in front of that site is down or busy (a temporary fault on their side). Run again in a few minutes; it is retried automatically.",
@@ -103,6 +104,17 @@ def explain(exc: BaseException) -> tuple[str, str]:
         return ("The lead database is in use by something else (another LeadProof run, the panel, or a sync tool such as OneDrive).",
                 "Wait a minute for the other job to finish, or close the other LeadProof window, then try again. Nothing was lost. "
                 "If it keeps happening, keep the data folder out of OneDrive or Dropbox.")
+    if isinstance(exc, sqlite3.OperationalError) and any(x in msg.lower() for x in ("readonly", "read-only", "unable to open", "disk i/o", "disk is full", "database or disk is full")):
+        if "full" in msg.lower():
+            return "The disk is full, so the lead database could not be written.", "Free some space (or move `data_dir` to a bigger drive) and run again. Your data is not damaged."
+        return (f"The lead database file or its folder cannot be written to ({msg}).",
+                "Check that the data folder is not read-only, is not inside a protected or synced folder, and that no other program has it locked. Your data is not damaged: do not delete or move it.")
+    if isinstance(exc, UnicodeDecodeError):
+        return ("A text file is saved in an encoding LeadProof cannot read (often a .env or settings file saved by Notepad or PowerShell as UTF-16).",
+                "Open it in Notepad, choose Save As, set Encoding to UTF-8, save, and run again.")
+    if isinstance(exc, (TypeError, AttributeError, KeyError, ValueError)) and not isinstance(exc, KeyboardInterrupt):
+        return (f"A value in your settings (or a lead) is not the kind LeadProof expected ({type(exc).__name__}: {msg[:120]}).",
+                "Run `leadproof doctor`: it lists settings with the wrong kind of value (for example text where a list in [square brackets] is needed). Fix those lines and run again.")
     if isinstance(exc, sqlite3.DatabaseError):
         return ("The lead database file looks damaged or is not a LeadProof database.",
                 "Restore your latest backup zip (Home > Save a backup, then unzip it into the data folder), or move the data folder aside to start fresh. Do not delete it before you have a backup.")

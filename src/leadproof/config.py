@@ -126,14 +126,25 @@ def _merge(base: dict, extra: dict) -> dict:
     return out
 
 
+def read_text_any(path) -> str:
+    """Read a text file saved by Notepad or PowerShell: UTF-8 (with or without a BOM), UTF-16, or Windows-1252 as a last resort."""
+    raw = Path(path).read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", "replace")
+
+
 def load_env(path: str | os.PathLike) -> dict:
     """Read KEY=VALUE lines. Does not touch os.environ unless apply_env() is called."""
     env: dict = {}
     p = Path(path)
     if not p.is_file():
         return env
-    for raw in p.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
+    for raw in read_text_any(p).splitlines():
+        line = raw.strip().lstrip("\ufeff")
         if not line or line.startswith("#") or "=" not in line:
             continue
         k, v = line.split("=", 1)
@@ -149,8 +160,72 @@ def apply_env(path: str | os.PathLike) -> None:
         os.environ.setdefault(k, v)
 
 
-def validate(cfg: dict) -> list[str]:
+_LIST_KEYS = {"icp": ("industries", "company_sizes", "buyer_roles", "regions", "countries", "keywords", "exclude_keywords"), "compliance": ("packs",),
+              "offer": ("signature_lines",)}
+_SEG_LISTS = ("keywords", "buyer_roles", "regions", "exclude_keywords", "signals", "sources", "signals_builtin")
+_SRC_LISTS = ("queries", "places", "tags", "urls", "threads", "keywords", "first_line_contains", "overpass_servers")
+_SECTIONS = ("offer", "icp", "budget", "compliance", "sending", "ai", "engine", "panel", "draft", "google", "telegram", "inbox")
+_NUMBERS = ("max_pages_per_run", "max_new_leads_per_run", "request_delay_seconds", "refetch_after_days", "max_ai_calls_per_run", "max_extra_pages_per_site")
+
+
+def _kind(v) -> str:
+    return ("empty" if v is None else "text" if isinstance(v, str) else "a number" if isinstance(v, (int, float)) and not isinstance(v, bool)
+            else "yes/no" if isinstance(v, bool) else "a group of settings" if isinstance(v, dict) else "a list")
+
+
+def type_errors(cfg) -> list[str]:
+    """Settings with the wrong kind of value (text where a list is needed, a list where a group is needed...), in plain words."""
     errs: list[str] = []
+
+    def want_list(path, v):
+        if v is not None and not isinstance(v, list):
+            errs.append(f"{path} must be a list written in square brackets, for example `{path.split('.')[-1].split('[')[0]}: [one, two]`, but it is {_kind(v)} ({str(v)[:40]!r})")
+
+    for sec in _SECTIONS:
+        v = cfg.get(sec)
+        if v is not None and not isinstance(v, dict):
+            errs.append(f"{sec} must be a group of indented `key: value` lines, but it is {_kind(v)} ({str(v)[:40]!r})")
+    for sec, keys in _LIST_KEYS.items():
+        if isinstance(cfg.get(sec), dict):
+            for k in keys:
+                want_list(f"{sec}.{k}", cfg[sec].get(k))
+    if isinstance(cfg.get("budget"), dict):
+        for k in _NUMBERS:
+            v = cfg["budget"].get(k)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
+                errs.append(f"budget.{k} must be a number, but it is {_kind(v)} ({str(v)[:40]!r})")
+    for k in ("signals", "sources", "segments", "signals_builtin"):
+        want_list(k, cfg.get(k))
+
+    def check_sources(path, srcs):
+        for i, sp_ in enumerate(srcs if isinstance(srcs, list) else []):
+            if not isinstance(sp_, dict):
+                errs.append(f"{path}[{i}] must be a group of `key: value` lines (for example `type: osm`), but it is {_kind(sp_)}")
+                continue
+            for k in _SRC_LISTS:
+                want_list(f"{path}[{i}].{k}", sp_.get(k))
+
+    check_sources("sources", cfg.get("sources"))
+    for i, sg in enumerate(cfg.get("segments") if isinstance(cfg.get("segments"), list) else []):
+        if not isinstance(sg, dict):
+            errs.append(f"segments[{i}] must be a group of `key: value` lines starting with `name:`, but it is {_kind(sg)}")
+            continue
+        for k in _SEG_LISTS:
+            want_list(f"segments[{i}].{k}", sg.get(k))
+        check_sources(f"segments[{i}].sources", sg.get("sources"))
+        for j, sig in enumerate(sg.get("signals") if isinstance(sg.get("signals"), list) else []):
+            if isinstance(sig, dict):
+                want_list(f"segments[{i}].signals[{j}].keywords", sig.get("keywords"))
+    for j, sig in enumerate(cfg.get("signals") if isinstance(cfg.get("signals"), list) else []):
+        if isinstance(sig, dict):
+            want_list(f"signals[{j}].keywords", sig.get("keywords"))
+    return errs
+
+
+def validate(cfg: dict) -> list[str]:
+    errs: list[str] = type_errors(cfg)
+    if errs:
+        return errs                      # the rest of the checks assume the right kinds of value
     if cfg.get("version") != CONFIG_VERSION:
         errs.append(f"version must be {CONFIG_VERSION}")
     for i, s in enumerate(cfg.get("signals") or []):
@@ -285,8 +360,8 @@ def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Confi
         raise ConfigError(f"Problem: there is no settings file at {p}.\nWhat to do: run this from the folder that holds leadproof.config.yaml, or run `leadproof init` (or the /leadproof-setup skill) to create one.")
     from . import errors
     try:
-        text = p.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as e:
+        text = read_text_any(p)
+    except OSError as e:
         raise ConfigError(f"Problem: {p.name} cannot be opened ({type(e).__name__}).\nWhat to do: check the file exists, is not open in another program, and is saved as UTF-8 text.") from e
     try:
         raw = yaml.safe_load(text) or {}

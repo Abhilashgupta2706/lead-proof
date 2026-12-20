@@ -348,6 +348,13 @@ class SearchSource:
         return Result(new_tasks=out)
 
 
+class SourceProblem(RuntimeError):
+    """A source failed for a reason it can explain: `fix` says what the person can do."""
+    def __init__(self, msg: str, fix: str):
+        super().__init__(msg)
+        self.fix = fix
+
+
 class HnSource:
     """Stated needs from the official monthly Hacker News threads (free, no key, official API). A comment is the page: the quote must be
     a verbatim part of the comment, which is checked like any page. A comment is kept only if it shows a business's own website or an
@@ -367,7 +374,9 @@ class HnSource:
                 raise RuntimeError(f"Hacker News API HTTP {pg.status}")
             found = hn.parse_threads(pg.raw, task["title"], task["max_threads"], task["days"])
             if not found:
-                raise RuntimeError(f"no recent Hacker News thread titled like {task['title']!r}")
+                raise SourceProblem(f"no Hacker News thread posted in the last {task['days']} days has a title like {task['title']!r}",
+                                    "That monthly thread is not being posted any more, or has a different title. Open https://news.ycombinator.com/user?id=whoishiring to see what is "
+                                    "current, then change `threads` in the hn source (or remove the source). The other sources still ran.")
             return Result(new_tasks=[{"type": "hn_comments", "story": f["id"], "kw": kw, "page": 0, "first_line": task["first_line"], "n": task["n"]}
                                      for f in found for kw in (task["keywords"] or [""])])
         pg = fetcher.get(hn.comments_url(task["story"], task["kw"], task["page"]), check_robots=False, accept="application/json")

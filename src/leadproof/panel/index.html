@@ -436,7 +436,7 @@ const TABDESC={home:'Start here: the next step and the things you do most',leads
 function drawTabs(){for(const id of['tabs','bottom']){const el=document.getElementById(id);el.replaceChildren(...TABS.map(([k,l,i])=>$('button',{'aria-current':tab===k?'page':false,type:'button',title:TABDESC[k]||false,onclick:()=>{tab=k;drawTabs();el.querySelector('[aria-current]').focus();render()}},svg(i),l)))}}
 
 async function banner(){const r=await api('/api/report');const b=document.getElementById('banner');
- if(r.stale){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}if(r.engine){const f=document.getElementById('ver');f.textContent='LeadProof '+r.engine.version+(r.engine.short?' \u00b7 '+r.engine.short:'')+' \u00b7 '+r.engine.source;f.title='Engine build running this panel';const f2=document.getElementById('ver2');f2.textContent=f.textContent.replace(' \u00b7 ','\n');f2.style.whiteSpace='pre-line'}return r}
+ if(r.stale&&r.last_success){b.textContent='Last successful run: '+(r.last_success||'never')+'. Your runner may have stopped. Check it.';b.classList.add('show')}else{b.classList.remove('show');b.textContent=''}if(r.engine){const f=document.getElementById('ver');f.textContent='LeadProof '+r.engine.version+(r.engine.short?' \u00b7 '+r.engine.short:'')+' \u00b7 '+r.engine.source;f.title='Engine build running this panel';const f2=document.getElementById('ver2');f2.textContent=f.textContent.replace(' \u00b7 ','\n');f2.style.whiteSpace='pre-line'}return r}
 
 const ring=sc=>{const f=Math.max(0,Math.min(100,+sc||0))/100,n='http://www.w3.org/2000/svg',v=document.createElementNS(n,'svg');v.setAttribute('viewBox','0 0 60 60');v.setAttribute('aria-hidden','true');
  for(const[c,st]of[['trk',''],['arc','stroke-dashoffset:'+(157*(1-f)).toFixed(1)]]){const e=document.createElementNS(n,'circle');e.setAttribute('class',c);e.setAttribute('cx',30);e.setAttribute('cy',30);e.setAttribute('r',25);e.setAttribute('fill','none');if(c==='arc'){e.setAttribute('stroke-linecap','round');e.setAttribute('style',st)}v.append(e)}return v};
@@ -805,6 +805,7 @@ function resetBox(){
   $('ul',{class:'lvl'},...LEVELS.map(l=>$('li',{},$('b',{},l[1]+': '),l[2]))));
  return box}
 
+const HOME={srch:'auto',segs:[],refetch:false};     // the choices survive a redraw: pressing a button redraws the page
 async function viewHome(){
  const [H,J]=await Promise.all([rapi('/api/home'),loadJobs()]);
  const busy=!!H.running;
@@ -812,10 +813,10 @@ async function viewHome(){
   H.new_replies?H.new_replies+(H.new_replies===1?' new reply':' new replies')+' to look at (Replies tab).':H.ready_to_send?H.ready_to_send+' ready to send (Send tab, you click Send).':'Nothing urgent. Find more leads when you like.';
  const toTab=(k,t,c)=>$('button',{class:c||'btn',type:'button',onclick:()=>{tab=k;drawTabs();render()}},t);
  const nextTab=busy?null:(H.to_read||H.ready_to_send)?'send':H.new_replies?'replies':null;const find=cmd('run'),scan=cmd('inbox check'),bk=cmd('backup zip');
- const F=cmdForm({...find,fields:find.fields.filter(f=>['segment','refetch'].includes(f.name))});const base={no_notify:true,no_backup:true};let mode=false;let srch='auto';const col=()=>({...F.collect(),dry_run:mode}),out=$('p',{class:'meta',role:'status'},'Press Find leads and save to start. It can take several minutes.');
+ const F=cmdForm({...find,fields:find.fields.filter(f=>['segment','refetch'].includes(f.name))});const base={no_notify:true,no_backup:true};let mode=false;let srch=HOME.srch;const col=()=>({...F.collect(),dry_run:mode}),out=$('p',{class:'meta',role:'status'},'Press Find leads and save to start. It can take several minutes.');
  const srchOpts=[['free','Free sources only','Map listings (OpenStreetMap) and Hacker News. No key needed. Groups that only use web search find nothing.'],['key','Free sources and web search (Brave or SerpApi)','Needs your search key in the .env file. If it is missing you get an error and nothing runs.'],['auto','Web search only if a key is set','Uses the key when there is one, otherwise runs free sources only.']];
- const srchBox=$('fieldset',{class:'srch'},$('legend',{},'Where to look'),...srchOpts.map(([v,t,h])=>$('label',{class:'opt'},$('input',{type:'radio',name:'srchmode',value:v,checked:v===srch,onchange:()=>{srch=v}}),' ',$('b',{},t),$('span',{class:'meta'},' '+h))));
- const segRows=F.rows.filter(r=>r.tagName==='FIELDSET'),moreRows=F.rows.filter(r=>r.tagName!=='FIELDSET');const fbox=$('div',{class:'form'},srchBox,...segRows,moreRows.length?$('details',{class:'more'},$('summary',{class:'meta'},'More options (optional)'),...moreRows):null);const upd=()=>{out.textContent=sentence(find,{...F.collect(),dry_run:false})};fbox.addEventListener('change',upd);
+ const srchBox=$('fieldset',{class:'srch'},$('legend',{},'Where to look'),...srchOpts.map(([v,t,h])=>$('label',{class:'opt'},$('input',{type:'radio',name:'srchmode',value:v,checked:v===srch,onchange:()=>{srch=v;HOME.srch=v}}),' ',$('b',{},t),$('span',{class:'meta'},' '+h))));
+ const segRows=F.rows.filter(r=>r.tagName==='FIELDSET'),moreRows=F.rows.filter(r=>r.tagName!=='FIELDSET');const fbox=$('div',{class:'form'},srchBox,...segRows,moreRows.length?$('details',{class:'more'},$('summary',{class:'meta'},'More options (optional)'),...moreRows):null);const upd=()=>{out.textContent=sentence(find,{...F.collect(),dry_run:false})};fbox.querySelectorAll('input[type=checkbox]').forEach(cb=>{if(cb.closest('fieldset.seg')){if(HOME.segs.includes(cb.value))cb.checked=true}else if(HOME.refetch)cb.checked=true});fbox.addEventListener('change',()=>{const c=F.collect();HOME.segs=c.segment||[];HOME.refetch=!!c.refetch;upd()});
  const kids=[$('div',{class:'page-h'},$('h2',{},'Home'),$('p',{class:'sub'},'Start here. Next step: ',$('b',{},next)),nextTab?toTab(nextTab,'Go there','btn primary'):null),
   $('div',{class:'grid2'},
    $('section',{class:'card'},$('h3',{},'Find leads'),$('p',{class:'sub'},'Searches the places listed in your settings for businesses to contact, and saves what it finds. It never sends email. Try "Preview only" first if you are unsure: it shows the plan and saves nothing.'),fbox,out,
@@ -828,7 +829,7 @@ async function viewHome(){
     $('div',{class:'actions'},$('button',{class:'btn',type:'button',disabled:busy,onclick:go(()=>startJob('backup zip',{}),null)},'Save a backup now'))),
    $('section',{class:'card'},$('h3',{},'At a glance'),
     $('dl',{},$('dt',{},'Leads found'),$('dd',{},H.total+(H.total?' ('+Object.entries(H.leads).map(([k,v])=>v+' '+(k==='gated'?'passed the safety check':k)).join(', ')+')':'')),$('dt',{},'Emails sent so far'),$('dd',{},H.sent_total),
-     $('dt',{},'People who asked not to be emailed'),$('dd',{},H.optouts),$('dt',{},'Addresses already emailed'),$('dd',{},H.contacted_ledger+' (kept so nobody gets two emails from you)'),$('dt',{},'Last lead search'),$('dd',{},H.last_run?fmtTime(H.last_run):'not yet'),
+     $('dt',{},'Do-not-contact list (opt-outs and your own stop list)'),$('dd',{},H.optouts),$('dt',{},'Addresses already emailed'),$('dd',{},H.contacted_ledger+' (kept so nobody gets two emails from you)'),$('dt',{},'Last lead search'),$('dd',{},H.last_run?fmtTime(H.last_run):'not yet'),
      $('dt',{},'Version'),$('dd',{},H.version)),
     H.kill_switch?$('p',{class:'why'},'Sending is switched off by your kill switch: '+H.kill_switch):null)),
   resetBox(),jobBox(J.jobs)];

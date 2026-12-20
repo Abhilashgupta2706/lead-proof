@@ -11,6 +11,7 @@ from .config import segment_settings
 from .extract import exclude_hit, find_decision_maker, find_signals, keyword_hit
 from .fetch import Blocked, Fetcher, classify_fetch_error, describe_fetch_failure
 from .score import score_all
+from . import ai as ai_mod
 from . import errors
 from . import search_providers as sp
 from .site_cues import BOOSTERS
@@ -97,11 +98,19 @@ def explain_run(stats: dict, cfg) -> list:
     if stats.get("tasks_failed_waiting"):
         out.append(f"{stats['tasks_failed_waiting']} planned search(es) failed or were blocked earlier and are retried after {days} days; 'Read pages again' retries them now.")
     if stats.get("segments_partial"):
-        out.append(f"Some web searches were skipped in: {', '.join(stats['segments_partial'])} (their other sources still ran).")
+        out.append(f"Web search did not run for: {', '.join(stats['segments_partial'])}"
+                   + (" because you chose free sources only" if stats.get("search_mode") == "free" else " because no search key is set")
+                   + " (their free sources did run). Nothing is wrong: add a key and choose 'Free sources and web search' if you want it.")
     if not stats.get("pages") and stats.get("pending_at_start") and (stats.get("blocked") or stats.get("errors")):
         out.append(f"{stats['pending_at_start']} task(s) were waiting but none read a page: {stats.get('blocked', 0)} blocked and {stats.get('errors', 0)} failed. See 'failures' in the full output.")
+    ai_s = stats.get("ai") or {}
+    if ai_s.get("errors"):
+        pr, fx = errors.explain(ai_mod.AIError(ai_s.get("last_error", "")))
+        out.append(f"The AI step failed on {ai_s['errors']} of {ai_s.get('calls', 0)} call(s): {pr} {fx}" if ai_s["errors"] >= ai_s.get("calls", 0)
+                   else f"The AI step failed on {ai_s['errors']} of {ai_s.get('calls', 0)} call(s). Those leads were not judged this time; run again to retry. Last problem: {pr} {fx}")
     kinds = stats.get("failure_kinds") or {}
-    if kinds.get("dns", 0) >= 3 and kinds["dns"] >= 0.8 * sum(kinds.values()) and not stats.get("new_leads"):
+    net_n = kinds.get("dns", 0) + kinds.get("network", 0)
+    if net_n >= 3 and net_n >= 0.8 * sum(kinds.values()) and not stats.get("new_leads"):
         out.append("Several website names could not be looked up and no lead was found. Your internet connection (or VPN or DNS) is probably down. "
                    "Check it, then run again: nothing was lost and failed searches are retried.")
     else:
@@ -110,7 +119,8 @@ def explain_run(stats: dict, cfg) -> list:
                 continue
             out.append(f"{n} request(s) failed: {describe_fetch_failure(k)}. {errors.fetch_fix(k)}")
     if stats.get("capped"):
-        out.append(f"{stats['capped']} page(s) were left for the next run because the page cap ({cfg['budget']['max_pages_per_run']}) was reached.")
+        out.append(f"{stats['capped']} result(s) were not saved because this run already saved the most new leads it is allowed to ({cfg['budget']['max_new_leads_per_run']}, "
+                   "setting budget.max_new_leads_per_run). Run again to continue, or raise that number.")
     if not stats.get("tasks_planned") and not stats.get("pending_at_start"):
         out.append("Nothing could be planned: your settings list no place to look. Open leadproof.config.yaml and give at least one group (segment) a source that needs no key, for example `type: hn` (Hacker News) or `type: osm` (map listings), then run again. If you chose 'Free sources only', groups that only use web search are skipped.")
     return out
@@ -142,7 +152,7 @@ def _describe(t: dict) -> str:
     return f"Reading page: {(t.get('url') or t.get('file') or '')[:80]}{seg}"
 
 
-def _note_failure(stats: dict, task: dict, why: str) -> None:
+def _note_failure(stats: dict, task: dict, why: str, fix: str = "") -> None:
     """Keep the first few failures so a run can say WHICH search or page failed, why, and what to do (never page contents)."""
     kind = classify_fetch_error(why)
     if "Overpass" in why:
@@ -158,7 +168,7 @@ def _note_failure(stats: dict, task: dict, why: str) -> None:
     f = stats.setdefault("failures", [])
     if len(f) < 15:
         f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "kind": kind, "error": describe_fetch_failure(kind) + " | " + why[:120],
-                  "what_to_do": errors.fetch_fix(kind)})
+                  "what_to_do": fix or errors.fetch_fix(kind)})
 
 
 PAGE_TASKS = {"web", "sitemap", "csvrow"}      # tasks that read a business's page; only these count toward budget.max_pages_per_run
@@ -348,6 +358,8 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
             tried.update(r["id"] for r in batch)
             for row in batch:
                 task, src = json.loads(row["payload"]), REGISTRY[row["source"]]
+                if task.get("type") == "search" and search_off(cfg, {"type": "search", "provider": task.get("provider")}, search):
+                    continue                      # a web search waiting from an earlier run: it stays waiting, a free-only run never calls web search
                 reads_page = task.get("type") in PAGE_TASKS
                 if reads_page and stats["pages"] >= cap:
                     continue                      # stays pending for the next run; map and search lookups never use up the page cap
@@ -364,7 +376,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                     continue
                 except Exception as e:  # network or parse error: retry up to 3 times across runs
                     stats["errors"] += 1
-                    _note_failure(stats, task, str(e))
+                    _note_failure(stats, task, str(e), getattr(e, "fix", ""))
                     store.log("", "fetch_error", f"{_task_key(task)}: {e}")
                     store.db.execute("UPDATE tasks SET attempts=attempts+1, error=?, done_at=? WHERE id=?", (str(e)[:300], now_iso(), row["id"]))
                     store.db.commit()

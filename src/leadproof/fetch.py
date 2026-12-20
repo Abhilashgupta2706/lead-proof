@@ -27,6 +27,7 @@ FETCH_LABELS = {
     "robots": "the site's robots.txt asks not to be read",
     "ssl": "the site's security certificate is invalid or expired",
     "timeout": "the site did not answer in time",
+    "network": "the connection to the internet failed",
     "other": "the site could not be read",
 }
 
@@ -42,6 +43,9 @@ def classify_fetch_error(message: str) -> str:
         return "ssl"
     if "timed out" in m or "timeout" in m:
         return "timeout"
+    if any(x in m for x in ("connection refused", "network is unreachable", "no route to host", "tunnel connection failed", "proxy", "connection reset",
+                            "connection aborted", "urlopen error", "remote end closed", "winerror 100", "winerror 1006", "errno 11001")):
+        return "network"
     hit = re.search(r"\bhttp (\d{3})\b", m)
     if hit:
         return "http_" + hit.group(1)
