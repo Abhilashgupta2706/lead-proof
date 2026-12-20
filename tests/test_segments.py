@@ -115,3 +115,43 @@ def test_segment_settings_defaults(seg):
     s = cfgmod.segment_settings(cfg, "clinics")
     assert s["exclude"] == ["casino", "dental"] and s["tone"] == "warm" and s["buyer_roles"] == ["founder"]
     assert cfgmod.segment_settings(cfg, "")["name"] == ""
+
+
+def test_zero_pages_run_explains_why(tmp_path, monkeypatch):
+    """A repeat run inside the refetch window, with a search-only segment and no key, must say plainly why nothing was read."""
+    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    cfgtext = CFG.replace("  - name: clinics", '''  - name: searchonly
+    keywords: [x]
+    signals:
+      - {name: s, keywords: ["need a thing"], weight: 10}
+    sources:
+      - {type: search, queries: ["q"]}
+  - name: clinics''')
+    (tmp_path / "leadproof.config.yaml").write_text(cfgtext)
+    cfg = cfgmod.load(tmp_path)
+    st = Store(cfg.db_path)
+    f = Fetcher(delay=0, transport=lambda u, h, t: PAGES.get(u, (404, {}, b"")), sleep=lambda s: None)
+    first = run_find(cfg, st, f)
+    assert first["pages"] > 0 and "searchonly" in first["segments_idle"]
+    second = run_find(cfg, st, f)
+    assert second["pages"] == 0 and second["tasks_new"] == 0 and second["tasks_already_done"] == second["tasks_planned"] > 0
+    text = " ".join(second["explain"])
+    assert "searchonly" in text and "already finished" in text and "Read pages again" in text
+    third = run_find(cfg, st, f, refetch=True)
+    assert third["pages"] > 0 and not any("already finished" in x for x in third["explain"])
+
+
+def test_exhausted_tasks_are_explained(tmp_path, monkeypatch):
+    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    (tmp_path / "leadproof.config.yaml").write_text(CFG)
+    cfg = cfgmod.load(tmp_path)
+    st = Store(cfg.db_path)
+    f = Fetcher(delay=0, transport=lambda u, h, t: PAGES.get(u, (404, {}, b"")), sleep=lambda s: None)
+    run_find(cfg, st, f)
+    st.db.execute("UPDATE tasks SET state='pending', attempts=3, done_at=?", ("2999-01-01T00:00:00.000000Z",))
+    st.db.commit()
+    r = run_find(cfg, st, f)
+    assert r["pages"] == 0 and r["tasks_failed_waiting"] > 0
+    assert any("failed or were blocked" in x for x in r["explain"])
+    only = run_find(cfg, st, f, only_segments=["clinics"])
+    assert only["tasks_planned"] <= r["tasks_planned"]

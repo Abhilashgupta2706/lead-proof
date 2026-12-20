@@ -33,6 +33,50 @@ def plan_tasks(cfg, only_segments=None) -> list:
     return tasks
 
 
+def skipped_search(cfg, only_segments=None) -> dict:
+    """Which parts of the plan are dropped because a search source has no key: {'segments_idle': [...], 'segments_partial': [...]}.
+    A segment is idle when ALL of its sources are skipped, so it will find nothing at all this run."""
+    idle, partial = [], []
+    groups = [(sg["name"], sg.get("sources") or []) for sg in cfg.get("segments") or []]
+    if only_segments:
+        groups = [(n, sp_) for n, sp_ in groups if n in only_segments]
+    for name, specs in groups:
+        dead = [x for x in specs if x["type"] == "search" and not sp.api_key(cfg, x.get("provider") or sp.DEFAULT_PROVIDER)]
+        if dead and len(dead) == len(specs):
+            idle.append(name)
+        elif dead:
+            partial.append(name)
+    return {"segments_idle": idle, "segments_partial": partial}
+
+
+def explain_run(stats: dict, cfg) -> list:
+    """Plain sentences saying WHY a run read few or no pages, so a zero is never silent."""
+    out = []
+    days = cfg["budget"].get("refetch_after_days", 7)
+    keys = stats.get("search_skipped_no_key") or []
+    idle = stats.get("segments_idle") or []
+    if idle:
+        out.append(f"{len(idle)} group(s) were skipped completely because they only use web search and no search key is set ({', '.join(keys) or 'none'}; add it to the .env file): {', '.join(idle)}.")
+    elif keys:
+        out.append(f"Web search was skipped (no {', '.join(keys)}); other sources still ran.")
+    if stats.get("tasks_planned", 0) and not stats.get("tasks_new") and stats.get("tasks_already_done") == stats.get("tasks_planned"):
+        out.append(f"All {stats['tasks_already_done']} planned map or web searches were already finished in an earlier run. They are only repeated after {days} days, "
+                   "so there was nothing new to fetch. Tick 'Read pages again' (or run with --refetch) to redo them.")
+    elif stats.get("tasks_already_done"):
+        out.append(f"{stats['tasks_already_done']} planned search(es) were skipped because they finished less than {days} days ago ('Read pages again' redoes them).")
+    if stats.get("tasks_failed_waiting"):
+        out.append(f"{stats['tasks_failed_waiting']} planned search(es) failed or were blocked earlier and are retried after {days} days; 'Read pages again' retries them now.")
+    if stats.get("segments_partial"):
+        out.append(f"Some web searches were skipped in: {', '.join(stats['segments_partial'])} (their other sources still ran).")
+    if not stats.get("pages") and stats.get("pending_at_start") and (stats.get("blocked") or stats.get("errors")):
+        out.append(f"{stats['pending_at_start']} task(s) were waiting but none read a page: {stats.get('blocked', 0)} blocked and {stats.get('errors', 0)} failed. See 'failures' in the full output.")
+    if stats.get("capped"):
+        out.append(f"{stats['capped']} page(s) were left for the next run because the page cap ({cfg['budget']['max_pages_per_run']}) was reached.")
+    if not stats.get("tasks_planned") and not stats.get("pending_at_start"):
+        out.append("No searches could be planned at all. Check that the segments have a source that does not need a key (for example type: osm).")
+    return out
+
+
 def _target(t: dict) -> str:
     if t.get("type") in ("osm_geo", "osm_query"):
         return f"{t['type']}:{t.get('place', '')}#{t.get('tag', '')}"
@@ -213,6 +257,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     if dry_run:
         return {"dry_run": True, "search_skipped_no_key": skipped, "planned_fetches": len(planned),
                 "tasks": [{"source": s, "segment": t.get("segment", ""), "target": _target(t)} for s, t in planned][:200],
+                **skipped_search(cfg, only_segments),
                 "page_cap": cfg["budget"]["max_pages_per_run"], "model_calls": 0, "model_spend_usd": 0,
                 "ai_estimate": engine_ai.estimate(cfg, len(planned))}
     if engine_ai.uses_ai(cfg) and ai.settings(cfg)["provider"] != "agent":
@@ -220,7 +265,6 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     fetcher = fetcher or Fetcher(delay=float(cfg["budget"]["request_delay_seconds"]))
     say = progress or (lambda m: None)
     fetcher.progress = say
-    say(f"Starting: {len(planned)} search task(s) queued now; each map result adds the business pages to read (up to {cfg['budget']['max_pages_per_run']} pages this run).")
     run_id = store.start_run("find")
     stats = {"search_skipped_no_key": skipped, **{k: 0 for k in ("requeued", "pages", "blocked", "errors", "new_leads", "evidence_added", "dropped_no_evidence",
                             "excluded", "off_icp", "opted_out_skipped", "capped", "ai_queued", "decision_makers", "emails_invalid", "emails_risky")}}
@@ -228,9 +272,17 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
     if skipped:
         store.log("", "search_skipped", f"no key for {', '.join(skipped)}: search sources skipped this run")
     try:
-        for s, t in planned:
-            store.enqueue(s, _task_key(t), t)
+        stats.update(skipped_search(cfg, only_segments))
+        stats["tasks_planned"] = len(planned)
+        stats["tasks_new"] = sum(1 for s, t in planned if store.enqueue(s, _task_key(t), t))
         stats["requeued"] = store.requeue_stale(float(cfg["budget"].get("refetch_after_days", 7)), force=refetch, segments=only_segments)
+        stats["pending_at_start"] = len(store.pending_tasks(100000, only_segments))
+        stats["tasks_already_done"] = sum(1 for s_, t_ in planned if store.task_state(s_, _task_key(t_)) == "done")
+        stats["tasks_failed_waiting"] = sum(1 for s_, t_ in planned if store.task_state(s_, _task_key(t_)) in ("blocked", "error", "exhausted"))
+        say(f"Starting: {len(planned)} search(es) planned, {stats['tasks_new']} new, {stats['tasks_already_done']} skipped (finished less than "
+            f"{cfg['budget'].get('refetch_after_days', 7)} days ago), {stats['tasks_failed_waiting']} failed earlier and waiting; {stats['requeued']} old task(s) put back in the queue. {stats['pending_at_start']} task(s) waiting; page cap {cfg['budget']['max_pages_per_run']}.")
+        if stats["segments_idle"]:
+            say(f"Skipped (needs a search key): {', '.join(stats['segments_idle'])}.")
         cap = cfg["budget"]["max_pages_per_run"]
         tried: set = set()
         while True:
@@ -291,6 +343,9 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
         ev.reverify(store, cfg.snapshot_dir)
         score_all(store, cfg)
         stats["gate"] = Gate(store, cfg).run_all()
+        stats["explain"] = explain_run(stats, cfg)
+        for line in stats["explain"]:
+            say(line)
     except Exception as e:
         ok = False
         stats["fatal"] = str(e)
