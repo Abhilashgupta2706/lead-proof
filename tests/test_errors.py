@@ -177,7 +177,9 @@ def test_wrong_kind_of_value_in_settings_is_named(cfg, capsys):
     rc, err = run_cli(cfg, capsys, "doctor")
     assert "icp.keywords" in err or True      # doctor lists them too (checked below through validate)
     from leadproof import config as cfgmod
-    assert any("icp.keywords" in e for e in cfgmod.validate(cfgmod.load(p, strict=False)))
+    with pytest.raises(cfgmod.ConfigError) as e:
+        cfgmod.load(p, strict=False)
+    assert "icp.keywords" in str(e.value)
 
 
 def test_env_saved_as_utf16_or_with_bom_is_still_read(tmp_path):
@@ -228,3 +230,44 @@ def test_hn_missing_thread_says_what_to_do(cfg, store, fetcher, net):
     stats = run_find(cfg, store, fetcher)
     f = stats["failures"][0]
     assert "whoishiring" in f["what_to_do"] and "not being posted" in f["what_to_do"]
+
+
+def test_internet_down_run_is_not_a_successful_run(cfg, store, capsys, monkeypatch):
+    from leadproof import runner
+
+    def transport(url, headers, timeout):
+        raise urllib.error.URLError(OSError(-2, "Name or service not known"))
+
+    cfg["sources"] = [{"type": "web", "urls": [f"https://s{i}.example/" for i in range(4)]}]
+    monkeypatch.setattr(runner, "internet_works", lambda: True)          # the connection is fine: just dead sites
+    stats = run_find(cfg, store, Fetcher(delay=0, transport=transport, sleep=lambda s: None))
+    assert not stats.get("internet_down") and store.get_meta("last_success")
+    store.db.execute("DELETE FROM tasks"); store.db.execute("DELETE FROM meta"); store.db.commit()
+    monkeypatch.setattr(runner, "internet_works", lambda: False)
+    stats = run_find(cfg, store, Fetcher(delay=0, transport=transport, sleep=lambda s: None))
+    assert stats["internet_down"] and stats["failed_run"] == "internet down" and not store.get_meta("last_success")
+
+
+def test_refused_search_key_is_a_failed_run(cfg, store):
+    def transport(url, headers, timeout):
+        return (401, {}, b"") if url.startswith("https://api.search.brave.com/") else (404, {}, b"")
+
+    cfg["sources"] = [{"type": "search", "queries": ["clinic"]}]
+    stats = run_find(cfg, store, Fetcher(delay=0, transport=transport, sleep=lambda s: None))
+    assert stats["failed_run"] == "search key refused" and not store.get_meta("last_success")
+
+
+def test_junk_optouts_are_refused_with_a_plain_message(store):
+    for kind, val in (("email", "abc"), ("domain", "abc"), ("domain", "http://x.com/a b"), ("email", "a@b")):
+        with pytest.raises(ValueError) as e:
+            store.add_optout(kind, val)
+        assert "for example" in str(e.value) or "Type it like" in str(e.value)
+    assert store.add_optout("email", "x@y.example") and store.add_optout("domain", "WWW.Example.org")
+
+
+def test_many_waiting_searches_do_not_stop_a_free_run_from_reading_other_pages(cfg, store, net, fetcher):
+    cfg["sources"] = [{"type": "web", "urls": ["https://clinic-two.example/"]}]
+    for i in range(60):
+        store.enqueue("search", f"q{i}", {"type": "search", "query": f"q{i}", "provider": "brave", "n": 5, "segment": ""})
+    run_find(cfg, store, fetcher, search="free")
+    assert any(c == "https://clinic-two.example/" for c in net.calls) and not any("api.search.brave.com" in c for c in net.calls)

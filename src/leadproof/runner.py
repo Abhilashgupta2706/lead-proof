@@ -77,6 +77,19 @@ def skipped_search(cfg, only_segments=None, search: str = "auto") -> dict:
     return {"segments_idle": idle, "segments_partial": partial}
 
 
+def internet_works() -> bool:
+    """One cheap check that tells a dead website from a dead connection: can this computer look up a site that is always there?"""
+    import socket
+    try:
+        socket.setdefaulttimeout(4)
+        socket.getaddrinfo("nominatim.openstreetmap.org", 443)
+        return True
+    except OSError:
+        return False
+    finally:
+        socket.setdefaulttimeout(None)
+
+
 def explain_run(stats: dict, cfg) -> list:
     """Plain sentences saying WHY a run read few or no pages, so a zero is never silent."""
     out = []
@@ -85,7 +98,7 @@ def explain_run(stats: dict, cfg) -> list:
     idle = stats.get("segments_idle") or []
     if idle and stats.get("search_mode") == "free":
         out.append(f"{len(idle)} group(s) were skipped because you chose free sources only and they have no free source in your settings: {', '.join(idle)}. "
-                   "Choose 'also use web search' (needs a key) to run them, or add a free source (type: hn or osm) to them.")
+                   "Choose 'Free sources and web search' (needs a search key in .env) to run them, or give them a map source (type: osm).")
     elif idle:
         out.append(f"{len(idle)} group(s) were skipped completely because they only use web search and no search key is set ({', '.join(keys) or 'none'}; add it to the .env file): {', '.join(idle)}.")
     elif keys and stats.get("search_mode", "auto") == "auto":
@@ -100,7 +113,7 @@ def explain_run(stats: dict, cfg) -> list:
     if stats.get("segments_partial"):
         out.append(f"Web search did not run for: {', '.join(stats['segments_partial'])}"
                    + (" because you chose free sources only" if stats.get("search_mode") == "free" else " because no search key is set")
-                   + " (their free sources did run). Nothing is wrong: add a key and choose 'Free sources and web search' if you want it.")
+                   + ". Their free sources did run. To include web search, add the key to .env and choose 'Free sources and web search'.")
     if not stats.get("pages") and stats.get("pending_at_start") and (stats.get("blocked") or stats.get("errors")):
         out.append(f"{stats['pending_at_start']} task(s) were waiting but none read a page: {stats.get('blocked', 0)} blocked and {stats.get('errors', 0)} failed. See 'failures' in the full output.")
     ai_s = stats.get("ai") or {}
@@ -110,7 +123,8 @@ def explain_run(stats: dict, cfg) -> list:
                    else f"The AI step failed on {ai_s['errors']} of {ai_s.get('calls', 0)} call(s). Those leads were not judged this time; run again to retry. Last problem: {pr} {fx}")
     kinds = stats.get("failure_kinds") or {}
     net_n = kinds.get("dns", 0) + kinds.get("network", 0)
-    if net_n >= 3 and net_n >= 0.8 * sum(kinds.values()) and not stats.get("new_leads"):
+    if net_n >= 3 and net_n >= 0.8 * sum(kinds.values()) and not stats.get("new_leads") and not internet_works():
+        stats["internet_down"] = True
         out.append("Several website names could not be looked up and no lead was found. Your internet connection (or VPN or DNS) is probably down. "
                    "Check it, then run again: nothing was lost and failed searches are retried.")
     else:
@@ -161,6 +175,7 @@ def _note_failure(stats: dict, task: dict, why: str, fix: str = "") -> None:
                            + ". Nothing was lost. Wait a few minutes, then run again with 'Read pages again' ticked (or --refetch) to retry those map searches. "
                              "You can add more servers under overpass_servers in the osm source.")
     if "refused the key" in why or ("is not set" in why and task.get("type") == "search"):
+        stats["search_key_refused"] = True
         stats["notice"] = ("The web search service did not accept your key, so no web search ran. Copy a fresh key into your .env file and run again, "
                            "or choose 'Free sources only' to run without it.")
     kinds = stats.setdefault("failure_kinds", {})
@@ -352,7 +367,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
         cap = cfg["budget"]["max_pages_per_run"]
         tried: set = set()
         while True:
-            batch = [r for r in store.pending_tasks(50, only_segments) if r["id"] not in tried]
+            batch = [r for r in store.pending_tasks(50 + len(tried), only_segments) if r["id"] not in tried][:50]
             if not batch:
                 break
             tried.update(r["id"] for r in batch)
@@ -414,6 +429,9 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
         stats["explain"] = explain_run(stats, cfg)
         for line in stats["explain"]:
             say(line)
+        if stats.get("internet_down") or stats.get("search_key_refused"):
+            ok = False                         # not a successful run: the "last successful run" date and the exit code say so
+            stats["failed_run"] = "internet down" if stats.get("internet_down") else "search key refused"
     except Exception as e:
         ok = False
         stats["fatal"] = str(e)

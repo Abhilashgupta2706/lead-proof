@@ -112,12 +112,10 @@ def explain(exc: BaseException) -> tuple[str, str]:
     if isinstance(exc, UnicodeDecodeError):
         return ("A text file is saved in an encoding LeadProof cannot read (often a .env or settings file saved by Notepad or PowerShell as UTF-16).",
                 "Open it in Notepad, choose Save As, set Encoding to UTF-8, save, and run again.")
-    if isinstance(exc, (TypeError, AttributeError, KeyError, ValueError)) and not isinstance(exc, KeyboardInterrupt):
-        return (f"A value in your settings (or a lead) is not the kind LeadProof expected ({type(exc).__name__}: {msg[:120]}).",
-                "Run `leadproof doctor`: it lists settings with the wrong kind of value (for example text where a list in [square brackets] is needed). Fix those lines and run again.")
     if isinstance(exc, sqlite3.DatabaseError):
         return ("The lead database file looks damaged or is not a LeadProof database.",
-                "Restore your latest backup zip (Home > Save a backup, then unzip it into the data folder), or move the data folder aside to start fresh. Do not delete it before you have a backup.")
+                "Do not delete anything yet. Your backups are zip files in the leadproof-backups folder in your user folder (made by 'Save a backup' on Home or `leadproof backup zip`). "
+                "Move the damaged data folder aside (rename it), unzip the newest backup into a new data folder, and run `leadproof doctor`. A backup holds the lead database; your settings file and .env are not in it, so keep those as they are.")
     if isinstance(exc, (urllib.error.URLError, ssl.SSLError, ConnectionError, TimeoutError)):
         return ("The internet request failed: " + _reason(exc) + ".",
                 "Check that your internet connection (and VPN or proxy) works, then run again. Nothing was lost; unfinished searches are retried.")

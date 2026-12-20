@@ -371,6 +371,11 @@ def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Confi
     if not isinstance(raw, dict):
         raise ConfigError(f"Problem: {p.name} must start with `key: value` lines, but it holds a {type(raw).__name__}.\nWhat to do: open it and check the first lines; if it is empty or damaged, run `leadproof init` for a fresh starter file.")
     cfg = Config(_merge(DEFAULTS, raw))
+    shown = os.environ.get("LEADPROOF_CONFIG_SHOWN") or str(p)       # a wrapper that generates this file names the file the person edits
+    terrs = type_errors(cfg)
+    if terrs:
+        raise ConfigError(f"Problem: {len(terrs)} setting(s) have the wrong kind of value:\n  - " + "\n  - ".join(terrs)
+                          + f"\nWhat to do: open {shown}, fix each line above, save, and run again.")
     cfg.root = p.parent.resolve()
     apply_env(cfg.root / ".env")
     _apply_plan(cfg)
@@ -378,7 +383,7 @@ def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Confi
     if strict:
         errs = validate(cfg)
         if errs:
-            raise ConfigError(f"Problem: {p.name} has {len(errs)} setting(s) that cannot be used:\n  - " + "\n  - ".join(errs) + f"\nWhat to do: open {p}, fix each line above, save, and run again. `leadproof doctor` re-checks it.")
+            raise ConfigError(f"Problem: {p.name} has {len(errs)} setting(s) that cannot be used:\n  - " + "\n  - ".join(errs) + f"\nWhat to do: open {shown}, fix each line above, save, and run again. `leadproof doctor` re-checks it.")
     return cfg
 
 
