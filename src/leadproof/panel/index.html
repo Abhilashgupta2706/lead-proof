@@ -719,7 +719,7 @@ function jobSummary(j){
  if(j.status==='running')return 'Running. The output below updates by itself. You can stop it at any time.';
  if(j.status==='cancelled')return 'You stopped this job. Anything it had already saved is kept.';
  if(j.status==='interrupted')return 'The panel was closed while this was running, so it may not have finished.';
- if(j.status!=='done')return 'It did not finish ('+j.status+'). The last lines of the output say why.';
+ if(j.status!=='done'){const pm=(j.text||'').match(/^Problem: (.+)$/m),wm=(j.text||'').match(/^What to do: (.+)$/m);return pm?'It did not finish. '+pm[1]+(wm?' What to do: '+wm[1]:''):'It did not finish ('+j.status+'). The last lines of the output say why.'}
  const o=jobJson(j.text),t=j.text||'';
  if(j.key==='run'&&o){
   if(o.dry_run){const segs=[...new Set((o.tasks||[]).map(x=>x.segment).filter(Boolean))],skip=o.search_skipped_no_key||[];

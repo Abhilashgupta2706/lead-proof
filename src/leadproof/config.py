@@ -282,13 +282,19 @@ def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Confi
     if p.is_dir():
         p = p / CONFIG_NAME
     if not p.is_file():
-        raise ConfigError(f"No config at {p}. Run `leadproof init` or the /leadproof-setup skill.")
+        raise ConfigError(f"Problem: there is no settings file at {p}.\nWhat to do: run this from the folder that holds leadproof.config.yaml, or run `leadproof init` (or the /leadproof-setup skill) to create one.")
+    from . import errors
     try:
-        raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise ConfigError(f"Problem: {p.name} cannot be opened ({type(e).__name__}).\nWhat to do: check the file exists, is not open in another program, and is saved as UTF-8 text.") from e
+    try:
+        raw = yaml.safe_load(text) or {}
     except yaml.YAMLError as e:
-        raise ConfigError(f"{p} is not valid YAML: {e}") from e
+        prob, fix = errors.yaml_problem(p, text, e)
+        raise ConfigError(f"Problem: {prob}\nWhat to do: {fix}") from e
     if not isinstance(raw, dict):
-        raise ConfigError(f"{p} must contain a mapping at the top level")
+        raise ConfigError(f"Problem: {p.name} must start with `key: value` lines, but it holds a {type(raw).__name__}.\nWhat to do: open it and check the first lines; if it is empty or damaged, run `leadproof init` for a fresh starter file.")
     cfg = Config(_merge(DEFAULTS, raw))
     cfg.root = p.parent.resolve()
     apply_env(cfg.root / ".env")
@@ -297,7 +303,7 @@ def load(path: str | os.PathLike | None = None, *, strict: bool = True) -> Confi
     if strict:
         errs = validate(cfg)
         if errs:
-            raise ConfigError("Invalid config:\n  - " + "\n  - ".join(errs))
+            raise ConfigError(f"Problem: {p.name} has {len(errs)} setting(s) that cannot be used:\n  - " + "\n  - ".join(errs) + f"\nWhat to do: open {p}, fix each line above, save, and run again. `leadproof doctor` re-checks it.")
     return cfg
 
 

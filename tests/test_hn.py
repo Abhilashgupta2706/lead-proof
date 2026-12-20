@@ -103,4 +103,4 @@ def test_cli_search_flag_error_exit(tmp_path, monkeypatch, cfg, capsys):
     (cfg.root / ".env").write_text("")
     cfg_path = str(cfg.root / "leadproof.config.yaml")
     rc = cli.main(["-c", cfg_path, "run", "--search", "key", "--quiet"])
-    assert rc == 2 and "BRAVE_SEARCH_API_KEY" in capsys.readouterr().err
+    assert rc == 1 and "BRAVE_SEARCH_API_KEY" in capsys.readouterr().err

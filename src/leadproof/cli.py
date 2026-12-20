@@ -14,12 +14,12 @@ from . import compliance as comp
 from . import config as cfgmod
 from . import ai as ai_mod
 from . import engine_ai
+from . import errors
 from . import send as sendmod
 from . import draft as draftmod
 from . import evidence as evmod
 from . import exchange, report as repmod
 from .db import Store
-from .search_providers import SearchKeyMissing
 from .runner import run_find
 from .score import score_all
 from .util import restrict_to_owner
@@ -64,7 +64,7 @@ def cmd_doctor(a):
     try:
         cfg = cfgmod.load(a.config, strict=False)
     except cfgmod.ConfigError as e:
-        print(f"FAIL {e}")
+        print(errors.format_error(e), file=sys.stderr)
         return 1
     errs = cfgmod.validate(cfg)
     problems += errs
@@ -129,14 +129,12 @@ def cmd_run(a):
         names = {sg["name"] for sg in cfg.get("segments") or []}
         bad = [s for s in (a.segment or []) if s not in names]
         if bad:
-            print(f"unknown segment(s): {', '.join(bad)}. Known: {', '.join(sorted(names)) or 'none'}", file=sys.stderr)
+            print(f"Problem: unknown group(s) {', '.join(bad)}. The groups in your settings are: {', '.join(sorted(names)) or 'none (no segments are set)'}.\n"
+                  "What to do: use one of those names exactly (in the panel, tick them under 'Only these areas'; leave all unticked to run every group).", file=sys.stderr)
             return 2
-        try:
+        if True:
             stats = run_find(cfg, st, dry_run=a.dry_run, refetch=a.refetch, only_segments=set(a.segment or []), search=a.search,
                              progress=None if a.quiet else (lambda m: print(m, file=sys.stderr, flush=True)))
-        except SearchKeyMissing as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 2
         _out(a, stats, None if a.json else json.dumps(stats, indent=2))
         if cfg["telegram"]["enabled"] and not a.dry_run and not a.no_notify:
             _try_tg(cfg, st, lambda b: b.run_summary(stats))
@@ -208,7 +206,7 @@ def cmd_draft(a):
         try:
             s = draftmod.generate_all(st, cfg, a.limit, use_ai=a.ai)
         except ai_mod.AIConfigError as e:
-            print(f"AI not available: {e}", file=sys.stderr); return 1
+            print(errors.format_error(e), file=sys.stderr); return 1
         _out(a, s, json.dumps(s))
     elif a.action == "add":
         lead = st.get_lead(a.lead)
@@ -285,7 +283,7 @@ def cmd_ai(a):
                 ai_mod.preflight(cfg)
                 stats = engine_ai.process_jobs(st, cfg)
             except ai_mod.AIConfigError as e:
-                print(f"AI not available: {e}", file=sys.stderr); return 1
+                print(errors.format_error(e), file=sys.stderr); return 1
             from .score import score_all
             score_all(st, cfg)
             from .compliance import Gate
@@ -739,9 +737,13 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         return args.fn(args) or 0
-    except cfgmod.ConfigError as e:
-        print(f"Config problem: {e}", file=sys.stderr)
-        return 1
+    except (SystemExit, BrokenPipeError):
+        raise
+    except BaseException as e:               # every failure ends in two plain lines: what went wrong, what to do
+        if os.environ.get("LEADPROOF_DEBUG") == "1":
+            raise
+        print(errors.format_error(e), file=sys.stderr)
+        return 130 if isinstance(e, KeyboardInterrupt) else 1
 
 
 if __name__ == "__main__":

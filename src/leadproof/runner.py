@@ -11,6 +11,7 @@ from .config import segment_settings
 from .extract import exclude_hit, find_decision_maker, find_signals, keyword_hit
 from .fetch import Blocked, Fetcher, classify_fetch_error, describe_fetch_failure
 from .score import score_all
+from . import errors
 from . import search_providers as sp
 from .site_cues import BOOSTERS
 from .sources import REGISTRY, Candidate
@@ -99,10 +100,19 @@ def explain_run(stats: dict, cfg) -> list:
         out.append(f"Some web searches were skipped in: {', '.join(stats['segments_partial'])} (their other sources still ran).")
     if not stats.get("pages") and stats.get("pending_at_start") and (stats.get("blocked") or stats.get("errors")):
         out.append(f"{stats['pending_at_start']} task(s) were waiting but none read a page: {stats.get('blocked', 0)} blocked and {stats.get('errors', 0)} failed. See 'failures' in the full output.")
+    kinds = stats.get("failure_kinds") or {}
+    if kinds.get("dns", 0) >= 3 and kinds["dns"] >= 0.8 * sum(kinds.values()) and not stats.get("new_leads"):
+        out.append("Several website names could not be looked up and no lead was found. Your internet connection (or VPN or DNS) is probably down. "
+                   "Check it, then run again: nothing was lost and failed searches are retried.")
+    else:
+        for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]):
+            if k in ("robots",):
+                continue
+            out.append(f"{n} request(s) failed: {describe_fetch_failure(k)}. {errors.fetch_fix(k)}")
     if stats.get("capped"):
         out.append(f"{stats['capped']} page(s) were left for the next run because the page cap ({cfg['budget']['max_pages_per_run']}) was reached.")
     if not stats.get("tasks_planned") and not stats.get("pending_at_start"):
-        out.append("No searches could be planned at all. Check that the segments have a source that does not need a key (for example type: osm or type: hn).")
+        out.append("Nothing could be planned: your settings list no place to look. Open leadproof.config.yaml and give at least one group (segment) a source that needs no key, for example `type: hn` (Hacker News) or `type: osm` (map listings), then run again. If you chose 'Free sources only', groups that only use web search are skipped.")
     return out
 
 
@@ -133,14 +143,22 @@ def _describe(t: dict) -> str:
 
 
 def _note_failure(stats: dict, task: dict, why: str) -> None:
-    """Keep the first few failures so a run can say WHICH search or page failed and why (never page contents)."""
-    if "Overpass" in why:
-        stats["notice"] = ("The map search failed on every server (see failures). Nothing was lost: run again later, with --refetch to retry those searches. "
-                           "You can add more servers under overpass_servers in the osm source.")
-    f = stats.setdefault("failures", [])
+    """Keep the first few failures so a run can say WHICH search or page failed, why, and what to do (never page contents)."""
     kind = classify_fetch_error(why)
+    if "Overpass" in why:
+        stats["notice"] = ("The free map service (OpenStreetMap's Overpass) failed on every server"
+                           + (" because it is busy or down on their side (a server error, not something you did)" if kind.startswith("http_5") else "")
+                           + ". Nothing was lost. Wait a few minutes, then run again with 'Read pages again' ticked (or --refetch) to retry those map searches. "
+                             "You can add more servers under overpass_servers in the osm source.")
+    if "refused the key" in why or ("is not set" in why and task.get("type") == "search"):
+        stats["notice"] = ("The web search service did not accept your key, so no web search ran. Copy a fresh key into your .env file and run again, "
+                           "or choose 'Free sources only' to run without it.")
+    kinds = stats.setdefault("failure_kinds", {})
+    kinds[kind] = kinds.get(kind, 0) + 1
+    f = stats.setdefault("failures", [])
     if len(f) < 15:
-        f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "kind": kind, "error": describe_fetch_failure(kind) + " | " + why[:120]})
+        f.append({"segment": task.get("segment", ""), "target": _target(task)[:120], "kind": kind, "error": describe_fetch_failure(kind) + " | " + why[:120],
+                  "what_to_do": errors.fetch_fix(kind)})
 
 
 PAGE_TASKS = {"web", "sitemap", "csvrow"}      # tasks that read a business's page; only these count toward budget.max_pages_per_run
