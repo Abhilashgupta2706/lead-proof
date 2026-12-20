@@ -83,10 +83,12 @@ def test_a_refused_key_during_a_run_says_what_to_do(cfg, store, net):
     assert "did not accept your key" in stats["notice"] and ".env" in stats["notice"]
 
 
-def test_internet_down_is_called_internet_down(cfg, store):
+def test_internet_down_is_called_internet_down(cfg, store, monkeypatch):
     def transport(url, headers, timeout):
         raise urllib.error.URLError(OSError(-2, "Name or service not known"))
 
+    from leadproof import runner
+    monkeypatch.setattr(runner, "internet_works", lambda: False)
     cfg["sources"] = [{"type": "web", "urls": [f"https://s{i}.example/" for i in range(4)]}]
     stats = run_find(cfg, store, Fetcher(delay=0, transport=transport, sleep=lambda s: None))
     assert any("internet connection" in x and "probably down" in x for x in stats["explain"]), stats["explain"]
@@ -271,3 +273,23 @@ def test_many_waiting_searches_do_not_stop_a_free_run_from_reading_other_pages(c
         store.enqueue("search", f"q{i}", {"type": "search", "query": f"q{i}", "provider": "brave", "n": 5, "segment": ""})
     run_find(cfg, store, fetcher, search="free")
     assert any(c == "https://clinic-two.example/" for c in net.calls) and not any("api.search.brave.com" in c for c in net.calls)
+
+
+def test_brave_answers_422_for_a_wrong_key_and_the_run_fails_without_more_searches(cfg, store):
+    seen = []
+
+    def transport(url, headers, timeout):
+        if url.startswith("https://api.search.brave.com/"):
+            seen.append(url)
+            return 422, {}, b"{}"
+        return 404, {}, b""
+
+    cfg["sources"] = [{"type": "search", "queries": ["a", "b", "c"]}]
+    stats = run_find(cfg, store, Fetcher(delay=0, transport=transport, sleep=lambda s: None))
+    assert len(seen) == 1                                    # the provider refused once; the other searches were not sent
+    assert stats["failed_run"] == "search key refused" and "did not accept your key" in stats["notice"] and not store.get_meta("last_success")
+
+
+def test_junk_optout_error_is_plain():
+    p, f = errors.explain(errors.UserInputError("'abc' is not a website domain. Type it like company.com"))
+    assert "company.com" in p and "Nothing was changed" in f and "unexpected" not in p

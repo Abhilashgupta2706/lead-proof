@@ -78,16 +78,17 @@ def skipped_search(cfg, only_segments=None, search: str = "auto") -> dict:
 
 
 def internet_works() -> bool:
-    """One cheap check that tells a dead website from a dead connection: can this computer look up a site that is always there?"""
-    import socket
+    """One cheap check that tells a dead website from a dead connection: can this computer reach a site that is always there, the way
+    the run itself does (through any proxy)? Any answer, even an error page, means the connection works."""
+    import urllib.error
+    import urllib.request
     try:
-        socket.setdefaulttimeout(4)
-        socket.getaddrinfo("nominatim.openstreetmap.org", 443)
+        urllib.request.urlopen(urllib.request.Request("https://nominatim.openstreetmap.org/", method="HEAD"), timeout=6).close()
         return True
-    except OSError:
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
         return False
-    finally:
-        socket.setdefaulttimeout(None)
 
 
 def explain_run(stats: dict, cfg) -> list:
@@ -123,7 +124,7 @@ def explain_run(stats: dict, cfg) -> list:
                    else f"The AI step failed on {ai_s['errors']} of {ai_s.get('calls', 0)} call(s). Those leads were not judged this time; run again to retry. Last problem: {pr} {fx}")
     kinds = stats.get("failure_kinds") or {}
     net_n = kinds.get("dns", 0) + kinds.get("network", 0)
-    if net_n >= 3 and net_n >= 0.8 * sum(kinds.values()) and not stats.get("new_leads") and not internet_works():
+    if net_n >= 1 and net_n >= 0.8 * sum(kinds.values()) and not stats.get("new_leads") and not internet_works():
         stats["internet_down"] = True
         out.append("Several website names could not be looked up and no lead was found. Your internet connection (or VPN or DNS) is probably down. "
                    "Check it, then run again: nothing was lost and failed searches are retried.")
@@ -136,7 +137,7 @@ def explain_run(stats: dict, cfg) -> list:
         out.append(f"{stats['capped']} result(s) were not saved because this run already saved the most new leads it is allowed to ({cfg['budget']['max_new_leads_per_run']}, "
                    "setting budget.max_new_leads_per_run). Run again to continue, or raise that number.")
     if not stats.get("tasks_planned") and not stats.get("pending_at_start"):
-        out.append("Nothing could be planned: your settings list no place to look. Open leadproof.config.yaml and give at least one group (segment) a source that needs no key, for example `type: hn` (Hacker News) or `type: osm` (map listings), then run again. If you chose 'Free sources only', groups that only use web search are skipped.")
+        out.append("Nothing could be planned: your settings list no place to look. Open leadproof.config.yaml and give at least one group (segment) a source that needs no key, for example `type: osm` (map listings), then run again. If you chose 'Free sources only', groups that only use web search are skipped.")
     return out
 
 
@@ -366,6 +367,7 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
             say(f"Skipped (needs a search key): {', '.join(stats['segments_idle'])}.")
         cap = cfg["budget"]["max_pages_per_run"]
         tried: set = set()
+        dead_providers: set = set()
         while True:
             batch = [r for r in store.pending_tasks(50 + len(tried), only_segments) if r["id"] not in tried][:50]
             if not batch:
@@ -373,6 +375,8 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
             tried.update(r["id"] for r in batch)
             for row in batch:
                 task, src = json.loads(row["payload"]), REGISTRY[row["source"]]
+                if task.get("type") == "search" and task.get("provider") in dead_providers:
+                    continue                      # this provider already refused the key in this run: do not send it more searches
                 if task.get("type") == "search" and search_off(cfg, {"type": "search", "provider": task.get("provider")}, search):
                     continue                      # a web search waiting from an earlier run: it stays waiting, a free-only run never calls web search
                 reads_page = task.get("type") in PAGE_TASKS
@@ -392,6 +396,8 @@ def run_find(cfg, store, fetcher: Fetcher | None = None, dry_run: bool = False, 
                 except Exception as e:  # network or parse error: retry up to 3 times across runs
                     stats["errors"] += 1
                     _note_failure(stats, task, str(e), getattr(e, "fix", ""))
+                    if isinstance(e, sp.SearchKeyMissing) and "refused" in str(e):
+                        dead_providers.add(task.get("provider"))
                     store.log("", "fetch_error", f"{_task_key(task)}: {e}")
                     store.db.execute("UPDATE tasks SET attempts=attempts+1, error=?, done_at=? WHERE id=?", (str(e)[:300], now_iso(), row["id"]))
                     store.db.commit()

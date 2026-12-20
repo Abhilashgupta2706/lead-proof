@@ -75,11 +75,17 @@ def yaml_problem(path, text: str, err) -> tuple[str, str]:
             f"Open {path}, go to that line, and fix it. {hint} After saving, run again. `leadproof doctor` re-checks the file.")
 
 
+class UserInputError(ValueError):
+    """Something the person typed is not usable. The message already says what to type instead."""
+
+
 def explain(exc: BaseException) -> tuple[str, str]:
     from .ai import AIConfigError, AIError
     from .config import ConfigError
     from .search_providers import SearchKeyMissing
     msg = str(exc)
+    if isinstance(exc, UserInputError):
+        return msg, "Correct it and try again. Nothing was changed."
     if isinstance(exc, ConfigError):
         return msg, "Open the file named above, fix what it lists, save, and run again. `leadproof doctor` checks it again."
     if isinstance(exc, SearchKeyMissing):

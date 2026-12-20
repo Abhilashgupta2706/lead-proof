@@ -330,7 +330,7 @@ class SearchSource:
             raise sp.SearchKeyMissing(f"{sp.KEY_ENV[task['provider']]} is not set")
         url, headers = sp.build_request(task["provider"], task["query"], task["n"], task.get("country", ""), key)
         pg = fetcher.get(url, check_robots=False, accept="application/json", headers=headers)
-        if pg.status in (401, 403):
+        if pg.status in (401, 402, 403, 422):
             raise sp.SearchKeyMissing(f"{task['provider']} refused the key (HTTP {pg.status})")
         if pg.status >= 400:
             raise RuntimeError(f"search API HTTP {pg.status}")
